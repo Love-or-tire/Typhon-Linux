@@ -268,29 +268,18 @@
       </div>
     </div>
 
-    <!-- STEP 4: Final Page + Hidden Early-Tester Gate -->
+    <!-- STEP 4: Final Page — Thank You + Invite to Try Typhon Linux (NO public Discord link!) -->
     <div id="step4" class="step">
-      <h1 data-i18n="done_title">Thank you for shaping Typhon Linux.</h1>
-      <p class="sub" data-i18n="done_sub">Your response has been recorded directly for the core engineering team.</p>
-      <a href="https://discord.gg/gByYt5QZF4" target="_blank" rel="noopener" style="text-decoration:none;">
-        <button class="btn btn-primary" style="width:100%;" data-i18n="join_discord">Join Typhon Linux Discord</button>
-      </a>
-
-      <!-- HIDDEN INVITE DRAWER (invisible unless auto-qualified OR double-clicked quiet seed) -->
-      <div id="secretDrawer" class="secret-box" aria-hidden="true">
-        <div class="secret-badge" data-i18n="vip_badge">Hidden Invite · Early Tester Circle</div>
-        <div style="font-size:15px;font-weight:700;margin-bottom:4px;" data-i18n="vip_title">Want private access to Typhon Linux 1.0.0 before public launch?</div>
-        <div style="font-size:13px;color:var(--muted);" data-i18n="vip_desc">Your feedback stood out. Leave your Discord handle or email below to receive the private ISO & Share ByHand test build.</div>
-        <div class="passcode" id="vipCode">TYPHON-EA-0000</div>
-        <div id="vipFormRow" style="display:flex;gap:8px;margin-top:4px;">
-          <input type="text" id="vipContact" placeholder="Discord username or Email" />
-          <button class="btn btn-primary" id="sendVip" style="white-space:nowrap;" data-i18n="vip_btn">Claim Spot</button>
-        </div>
-        <div id="vipSentMsg" style="display:none;font-size:13px;color:#7dffb3;margin-top:8px;" data-i18n="vip_sent">Locked in! We will reach out with your early build access.</div>
+      <h1 data-i18n="done_title">Thank you!</h1>
+      <p class="sub" data-i18n="done_sub">Appreciate you taking a minute to answer. Would you like to try Typhon Linux 1.0.0 on a USB drive?</p>
+      <div class="nav" style="margin-top:16px;">
+        <button class="btn btn-ghost" id="skipTry" data-i18n="skip">Skip</button>
+        <a href="install.html" style="text-decoration:none;margin-left:auto;">
+          <button class="btn btn-primary" data-i18n="try_os">Try Typhon Linux 1.0.0 →</button>
+        </a>
       </div>
-
-      <div id="quietSeed" class="quiet-seed" title="">
-        <span class="pulse-dot"></span>Typhon Linux · v1.0.0 Pure-Rust Core
+      <div id="skipNote" style="display:none;margin-top:14px;font-size:13px;color:var(--muted);" data-i18n="skip_note">
+        All done — you can close this tab anytime.
       </div>
     </div>
   </div>
@@ -309,14 +298,11 @@
         s3_title: "If you tried a new OS, what would matter most?",
         s3_sub: "Pick up to 2 things you'd actually use every day.",
         s3_note_lbl: "Anything else you wish your computer did better? (optional)",
-        done_title: "Thanks for sharing!",
-        done_sub: "Appreciate you taking a minute to answer.",
-        join_discord: "Join Discord Community",
-        vip_badge: "Early Access",
-        vip_title: "Want to test the first build early?",
-        vip_desc: "Leave your Discord username or email if you'd like to try it before public release.",
-        vip_btn: "Count me in",
-        vip_sent: "Got it — we'll send your early test link soon!",
+        done_title: "Thank you!",
+        done_sub: "Appreciate you taking a minute to answer. Want to try Typhon Linux 1.0.0 on a USB drive?",
+        try_os: "Try Typhon Linux 1.0.0 →",
+        skip: "Skip",
+        skip_note: "All done — you can close this tab anytime.",
         branches: {
           Windows: {
             title: "What annoys you most about Windows?",
@@ -369,14 +355,11 @@
         s3_title: "Nếu thử một hệ điều hành mới, bạn cần nhất điều gì?",
         s3_sub: "Chọn tối đa 2 thứ bạn sẽ dùng hằng ngày.",
         s3_note_lbl: "Còn điều gì bạn muốn máy tính làm tốt hơn không? (không bắt buộc)",
-        done_title: "Cảm ơn bạn đã góp ý!",
-        done_sub: "Mình đọc từng câu trả lời để làm hệ điều hành tốt hơn.",
-        join_discord: "Vào nhóm Discord",
-        vip_badge: "Lời mời dùng thử sớm",
-        vip_title: "Muốn trải nghiệm trước bản đầu tiên không?",
-        vip_desc: "Để lại tên Discord hoặc Email nếu bạn muốn nhận bản cài thử trước ngày ra mắt.",
-        vip_btn: "Đăng ký thử",
-        vip_sent: "Đã ghi nhận — mình sẽ gửi bản dùng thử cho bạn sớm!",
+        done_title: "Cảm ơn bạn rất nhiều!",
+        done_sub: "Mình đọc từng câu trả lời. Bạn có muốn dùng thử Typhon Linux 1.0.0 qua USB ngay bây giờ không?",
+        try_os: "Trải nghiệm Typhon Linux 1.0.0 →",
+        skip: "Bỏ qua",
+        skip_note: "Đã ghi nhận — bạn có thể đóng trang này bất kỳ lúc nào.",
         branches: {
           Windows: {
             title: "Điều gì làm bạn bực nhất trên Windows?",
@@ -508,46 +491,17 @@
       applyLang();
     };
 
-    function genCode() {
-      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-      let s = 'TYPHON-EA-';
-      for (let i = 0; i < 4; i++) s += chars[Math.floor(Math.random() * chars.length)];
-      return s;
-    }
-
-    function unlockSecret() {
-      const d = document.getElementById('secretDrawer');
-      if (d.classList.contains('unlocked')) return;
-      if (!state.code) {
-        state.code = genCode();
-        document.getElementById('vipCode').textContent = state.code;
-      }
-      d.classList.add('unlocked');
-      d.setAttribute('aria-hidden', 'false');
-    }
-
-    // Easter-egg: clicking the subtle pulsing footer 2 times unlocks the hidden Early-Tester invite
-    let seedClicks = 0;
-    document.getElementById('quietSeed').onclick = () => {
-      seedClicks++;
-      if (seedClicks >= 2) unlockSecret();
-    };
-
-    function sendPayload(isVip, contact) {
+    function sendPayload() {
       const b = I18N.en.branches[state.os];
       const painTxt = b && state.pain !== null ? b.pains[state.pain] : 'N/A';
       const featTxts = state.feats.map(i => I18N.en.feats[i]).join(' | ');
       const elapsedSec = Math.round((Date.now() - startedAt) / 1000);
-
-      const content = isVip
-        ? `🔥 **[HIDDEN EARLY-TESTER CLAIMED]** \`${state.code}\`\n**Contact:** \`${contact}\`\n**OS:** ${state.os} | **Must-have:** ${state.mustApp || '-'}`
-        : `📊 **New Typhon Linux Survey** (${lang.toUpperCase()}, ${elapsedSec}s)\n` +
-          `• **Current OS:** ${state.os}\n` +
-          `• **Main Pain Point:** ${painTxt}\n` +
-          `• **Must-Have App:** ${state.mustApp || '-'}\n` +
-          `• **Top Priorities:** ${featTxts}\n` +
-          `• **Open Feedback:** ${state.note || '-'}`;
-
+      const content = `📊 **New Typhon Linux Survey** (${lang.toUpperCase()}, ${elapsedSec}s)\n` +
+        `• **Current OS:** ${state.os}\n` +
+        `• **Main Pain Point:** ${painTxt}\n` +
+        `• **Must-Have App:** ${state.mustApp || '-'}\n` +
+        `• **Top Priorities:** ${featTxts}\n` +
+        `• **Open Feedback:** ${state.note || '-'}`;
       fetch(ep(), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -555,25 +509,14 @@
       }).catch(() => {});
     }
 
-    document.getElementById('submitSurvey').onclick = () => {
-      state.note = document.getElementById('openNote').value.trim();
-      sendPayload(false, '');
-      setStep(4);
-
-      // Smart silent qualification: thoughtful respondents automatically unlock the hidden Early-Tester invite after 1.3s!
-      const elapsed = Date.now() - startedAt;
-      const engaged = elapsed >= 7000 && (state.note.length >= 10 || state.mustApp.length >= 3);
-      if (engaged) {
-        setTimeout(unlockSecret, 1300);
-      }
+    document.getElementById('skipTry').onclick = () => {
+      document.getElementById('skipNote').style.display = 'block';
     };
 
-    document.getElementById('sendVip').onclick = () => {
-      const c = document.getElementById('vipContact').value.trim();
-      if (!c) return;
-      sendPayload(true, c);
-      document.getElementById('vipFormRow').style.display = 'none';
-      document.getElementById('vipSentMsg').style.display = 'block';
+    document.getElementById('submitSurvey').onclick = () => {
+      state.note = document.getElementById('openNote').value.trim();
+      sendPayload();
+      setStep(4);
     };
 
     applyLang();

@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Try Typhon Linux 1.0.0 — USB Setup</title>
+  <style>
+    :root {
+      --bg: #08080c;
+      --card: #12121a;
+      --border: #252536;
+      --text: #f2f2f7;
+      --muted: #9a9ab2;
+      --red: #ff1744;
+      --purple: #b026ff;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: radial-gradient(circle at 50% -10%, rgba(255,23,68,0.16), transparent 55%), var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+      line-height: 1.55;
+    }
+    .shell {
+      width: 100%;
+      max-width: 620px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 28px;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 18px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--red); box-shadow: 0 0 12px var(--red); }
+    .lang-btn {
+      background: transparent; border: 1px solid var(--border); color: var(--muted);
+      padding: 4px 10px; border-radius: 8px; font-size: 12px; cursor: pointer;
+    }
+    h1 { font-size: 22px; margin-bottom: 6px; }
+    .sub { font-size: 14px; color: var(--muted); margin-bottom: 18px; }
+    .warn {
+      background: rgba(255, 23, 68, 0.11);
+      border: 1px solid rgba(255, 23, 68, 0.45);
+      border-radius: 12px;
+      padding: 13px 15px;
+      font-size: 13.5px;
+      color: #ffd0d9;
+      margin-bottom: 18px;
+    }
+    .box {
+      background: #0e0e16;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    .box-title { font-size: 13.5px; font-weight: 700; margin-bottom: 8px; color: #fff; }
+    pre {
+      background: #07070c;
+      border: 1px solid #1f1f2e;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      color: #e4e4f2;
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      margin-bottom: 10px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .btn {
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: 0.15s;
+    }
+    .btn-primary { background: var(--red); color: #fff; }
+    .btn-primary:hover { opacity: 0.92; }
+    .btn-purple { background: var(--purple); color: #fff; }
+    .btn-ghost { background: transparent; border: 1px solid var(--border); color: var(--muted); }
+    .btn-ghost:hover { color: var(--text); }
+
+    /* Discord section stays HIDDEN until user activates download/script */
+    #discordGate {
+      display: none;
+      margin-top: 20px;
+      padding: 18px;
+      border-radius: 14px;
+      background: linear-gradient(145deg, rgba(88,101,242,0.16), rgba(176,38,255,0.12));
+      border: 1px solid rgba(88,101,242,0.5);
+    }
+    #discordGate.show { display: block; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="topbar">
+      <div class="brand"><span class="dot"></span> Typhon Linux 1.0.0</div>
+      <button id="langToggle" class="lang-btn">VI / EN</button>
+    </div>
+
+    <h1 data-i18n="title">Plug in your USB drive & start auto-setup</h1>
+    <p class="sub" data-i18n="sub">Prepare an 8 GB+ USB drive, then run the script below to automatically download, verify, and flash Typhon Linux 1.0.0.</p>
+
+    <div class="warn" data-i18n="warn">
+      ⚠️ Important: Plug in an empty 8 GB+ USB drive first. Activating the auto-flash script will format and erase all existing data on the selected USB drive.
+    </div>
+
+    <div class="box">
+      <div class="box-title" data-i18n="linux_title">Linux / macOS — 1-Line Auto Download & Flash</div>
+      <pre id="cmdLinux">curl -fsSL https://raw.githubusercontent.com/Love-or-tire/typhon-updates/main/typhon-flash-usb.sh | bash</pre>
+      <div class="row">
+        <button class="btn btn-primary" id="btnCopyLinux" data-i18n="btn_linux">Copy & Activate Script</button>
+        <a class="btn btn-ghost" id="btnDlSh" href="https://raw.githubusercontent.com/Love-or-tire/typhon-updates/main/typhon-flash-usb.sh" download data-i18n="btn_dl_script">Download .sh</a>
+      </div>
+    </div>
+
+    <div class="box">
+      <div class="box-title" data-i18n="win_title">Windows — Auto Download & Reassemble Script (PowerShell)</div>
+      <pre id="cmdWin">irm https://raw.githubusercontent.com/Love-or-tire/typhon-updates/main/typhon-flash-usb.ps1 | iex</pre>
+      <div class="row">
+        <button class="btn btn-primary" id="btnCopyWin" data-i18n="btn_win">Copy & Activate Script</button>
+        <a class="btn btn-ghost" id="btnManual" href="https://github.com/Love-or-tire/typhon-updates/releases/tag/v1.0.0" target="_blank" rel="noopener" data-i18n="btn_manual">Open Release Files</a>
+      </div>
+    </div>
+
+    <!-- GATED DISCORD: ONLY UNLOCKS AFTER USER STARTS DOWNLOAD / SCRIPT -->
+    <div id="discordGate">
+      <div style="font-size:16px;font-weight:700;margin-bottom:6px;" data-i18n="disc_title">Download started — welcome to the Typhon Linux tester group!</div>
+      <p style="font-size:13.5px;color:var(--muted);margin-bottom:14px;" data-i18n="disc_sub">Join our Discord to report bugs, share feedback, or request features after trying the build.</p>
+      <div class="row">
+        <a class="btn btn-purple" href="https://discord.gg/gByYt5QZF4" target="_blank" rel="noopener" data-i18n="disc_join">Join Typhon Linux Discord</a>
+        <button class="btn btn-ghost" id="btnSkip" data-i18n="skip">Skip</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let lang = (navigator.language || '').toLowerCase().startsWith('vi') ? 'vi' : 'en';
+    const T = {
+      en: {
+        title: "Plug in your USB drive & start auto-setup",
+        sub: "Prepare an 8 GB+ USB drive, then run the script below to automatically download, verify, and flash Typhon Linux 1.0.0.",
+        warn: "⚠️ Important: Plug in an empty 8 GB+ USB drive first. Running the auto-flash script will format and erase all data on the selected USB drive.",
+        linux_title: "Linux / macOS — Auto Download & Flash USB",
+        win_title: "Windows — Auto Download & USB Setup (PowerShell)",
+        btn_linux: "Copy & Activate Script",
+        btn_win: "Copy & Activate Script",
+        btn_dl_script: "Download .sh",
+        btn_manual: "Open Release Files",
+        disc_title: "Ready to test — join the Typhon Linux Discord",
+        disc_sub: "Only testers who download the build get this invite. Drop in to report bugs or suggest improvements.",
+        disc_join: "Join Discord & Contribute",
+        skip: "Skip"
+      },
+      vi: {
+        title: "Cắm USB vào máy tính & chạy script tải tự động",
+        sub: "Chuẩn bị USB từ 8 GB trở lên, sau đó kích hoạt script bên dưới để tự động tải về, kiểm tra mã hash và nạp Typhon Linux 1.0.0.",
+        warn: "⚠️ Lưu ý quan trọng: Hãy cắm USB trống (từ 8 GB) vào máy trước. Script tự động nạp USB sẽ format và xóa sạch toàn bộ dữ liệu trên chiếc USB bạn chọn.",
+        linux_title: "Linux / macOS — Script tự động tải & nạp USB",
+        win_title: "Windows — Script tự động tải & ghép ISO (PowerShell)",
+        btn_linux: "Sao chép & kích hoạt script",
+        btn_win: "Sao chép & kích hoạt script",
+        btn_dl_script: "Tải file .sh",
+        btn_manual: "Mở trang tải thủ công",
+        disc_title: "Đã sẵn sàng tải — mời bạn vào Discord đóng góp",
+        disc_sub: "Link này chỉ mở cho người dùng thử ở bước cuối. Vào báo lỗi hoặc góp ý tính năng trực tiếp cho mình nhé.",
+        disc_join: "Vào Discord Typhon Linux",
+        skip: "Bỏ qua"
+      }
+    };
+
+    function applyLang() {
+      const d = T[lang];
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const k = el.getAttribute('data-i18n');
+        if (d[k]) el.textContent = d[k];
+      });
+    }
+
+    function unlockDiscord() {
+      document.getElementById('discordGate').classList.add('show');
+    }
+
+    document.getElementById('btnCopyLinux').onclick = () => {
+      navigator.clipboard?.writeText(document.getElementById('cmdLinux').textContent).catch(() => {});
+      unlockDiscord();
+    };
+    document.getElementById('btnCopyWin').onclick = () => {
+      navigator.clipboard?.writeText(document.getElementById('cmdWin').textContent).catch(() => {});
+      unlockDiscord();
+    };
+    document.getElementById('btnDlSh').onclick = unlockDiscord;
+    document.getElementById('btnManual').onclick = unlockDiscord;
+    document.getElementById('btnSkip').onclick = () => {
+      document.getElementById('discordGate').classList.remove('show');
+    };
+    document.getElementById('langToggle').onclick = () => {
+      lang = lang === 'vi' ? 'en' : 'vi';
+      applyLang();
+    };
+
+    applyLang();
+  </script>
+</body>
+</html>
