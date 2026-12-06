@@ -3,6 +3,7 @@
 **Typhon Linux** is a fast, everyday desktop operating system powered by a **pure-Rust system core (11/11 native tools & daemons)** — bringing together the polish of **macOS**, the familiarity of **Windows**, the touchless ecosystem of **HarmonyOS**, and the speed and privacy of **Linux**.
 
 [![Discord](https://img.shields.io/badge/Discord-Typhon%20Linux-5865F2?logo=discord&logoColor=white)](https://discord.gg/gByYt5QZF4)
+[![Survey](https://img.shields.io/badge/Feedback-UX%20Survey-ff1744)](https://love-or-tire.github.io/typhon-updates/survey.html)
 ![Version](https://img.shields.io/badge/Version-1.0.0%20(Staging)-crimson)
 
 ---
@@ -34,6 +35,7 @@
 ## Community & OTA Updates
 
 - **Official Discord**: [Typhon Linux Discord](https://discord.gg/gByYt5QZF4)
+- **User Experience Survey**: [Take the 40-second Smart Survey](https://love-or-tire.github.io/typhon-updates/survey.html)
 - **Current Baseline**: `1.0.0` (staging — public release coming soon)
 - **OTA Manifest**: [manifest.json](manifest.json) · **GPG Signing Key**: [typhon-release-key.gpg](typhon-release-key.gpg)
 
