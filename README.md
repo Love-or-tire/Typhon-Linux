@@ -1,18 +1,27 @@
-# Typhon
+# Typhon Linux
 
-Typhon is a desktop Linux build made for people coming from macOS and Windows who want a fast, clean system without living in the terminal.
+**Typhon Linux** is a desktop operating system built for everyday users switching from macOS and Windows — bringing together the best parts of macOS, Windows, HarmonyOS, and Linux on top of a pure-Rust system core (`11/11` native Rust tools & daemons).
 
-## What's inside (v1.0.0)
-- **Desktop**: Dark 3D Typhon look, bottom glass dock, macOS-style window buttons, and Dynamic Island at the top (keeps your last 99 Zalo/Facebook/Chrome alerts, clears screenshots after 15s).
-- **Apps**: Single clean copy of Settings, Files, Chrome (with built-in adblock), **Typhon Center** (1-click installs + double-click `.exe`/`.msi` in isolated sandboxes), and **TyHelp** (1-click repair + GRUB recovery).
-- **Share ByHand**: Grab a YouTube link or photo on Android with a fist gesture, open your hand in front of your PC camera to receive it. Works over Wi-Fi/USB and across different networks via Bluetooth LE (only transfers after you confirm by hand).
-- **Core**: 10 native Rust daemons and tools (`typhon-pkg-engine`, `typhon-updater`, `tyhelp-core`, `typhon-repo-server`, and more).
+## Preview (Real Screenshots & Boot Video)
 
-## Community & Feedback
-Join the **Typhon Community** Discord to chat, report bugs, or suggest features:
-https://discord.gg/gByYt5QZF4
+### 3D Desktop & Dock
+![Typhon Linux Desktop](typhon-desktop.png)
 
-## Updates & Verification
-- Current baseline: `1.0.0` (staging — no public release published yet)
-- Update manifest: `manifest.json`
-- Release GPG key: `typhon-release-key.gpg`
+### Exclusive 3D Crimson Boot Screen
+![Typhon Linux Boot Screen](typhon-boot.png)
+
+- **Watch Boot Animation (6s WebM)**: [typhon-boot-preview.webm](https://raw.githubusercontent.com/Love-or-tire/typhon-updates/main/typhon-boot-preview.webm)
+- **Watch Install & Walkthrough Video (English)**: [typhon-guide-en.webm](https://raw.githubusercontent.com/Love-or-tire/typhon-updates/main/typhon-guide-en.webm)
+- **Xem Video Hướng Dẫn Thực Tế (Tiếng Việt)**: [typhon-guide-vi.webm](https://raw.githubusercontent.com/Love-or-tire/typhon-updates/main/typhon-guide-vi.webm)
+
+## Key Highlights (v1.0.0)
+- **Clean Desktop**: Matte-black 3D Typhon look, frosted bottom dock, macOS traffic-light buttons, `Super+I` Settings shortcut, pure-red accent, Jade-Amethyst Terminal, and Dynamic Island (retains last 99 Zalo/Facebook/Chrome alerts, clears screenshots after 15s).
+- **1-Click Apps & Direct `.exe` Support**: **Typhon Center** for 1-click installs, plus double-click `.exe`/`.msi` with automatic pre-run virus/threat scan and direct no-sandbox Wine execution.
+- **Share ByHand (Phone ↔ PC)**: Share YouTube links or photos from Android with hand gestures (fist to grab, open hand in front of PC camera to confirm & receive) — works over LAN/USB and across different networks via Bluetooth LE.
+- **Built-In AdBlock Chrome & TyHelp Recovery**: Auto-updating YouTube/popup AdBlock Chrome, plus **TyHelp** 1-click repair & GRUB Root Recovery Mode.
+- **Unified `typhon` Rust CLI**: `typhon install`, `typhon remove`, `typhon update`, `typhon run <file.exe>`, `typhon doctor`, `typhon fix`.
+
+## Community & Updates
+- **Typhon Community Discord**: https://discord.gg/gByYt5QZF4
+- **Current Baseline**: `1.0.0` (staging — no public release published yet)
+- **Update Manifest**: [manifest.json](manifest.json) | **Release GPG Key**: [typhon-release-key.gpg](typhon-release-key.gpg)
