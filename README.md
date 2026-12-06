@@ -36,3 +36,9 @@
 - **Official Discord**: [Typhon Linux Discord](https://discord.gg/gByYt5QZF4)
 - **Current Baseline**: `1.0.0` (staging — public release coming soon)
 - **OTA Manifest**: [manifest.json](manifest.json) · **GPG Signing Key**: [typhon-release-key.gpg](typhon-release-key.gpg)
+
+---
+
+## License & Brand Policy
+
+You are welcome to learn from or build upon the open components of Typhon Linux, **provided you do not reuse the "Typhon Linux" name, official logo, or boot branding** in modified/derivative builds. See [LICENSE](LICENSE) for details.

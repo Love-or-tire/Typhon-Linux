@@ -1,0 +1,22 @@
+Typhon Linux License & Trademark Policy
+Copyright (c) 2026 Typhon Linux (Love-or-tire)
+
+1. Open Ecosystem & Copying
+You are welcome to study, modify, and build upon the open components of Typhon Linux.
+Upstream Linux kernel, GNU, Debian/Ubuntu, and GNOME components remain under their
+respective open-source licenses (such as GPLv2/GPLv3/LGPL/MIT).
+
+2. Strict Trademark & Brand Reservation (Name & Logo)
+This license does NOT grant any rights to use the trademarks, trade names, service marks,
+or official artwork of Typhon Linux, including:
+- The names "Typhon Linux" and "Typhon"
+- The official Typhon dragon logo, icons, and 3D boot artwork
+
+If you fork, copy, or redistribute modified builds or derivative projects, you MUST:
+- Remove the Typhon Linux name, logo, and official branding assets, and
+- Publish your derivative under a distinct name and logo that does not imply official
+  endorsement or affiliation with Typhon Linux.
+
+3. Official Releases & Security
+Official Typhon Linux releases are signed with `typhon-release-key.gpg` and distributed
+exclusively via https://github.com/Love-or-tire/typhon-updates.
