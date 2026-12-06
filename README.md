@@ -1,27 +1,38 @@
 # Typhon Linux
 
-**Typhon Linux** is a desktop operating system built for everyday users switching from macOS and Windows — bringing together the best parts of macOS, Windows, HarmonyOS, and Linux on top of a pure-Rust system core (`11/11` native Rust tools & daemons).
+**Typhon Linux** là hệ điều hành desktop xây dựng trên lõi **Rust thuần (11/11 công cụ hệ thống)**, hội tụ điểm mạnh của **macOS, Windows, HarmonyOS và Linux** để người dùng phổ thông chuyển sang là dùng được ngay.
 
-## Preview (Real Screenshots & Boot Video)
+[![Discord](https://img.shields.io/badge/Discord-Typhon%20Linux-5865F2?logo=discord&logoColor=white)](https://discord.gg/gByYt5QZF4)
+![Version](https://img.shields.io/badge/Version-1.0.0%20(Staging)-crimson)
 
-### 3D Desktop & Dock
-![Typhon Linux Desktop](typhon-desktop.png)
+---
 
-### Exclusive 3D Crimson Boot Screen
-![Typhon Linux Boot Screen](typhon-boot.png)
+## Hình ảnh & Hiệu ứng khởi động thực tế
 
-- **Watch Boot Animation (6s WebM)**: [typhon-boot-preview.webm](https://raw.githubusercontent.com/Love-or-tire/typhon-updates/main/typhon-boot-preview.webm)
-- **Watch Install & Walkthrough Video (English)**: [typhon-guide-en.webm](https://raw.githubusercontent.com/Love-or-tire/typhon-updates/main/typhon-guide-en.webm)
-- **Xem Video Hướng Dẫn Thực Tế (Tiếng Việt)**: [typhon-guide-vi.webm](https://raw.githubusercontent.com/Love-or-tire/typhon-updates/main/typhon-guide-vi.webm)
+| Giao diện Desktop Typhon Linux | Hiệu ứng khởi động 3D (Tự chạy) |
+| :---: | :---: |
+| ![Typhon Linux Desktop](typhon-desktop.png) | ![Typhon Linux Boot Animation](typhon-boot-preview.gif) |
 
-## Key Highlights (v1.0.0)
-- **Clean Desktop**: Matte-black 3D Typhon look, frosted bottom dock, macOS traffic-light buttons, `Super+I` Settings shortcut, pure-red accent, Jade-Amethyst Terminal, and Dynamic Island (retains last 99 Zalo/Facebook/Chrome alerts, clears screenshots after 15s).
-- **1-Click Apps & Direct `.exe` Support**: **Typhon Center** for 1-click installs, plus double-click `.exe`/`.msi` with automatic pre-run virus/threat scan and direct no-sandbox Wine execution.
-- **Share ByHand (Phone ↔ PC)**: Share YouTube links or photos from Android with hand gestures (fist to grab, open hand in front of PC camera to confirm & receive) — works over LAN/USB and across different networks via Bluetooth LE.
-- **Built-In AdBlock Chrome & TyHelp Recovery**: Auto-updating YouTube/popup AdBlock Chrome, plus **TyHelp** 1-click repair & GRUB Root Recovery Mode.
-- **Unified `typhon` Rust CLI**: `typhon install`, `typhon remove`, `typhon update`, `typhon run <file.exe>`, `typhon doctor`, `typhon fix`.
+### Video xem trực tiếp / tải về (HD WebM)
+- **Video khởi động 3D (6 giây)**: [Xem / Tải `typhon-boot-preview.webm`](https://raw.githubusercontent.com/Love-or-tire/typhon-updates/main/typhon-boot-preview.webm)
+- **Video hướng dẫn cài đặt & làm quen (Tiếng Việt — ảnh chụp thực tế)**: [Xem / Tải `typhon-guide-vi.webm`](https://raw.githubusercontent.com/Love-or-tire/typhon-updates/main/typhon-guide-vi.webm)
+- **Install & Walkthrough Video (English — real screenshots)**: [Watch / Download `typhon-guide-en.webm`](https://raw.githubusercontent.com/Love-or-tire/typhon-updates/main/typhon-guide-en.webm)
 
-## Community & Updates
-- **Typhon Community Discord**: https://discord.gg/gByYt5QZF4
-- **Current Baseline**: `1.0.0` (staging — no public release published yet)
-- **Update Manifest**: [manifest.json](manifest.json) | **Release GPG Key**: [typhon-release-key.gpg](typhon-release-key.gpg)
+---
+
+## Điểm nổi bật trên Typhon Linux 1.0.0
+
+- **Quen tay như macOS & Windows**: Dock kính mờ, nút cửa sổ 3 màu macOS, phím tắt `Super + I` mở Settings, sắc đỏ đặc trưng, Terminal **Jade-Amethyst**, Dynamic Island giữ 99 thông báo (Zalo, Facebook, Chrome, Telegram…) và tự dọn thông báo chụp ảnh sau 15 giây.
+- **Cài app 1 bấm & chạy trực tiếp file `.exe`**: **Typhon Center** cài/gỡ ứng dụng trực quan không cần gõ lệnh; nhấp đúp `.exe` / `.msi` sẽ tự quét virus/mối đe dọa trước rồi cho phép chạy trực tiếp không sandbox qua Wine.
+- **Bộ lệnh chuẩn `typhon` (Rust)**: `typhon install`, `typhon remove`, `typhon search`, `typhon run <file.exe>`, `typhon update`, `typhon doctor`, `typhon fix`, `typhon info`.
+- **Share ByHand (Điện thoại ↔ PC)**: Chuyển link YouTube, ảnh, file bằng cử chỉ tay (nắm tay trên điện thoại → xòe tay trước camera PC để xác nhận nhận) qua LAN/USB hoặc khác mạng qua Bluetooth LE.
+- **Chrome chặn quảng cáo sẵn & TyHelp cứu hộ**: Chrome tích hợp chặn quảng cáo YouTube/popup tự cập nhật; **TyHelp** sửa lỗi 1 bấm kèm chế độ cứu hộ GRUB.
+- **Hướng dẫn tiếng Việt tích hợp sẵn**: Người dùng đặt ngôn ngữ tiếng Việt sẽ tự động thấy sổ tay + video thực tế (có nút bỏ qua); người dùng quốc tế dùng thẳng tiếng Anh, không làm phiền.
+
+---
+
+## Cộng đồng & Kho cập nhật OTA
+
+- **Cộng đồng Discord chính thức**: [Typhon Linux Discord](https://discord.gg/gByYt5QZF4)
+- **Trạng thái phiên bản**: `1.0.0` (đang chuẩn bị, chưa phát hành Release công khai)
+- **Manifest OTA**: [manifest.json](manifest.json) · **Khóa xác thực GPG**: [typhon-release-key.gpg](typhon-release-key.gpg)
