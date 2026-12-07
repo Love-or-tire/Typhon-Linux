@@ -492,6 +492,9 @@
     const state = { os: null, pain: null, mustApp: "", feats: [], note: "" };
     const SIGNIN_EMAIL_KEY = "typhon_survey_signin_email";
     const RESPONSE_COLLECTION = "surveyResponses";
+    // Paste your Discord channel webhook URL here (Discord -> Server Settings ->
+    // Integrations -> Webhooks -> Copy Webhook URL). Leave empty to disable.
+    const DISCORD_WEBHOOK_URL = "https://discord.com/api/webhooks/1579258592245055609/4LT5Ie8_7XDSXLcW_P5YQPldkAx48VlWcwditP4SjCTYXdXf57GcsaipkC5BECrKcVfq";
     const configReady = firebaseConfig.apiKey
       && firebaseConfig.authDomain
       && firebaseConfig.projectId
@@ -564,6 +567,12 @@
       document.getElementById('progressBar').style.width = (n * 33.3) + '%';
     }
 
+    function showDoneNotice() {
+      const el = document.getElementById("doneStatus");
+      el.textContent = I18N[lang].email_done;
+      el.className = "status show success";
+    }
+
     async function continueWithVerifiedUser(user) {
       await reload(user);
       document.getElementById("doneStatus").className = "status";
@@ -573,7 +582,7 @@
       }
       const response = await getDoc(doc(db, RESPONSE_COLLECTION, user.uid));
       if (response.exists()) {
-        showEmailStatus(I18N[lang].email_done, "success");
+        showDoneNotice();
         setStep(4);
         return;
       }
@@ -756,7 +765,52 @@
       applyLang();
     };
 
+    function clip(value, max) {
+      const text = String(value ?? "").trim();
+      return text.length > max ? text.slice(0, max - 1) + "…" : text;
+    }
+
+    async function notifyDiscord(user) {
+      if (!DISCORD_WEBHOOK_URL || !/^https:\/\/discord(app)?\.com\/api\/webhooks\//.test(DISCORD_WEBHOOK_URL)) return;
+      const t = I18N[lang];
+      const branch = t.branches[state.os];
+      const painText = branch && state.pain != null ? branch.pains[state.pain] : "—";
+      const featText = state.feats.length
+        ? state.feats.map(idx => t.feats[idx]).filter(Boolean).map((f, i) => `${i + 1}. ${f}`).join("\n")
+        : "—";
+      const payload = {
+        username: "Typhon Survey",
+        allowed_mentions: { parse: [] },
+        embeds: [{
+          title: "New survey response",
+          color: 0xff1744,
+          timestamp: new Date().toISOString(),
+          fields: [
+            { name: "Email", value: clip(user.email || "unknown", 200), inline: false },
+            { name: "Verified", value: user.emailVerified ? "yes" : "no", inline: true },
+            { name: "Language", value: lang, inline: true },
+            { name: "OS", value: clip(state.os || "—", 100), inline: true },
+            { name: "Pain point", value: clip(painText, 1000), inline: false },
+            { name: "Must-have app", value: clip(state.mustApp || "—", 1000), inline: false },
+            { name: "Features", value: clip(featText, 1000), inline: false },
+            { name: "Note", value: clip(state.note || "—", 1000), inline: false },
+            { name: "Elapsed", value: `${Math.max(0, Math.round((Date.now() - startedAt) / 1000))}s`, inline: true },
+            { name: "UID", value: clip(user.uid, 200), inline: false }
+          ]
+        }]
+      };
+      const res = await fetch(DISCORD_WEBHOOK_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) throw new Error(`Discord webhook returned ${res.status}`);
+    }
+
+    let submitInFlight = false;
+
     async function submitSurvey() {
+      if (submitInFlight) return;
       const btn = document.getElementById("submitSurvey");
       const originalLabel = I18N[lang].submit;
       const user = auth?.currentUser;
@@ -766,6 +820,7 @@
         return;
       }
 
+      submitInFlight = true;
       state.note = document.getElementById("openNote").value.trim();
       btn.disabled = true;
       btn.textContent = I18N[lang].submitting;
@@ -782,12 +837,18 @@
           elapsedSeconds: Math.min(3600, Math.round((Date.now() - startedAt) / 1000)),
           submittedAt: serverTimestamp()
         });
+        // Fire-and-forget: the response is already saved, a Discord hiccup must not
+        // make the participant think the survey failed.
+        notifyDiscord(user).catch(error => {
+          console.error("Discord notification failed:", error);
+        });
         setStep(4);
       } catch (error) {
         console.error("Survey submission failed:", error);
         if (error.code === "permission-denied") {
           try {
             if ((await getDoc(responseRef)).exists()) {
+              showDoneNotice();
               setStep(4);
               return;
             }
@@ -799,6 +860,7 @@
         status.textContent = I18N[lang].submit_error;
         status.className = "status show error";
       } finally {
+        submitInFlight = false;
         btn.disabled = false;
         btn.textContent = originalLabel;
       }
@@ -810,6 +872,7 @@
     document.getElementById("switchEmailBtn").onclick = async () => {
       try {
         await signOut(auth);
+        submitInFlight = false;
         state.os = null;
         state.pain = null;
         state.mustApp = "";
