@@ -263,7 +263,7 @@
     <!-- STEP 0: Firebase email verification gate -->
     <div id="step0" class="step active">
       <h1 data-i18n="s0_title">Enter your email to begin</h1>
-      <p class="sub" data-i18n="s0_sub">Sign in with Google or verify your email before starting. Each account can submit once. Your email is attached to your answers so I can follow up.</p>
+      <p class="sub" data-i18n="s0_sub">Google or email. One submission per account.</p>
       <button class="btn btn-google" id="googleSignInBtn" style="margin-bottom:4px;">
         <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
         <span data-i18n="google_btn">Continue with Google</span>
@@ -283,7 +283,6 @@
     <!-- STEP 1: Current OS -->
     <div id="step1" class="step">
       <h1 data-i18n="s1_title">What OS are you on right now?</h1>
-      <p class="sub" data-i18n="s1_sub">Quick 3-question check — takes about 30 seconds.</p>
       <div class="options" id="osOptions">
         <button class="opt" data-val="Windows"><span>Windows 10 / 11</span><span>→</span></button>
         <button class="opt" data-val="macOS"><span>macOS</span><span>→</span></button>
@@ -294,7 +293,7 @@
     <!-- STEP 2: Adaptive Branching Question -->
     <div id="step2" class="step">
       <h1 id="s2Title">What frustrates you most?</h1>
-      <p class="sub" id="s2Sub">Pick the biggest pain point in your daily workflow.</p>
+      <p class="sub" id="s2Sub"></p>
       <div class="options" id="painOptions"></div>
       <label class="field-lbl" id="s2ExtraLbl">Which must-have app or workflow keeps you from switching?</label>
       <input type="text" id="mustApp" placeholder="e.g. Photoshop, Zalo, Office, specific .exe tool..." />
@@ -307,9 +306,9 @@
     <!-- STEP 3: Priorities & Honest Thoughts -->
     <div id="step3" class="step">
       <h1 data-i18n="s3_title">Which capabilities matter most to you?</h1>
-      <p class="sub" data-i18n="s3_sub">Select up to 2 features you would actually use every day.</p>
+      <p class="sub" data-i18n="s3_sub">Pick up to 2.</p>
       <div class="options" id="featOptions"></div>
-      <label class="field-lbl" data-i18n="s3_note_lbl">One thing an OS must get right to earn your daily trust (optional):</label>
+      <label class="field-lbl" data-i18n="s3_note_lbl">Anything else? (optional)</label>
       <textarea id="openNote" placeholder="..."></textarea>
       <div class="nav">
         <button class="btn btn-ghost" id="backTo2" data-i18n="back">Back</button>
@@ -321,7 +320,7 @@
     <!-- STEP 4: Final Page — Thank You + Invite to Try the OS (NO public Discord link!) -->
     <div id="step4" class="step">
       <h1 data-i18n="done_title">Thank you!</h1>
-      <p class="sub" data-i18n="done_sub">Appreciate you taking a minute to answer. Would you like to try the Linux desktop OS 1.0.0 on a USB drive?</p>
+      <p class="sub" data-i18n="done_sub">Want to try it on a USB drive?</p>
       <div class="nav" style="margin-top:16px;">
         <button class="btn btn-ghost" id="skipTry" data-i18n="skip">Skip</button>
         <button class="btn btn-primary" id="tryOS" style="margin-left:auto;" data-i18n="try_os">Try the Linux desktop OS 1.0.0 →</button>
@@ -361,8 +360,8 @@
 
     const I18N = {
       en: {
-        s0_title: "Enter your email to begin",
-        s0_sub: "Sign in with Google or verify your email before starting. Each account can submit once. Your email is attached to your answers so I can follow up.",
+        s0_title: "Sign in to start",
+        s0_sub: "Google or email. One submission per account.",
         email_lbl: "Email address",
         verify_btn: "Verify Email & Continue →",
         google_btn: "Continue with Google",
@@ -383,16 +382,15 @@
         submit_error: "Your response could not be saved. Please try again.",
         submitting: "Saving...",
         s1_title: "What OS are you on right now?",
-        s1_sub: "Quick 3-question check — takes about 30 seconds.",
         already_done: "Already submitted on your phone? Skip straight to USB download →",
         back: "Back",
         next: "Next",
         submit: "Send",
         s3_title: "If you tried a new OS, what would matter most?",
-        s3_sub: "Pick up to 2 things you'd actually use every day.",
-        s3_note_lbl: "Anything else you wish your computer did better? (optional)",
+        s3_sub: "Pick up to 2.",
+        s3_note_lbl: "Anything else? (optional)",
         done_title: "Thank you!",
-        done_sub: "Appreciate you taking a minute to answer. Want to try the Linux desktop OS 1.0.0 on a USB drive?",
+        done_sub: "Want to try it on a USB drive?",
         try_os: "Try the Linux desktop OS 1.0.0 →",
         switch_email: "Use a different email",
         skip: "Skip",
@@ -400,8 +398,8 @@
         branches: {
           Windows: {
             title: "What annoys you most about Windows?",
-            sub: "Pick the one that bothers you most day to day.",
-            extra: "Any Windows app (.exe) you can't live without?",
+            sub: "",
+            extra: "Windows app (.exe) you can't live without?",
             pains: [
               "Random updates & heavy RAM usage",
               "Built-in ads & background tracking",
@@ -411,8 +409,8 @@
           },
           macOS: {
             title: "What bugs you most about macOS?",
-            sub: "Pick the biggest annoyance in your daily setup.",
-            extra: "Any app you use every day that you can't replace?",
+            sub: "",
+            extra: "App you can't replace?",
             pains: [
               "Expensive hardware & locked RAM/SSD upgrades",
               "Can't easily run Windows .exe apps or games",
@@ -422,8 +420,8 @@
           },
           Linux: {
             title: "Why do people around you still hesitate to try Linux?",
-            sub: "Pick what feels like the biggest hurdle.",
-            extra: "Which distro are you running right now?",
+            sub: "",
+            extra: "Which Linux distro?",
             pains: [
               "Having to open the terminal for basic tasks",
               "Running Windows .exe apps takes too much setup",
@@ -463,16 +461,15 @@
         submit_error: "Không thể lưu câu trả lời. Vui lòng thử lại.",
         submitting: "Đang lưu...",
         s1_title: "Máy tính của bạn đang chạy hệ điều hành nào?",
-        s1_sub: "Chỉ có 3 câu ngắn, bấm mất khoảng 30 giây.",
         already_done: "Đã làm khảo sát trên điện thoại rồi? Bấm để qua thẳng trang tải USB →",
         back: "Quay lại",
         next: "Tiếp",
         submit: "Gửi",
         s3_title: "Nếu thử một hệ điều hành mới, bạn cần nhất điều gì?",
-        s3_sub: "Chọn tối đa 2 thứ bạn sẽ dùng hằng ngày.",
-        s3_note_lbl: "Còn điều gì bạn muốn máy tính làm tốt hơn không? (không bắt buộc)",
-        done_title: "Cảm ơn bạn rất nhiều!",
-        done_sub: "Mình đọc từng câu trả lời. Bạn có muốn dùng thử hệ điều hành Linux 1.0.0 qua USB ngay bây giờ không?",
+        s3_sub: "Chọn tối đa 2.",
+        s3_note_lbl: "Góp ý thêm (không bắt buộc):",
+        done_title: "Cảm ơn bạn!",
+        done_sub: "Bạn có muốn thử trên USB không?",
         try_os: "Trải nghiệm hệ điều hành Linux 1.0.0 →",
         switch_email: "Dùng email khác",
         skip: "Bỏ qua",
@@ -480,8 +477,8 @@
         branches: {
           Windows: {
             title: "Điều gì làm bạn bực nhất trên Windows?",
-            sub: "Chọn cái khiến bạn khó chịu nhất lúc dùng hằng ngày.",
-            extra: "Có phần mềm Windows (.exe) nào bạn bắt buộc phải dùng không?",
+            sub: "",
+            extra: "Phần mềm Windows (.exe) bắt buộc dùng?",
             pains: [
               "Hay tự cập nhật, chạy ngầm nặng máy & tốn RAM",
               "Quảng cáo sẵn & theo dõi dữ liệu",
@@ -491,8 +488,8 @@
           },
           macOS: {
             title: "Điểm nào trên macOS làm bạn thấy khó chịu nhất?",
-            sub: "Chọn cái bất tiện nhất trong công việc hằng ngày.",
-            extra: "Có ứng dụng nào bạn dùng mỗi ngày không thể bỏ không?",
+            sub: "",
+            extra: "Ứng dụng không thể bỏ?",
             pains: [
               "Máy đắt, nâng cấp RAM/ổ cứng tốn kém",
               "Không chạy thẳng được phần mềm .exe hay game Windows",
@@ -502,7 +499,7 @@
           },
           Linux: {
             title: "Theo bạn, sao người xung quanh vẫn ngại dùng Linux?",
-            sub: "Chọn lý do thực tế nhất bạn thấy.",
+            sub: "",
             extra: "Bạn đang dùng bản Linux nào?",
             pains: [
               "Đụng chuyện nhỏ cũng phải gõ lệnh Terminal",
@@ -779,6 +776,7 @@
       const b = I18N[lang].branches[state.os];
       document.getElementById('s2Title').textContent = b.title;
       document.getElementById('s2Sub').textContent = b.sub;
+      document.getElementById('s2Sub').style.display = b.sub ? '' : 'none';
       document.getElementById('s2ExtraLbl').textContent = b.extra;
       const box = document.getElementById('painOptions');
       box.innerHTML = '';
