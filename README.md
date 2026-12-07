@@ -24,24 +24,24 @@ These are recordings and screenshots from the project, not mockups. Start with t
 
 | Boot sequence | Installation walkthrough |
 | :---: | :---: |
-| [Watch the Typhon Linux boot video](https://raw.githubusercontent.com/Love-or-tire/Typhon-linux-updates/main/typhon-boot-preview.webm) | [![Watch the installation and desktop walkthrough](typhon-desktop.png)](https://raw.githubusercontent.com/Love-or-tire/Typhon-linux-updates/main/typhon-guide-en.webm) |
+| [Watch the Typhon Linux boot video](https://raw.githubusercontent.com/Love-or-tire/Typhon-linux-updates/main/assets/typhon-boot-preview.webm) | [![Watch the installation and desktop walkthrough](assets/typhon-desktop.png)](https://raw.githubusercontent.com/Love-or-tire/Typhon-linux-updates/main/assets/typhon-guide-en.webm) |
 
 ### Desktop and system settings
 
 | macOS-inspired desktop | Windows-friendly settings | Bootloader and recovery |
 | :---: | :---: | :---: |
-| ![Typhon Linux desktop](typhon-desktop.png) | ![Typhon Linux settings](typhon-settings.png) | ![Typhon GRUB menu](typhon-grub.png) |
+| ![Typhon Linux desktop](assets/typhon-desktop.png) | ![Typhon Linux settings](assets/typhon-settings.png) | ![Typhon GRUB menu](assets/typhon-grub.png) |
 
 ### Touchless transfer and terminal
 
 | Share ByHand live demo | Jade-Amethyst terminal |
 | :---: | :---: |
-| ![Share ByHand touchless transfer demonstration](share-byhand-fx-demo.gif) | ![Typhon Linux terminal](typhon-terminal.png) |
+| ![Share ByHand touchless transfer demonstration](assets/share-byhand-fx-demo.gif) | ![Typhon Linux terminal](assets/typhon-terminal.png) |
 
 ### More real demonstrations
 
-- **Boot animation (WebM):** [Watch or download the 3D boot sequence](https://raw.githubusercontent.com/Love-or-tire/Typhon-linux-updates/main/typhon-boot-preview.webm)
-- **Installation and desktop walkthrough (WebM):** [Watch or download the guide](https://raw.githubusercontent.com/Love-or-tire/Typhon-linux-updates/main/typhon-guide-en.webm)
+- **Boot animation (WebM):** [Watch or download the 3D boot sequence](https://raw.githubusercontent.com/Love-or-tire/Typhon-linux-updates/main/assets/typhon-boot-preview.webm)
+- **Installation and desktop walkthrough (WebM):** [Watch or download the guide](https://raw.githubusercontent.com/Love-or-tire/Typhon-linux-updates/main/assets/typhon-guide-en.webm)
 - **Terminal:** See the terminal screenshot above and CLI overview below.
 - **One-click app management and built-in ad blocking:** See the current feature overview below; dedicated video recordings are not yet available.
 
@@ -63,7 +63,7 @@ These are recordings and screenshots from the project, not mockups. Start with t
 - **Contribute code:** Start with the [contribution guide](CONTRIBUTING.md) and [open issues](https://github.com/Love-or-tire/Typhon-linux-updates/issues).
 - **Official Discord**: [Typhon Linux Discord](https://discord.gg/gByYt5QZF4)
 - **User Experience Survey**: Invite-only; the survey link is shared directly with selected testers.
-- **Survey deployment**: Configure email verification and one-response enforcement using the [Firebase setup guide](SURVEY_SETUP.md) before sharing the survey link.
+- **Survey deployment**: Configure email verification and one-response enforcement using the [Firebase setup guide](survey/SURVEY_SETUP.md) before sharing the survey link.
 - **Download v1.0.0**: [GitHub Release v1.0.0](https://github.com/Love-or-tire/Typhon-linux-updates/releases/tag/v1.0.0) · [Auto USB Installer](https://love-or-tire.github.io/Typhon-linux-updates/install.html)
 - **OTA Manifest**: [manifest.json](manifest.json) · **GPG Signing Key**: [typhon-release-key.gpg](typhon-release-key.gpg)
 
@@ -73,4 +73,4 @@ These are recordings and screenshots from the project, not mockups. Start with t
 
 The [MIT License](LICENSE) lets you copy, study, modify, and use the source code, including for learning or running your own build. If you publish or distribute a fork, you must remove the Typhon name, logo, and official boot effects and use your own branding. Unofficial or modified builds are not supported or verified by the project and are used at your own risk. Read the full [brand and distribution policy](BRANDING.md).
 
-![I'm watching — animated ASCII Typhon license eye](license-eye.gif)
+![I'm watching — animated ASCII Typhon license eye](assets/license-eye.gif)
