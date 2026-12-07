@@ -334,7 +334,6 @@
   </div>
 
   <script type="module">
-    import { firebaseConfig } from './survey/firebase-config.js';
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
     import {
       GoogleAuthProvider,
@@ -529,7 +528,15 @@
     // Public Apps Script relay. The Discord webhook URL and the Firebase API key
     // live inside that script, never in this page.
     const SURVEY_NOTIFY_ENDPOINT = "https://script.google.com/macros/s/AKfycbz6MjWc4foHLh1NwXwH96XAbdjVaJKJaOl8fum4zG7-o_ZgDdC8OGlvShncwT7439n-1g/exec";
-    const configReady = firebaseConfig.apiKey
+    // Firebase config is fetched from the relay, so no key is committed to the repo.
+    let firebaseConfig = null;
+    try {
+      const configResponse = await fetch(SURVEY_NOTIFY_ENDPOINT + "?cmd=config", { cache: "no-store" });
+      if (configResponse.ok) firebaseConfig = await configResponse.json();
+    } catch (error) {
+      console.error("Could not load survey configuration:", error);
+    }
+    const configReady = !!firebaseConfig && firebaseConfig.apiKey
       && firebaseConfig.authDomain
       && firebaseConfig.projectId
       && firebaseConfig.appId

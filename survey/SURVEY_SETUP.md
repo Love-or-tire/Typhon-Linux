@@ -5,7 +5,7 @@ The survey uses Firebase Authentication for email verification and Cloud Firesto
 ## Configure Firebase
 
 1. Create a Firebase project and keep it on the no-cost Spark plan.
-2. Register a Web app in the project settings. Copy its `apiKey`, `authDomain`, `projectId`, and `appId` into `survey/firebase-config.js`. This web configuration is public; do not put a service-account key or other private credential in the repository.
+2. Register a Web app in the project settings, then put its `apiKey`, `authDomain`, `projectId`, `storageBucket`, `messagingSenderId`, and `appId` into the Apps Script relay (`FIREBASE_CONFIG` in `doGet` -> `cmd=config`). The page fetches the config at runtime, so no API key is committed to the repository and GitHub secret scanning does not flag it.
 3. In **Authentication → Sign-in method**, enable **Email/Password** and **Email link (passwordless sign-in)**. Keep the default setting of one account per email address.
 4. In **Authentication → Settings → Authorized domains**, add `love-or-tire.github.io`.
 5. Create the default Cloud Firestore database in Native mode.
