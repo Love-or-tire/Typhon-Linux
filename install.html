@@ -202,7 +202,7 @@
     // Tells the owner whether this visitor actually downloaded / started installing.
     function trackInstall(action) {
       try {
-        var email = new URLSearchParams(location.search).get('email') || '';
+        var email = '';
         var body = JSON.stringify({ event: 'install', email: email, action: action });
         var blob = new Blob([body], { type: 'text/plain;charset=utf-8' });
         if (navigator.sendBeacon) {
@@ -241,16 +241,6 @@
 
     applyLang();
 
-    // Pass the survey email into the flash script so a finished USB can be reported.
-    try {
-      var visitorEmail = new URLSearchParams(location.search).get('email') || '';
-      if (visitorEmail) {
-        var linuxPre = document.getElementById('cmdLinux');
-        var winPre = document.getElementById('cmdWin');
-        if (linuxPre) linuxPre.textContent = 'export TYPHON_EMAIL="' + visitorEmail + '"; ' + linuxPre.textContent;
-        if (winPre) winPre.textContent = '$env:TYPHON_EMAIL="' + visitorEmail + '"; ' + winPre.textContent;
-      }
-    } catch (e) { /* ignore */ }
   </script>
 </body>
 </html>

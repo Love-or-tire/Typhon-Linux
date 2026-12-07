@@ -67,5 +67,5 @@ echo ""
 echo "DONE! Your USB ($TARGET) is ready to boot Typhon Linux 1.0.0.
 
 # Report the finished USB so the project owner can count real installs.
-curl -fsSL -X POST -H 'Content-Type: text/plain' --data "{\"event\":\"flashed\",\"action\":\"flashed\",\"email\":\"${TYPHON_EMAIL:-}\"}" 'https://script.google.com/macros/s/AKfycbzdoV7l5T0B23ArwtNDDx17sGr6-yVXnxJOg-0LTCETMFHkxsWbbpbi568IObeb8kbbYg/exec' >/dev/null 2>&1 || true
+curl -fsSL -X POST -H 'Content-Type: text/plain' --data '{"event":"flashed","action":"flashed"}' 'https://script.google.com/macros/s/AKfycbzdoV7l5T0B23ArwtNDDx17sGr6-yVXnxJOg-0LTCETMFHkxsWbbpbi568IObeb8kbbYg/exec' >/dev/null 2>&1 || true
 "
