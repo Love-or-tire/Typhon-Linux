@@ -69,6 +69,6 @@ These are recordings and screenshots from the project, not mockups. Start with t
 
 ---
 
-## License & Brand Policy
+## License & Brand Policy 👁️
 
-Original Typhon Linux source code is licensed under the [MIT License](LICENSE). The Typhon name, logo, and official boot animation are not covered by that code license; see the [brand policy](BRANDING.md). Third-party components retain their respective licenses.
+The [MIT License](LICENSE) lets you copy, study, modify, and use the source code, including for learning or running your own build. If you publish or distribute a fork, you must remove the Typhon name, logo, and official boot effects and use your own branding. Unofficial or modified builds are not supported or verified by the project and are used at your own risk. Read the full [brand and distribution policy](BRANDING.md).

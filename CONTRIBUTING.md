@@ -18,4 +18,4 @@ Areas of interest include improving Rust system components, the command-line too
 
 ## Code and brand
 
-Original source code is licensed under the [MIT License](LICENSE). The Typhon product name, logo, and official boot animation are reserved separately under the [brand policy](BRANDING.md). Third-party components retain their own licenses.
+Original source code is licensed under the [MIT License](LICENSE). The Typhon product name, logo, and official boot animation are reserved separately under the [brand and distribution policy](BRANDING.md). Third-party components retain their own licenses.
