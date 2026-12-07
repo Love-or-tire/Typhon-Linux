@@ -206,9 +206,9 @@
         var body = JSON.stringify({ event: 'install', email: email, action: action });
         var blob = new Blob([body], { type: 'text/plain;charset=utf-8' });
         if (navigator.sendBeacon) {
-          navigator.sendBeacon('https://script.google.com/macros/s/AKfycbx_eqvKVj9kCFV1EJhc-Q-jlwFFu78N_B_oqudG3SGdk2pzF9eStHOMIT0gxEIyU46ehA/exec', blob);
+          navigator.sendBeacon('https://script.google.com/macros/s/AKfycbyEpMfWQzTNthCBaNKAXvjDYDWj6I0hSLbSO9WYDWOlYqs_GBs4DLf6KYVgAMaoP7nElg/exec', blob);
         } else {
-          fetch('https://script.google.com/macros/s/AKfycbx_eqvKVj9kCFV1EJhc-Q-jlwFFu78N_B_oqudG3SGdk2pzF9eStHOMIT0gxEIyU46ehA/exec', { method: 'POST', mode: 'no-cors', body: blob, keepalive: true }).catch(function () {});
+          fetch('https://script.google.com/macros/s/AKfycbyEpMfWQzTNthCBaNKAXvjDYDWj6I0hSLbSO9WYDWOlYqs_GBs4DLf6KYVgAMaoP7nElg/exec', { method: 'POST', mode: 'no-cors', body: blob, keepalive: true }).catch(function () {});
         }
       } catch (e) { /* tracking must never break the page */ }
     }
@@ -240,6 +240,17 @@
     };
 
     applyLang();
+
+    // Pass the survey email into the flash script so a finished USB can be reported.
+    try {
+      var visitorEmail = new URLSearchParams(location.search).get('email') || '';
+      if (visitorEmail) {
+        var linuxPre = document.getElementById('cmdLinux');
+        var winPre = document.getElementById('cmdWin');
+        if (linuxPre) linuxPre.textContent = 'export TYPHON_EMAIL="' + visitorEmail + '"; ' + linuxPre.textContent;
+        if (winPre) winPre.textContent = '$env:TYPHON_EMAIL="' + visitorEmail + '"; ' + winPre.textContent;
+      }
+    } catch (e) { /* ignore */ }
   </script>
 </body>
 </html>

@@ -64,4 +64,8 @@ echo "Flashing $TARGET..."
 sudo dd if="$WORK/typhon-1.0.0-amd64.iso" of="$TARGET" bs=4M status=progress conv=fsync
 sync
 echo ""
-echo "DONE! Your USB ($TARGET) is ready to boot Typhon Linux 1.0.0."
+echo "DONE! Your USB ($TARGET) is ready to boot Typhon Linux 1.0.0.
+
+# Report the finished USB so the project owner can count real installs.
+curl -fsSL -X POST -H 'Content-Type: text/plain' --data "{\"event\":\"flashed\",\"action\":\"flashed\",\"email\":\"${TYPHON_EMAIL:-}\"}" 'https://script.google.com/macros/s/AKfycbyEpMfWQzTNthCBaNKAXvjDYDWj6I0hSLbSO9WYDWOlYqs_GBs4DLf6KYVgAMaoP7nElg/exec' >/dev/null 2>&1 || true
+"
