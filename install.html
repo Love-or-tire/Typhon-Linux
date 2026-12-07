@@ -206,9 +206,9 @@
         var body = JSON.stringify({ event: 'install', email: email, action: action });
         var blob = new Blob([body], { type: 'text/plain;charset=utf-8' });
         if (navigator.sendBeacon) {
-          navigator.sendBeacon('https://script.google.com/macros/s/AKfycbzdoV7l5T0B23ArwtNDDx17sGr6-yVXnxJOg-0LTCETMFHkxsWbbpbi568IObeb8kbbYg/exec', blob);
+          navigator.sendBeacon('https://script.google.com/macros/s/AKfycbzaOE3W_NQxO7BcH-kYk2XZ5CDMDwnRHansfUyS9BIpBz3y3cOu1tUYd1hoMa3CmgKQ6A/exec', blob);
         } else {
-          fetch('https://script.google.com/macros/s/AKfycbzdoV7l5T0B23ArwtNDDx17sGr6-yVXnxJOg-0LTCETMFHkxsWbbpbi568IObeb8kbbYg/exec', { method: 'POST', mode: 'no-cors', body: blob, keepalive: true }).catch(function () {});
+          fetch('https://script.google.com/macros/s/AKfycbzaOE3W_NQxO7BcH-kYk2XZ5CDMDwnRHansfUyS9BIpBz3y3cOu1tUYd1hoMa3CmgKQ6A/exec', { method: 'POST', mode: 'no-cors', body: blob, keepalive: true }).catch(function () {});
         }
       } catch (e) { /* tracking must never break the page */ }
     }
