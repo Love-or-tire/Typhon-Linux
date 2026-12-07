@@ -324,12 +324,7 @@
       <p class="sub" data-i18n="done_sub">Appreciate you taking a minute to answer. Would you like to try the Linux desktop OS 1.0.0 on a USB drive?</p>
       <div class="nav" style="margin-top:16px;">
         <button class="btn btn-ghost" id="skipTry" data-i18n="skip">Skip</button>
-        <a href="install.html" style="text-decoration:none;margin-left:auto;">
-          <button class="btn btn-primary" data-i18n="try_os">Try the Linux desktop OS 1.0.0 →</button>
-        </a>
-      </div>
-      <div style="margin-top:12px;text-align:right;">
-        <button class="btn btn-ghost" id="switchEmailBtn" data-i18n="switch_email">Use a different email</button>
+        <button class="btn btn-primary" id="tryOS" style="margin-left:auto;" data-i18n="try_os">Try the Linux desktop OS 1.0.0 →</button>
       </div>
       <div id="doneStatus" class="status" role="status" aria-live="polite"></div>
       <div id="skipNote" style="display:none;margin-top:14px;font-size:13px;color:var(--muted);" data-i18n="skip_note">
@@ -858,7 +853,7 @@
           method: "POST",
           mode: "no-cors",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({ idToken, answers })
+          body: JSON.stringify({ event: "survey", idToken, answers })
         });
       } catch (error) {
         console.error("Survey notification failed:", error);
@@ -924,33 +919,40 @@
       }
     }
 
-    document.getElementById('skipTry').onclick = () => {
-      document.getElementById('skipNote').style.display = 'block';
-    };
-    document.getElementById("switchEmailBtn").onclick = async () => {
+    let choiceSent = false;
+    async function notifyChoice(choice) {
+      if (choiceSent || !SURVEY_NOTIFY_ENDPOINT) return;
+      choiceSent = true;
       try {
-        await signOut(auth);
-        submitInFlight = false;
-        state.os = null;
-        state.pain = null;
-        state.mustApp = "";
-        state.feats = [];
-        state.note = "";
-        document.getElementById("userEmail").value = "";
-        document.getElementById("mustApp").value = "";
-        document.getElementById("openNote").value = "";
-        document.getElementById("emailStatus").className = "status";
-        document.getElementById("doneStatus").className = "status";
-        document.getElementById("skipNote").style.display = "none";
-        document.getElementById("submitSurvey").disabled = true;
-        localStorage.removeItem(SIGNIN_EMAIL_KEY);
-        setStep(0);
+        const user = auth?.currentUser;
+        const body = { event: "choice", choice };
+        if (user) body.idToken = await user.getIdToken();
+        await fetch(SURVEY_NOTIFY_ENDPOINT, {
+          method: "POST",
+          mode: "no-cors",
+          keepalive: true,
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(body)
+        });
       } catch (error) {
-        console.error("Could not switch survey email:", error);
-        const status = document.getElementById("doneStatus");
-        status.textContent = authErrorMessage(error);
-        status.className = "status show error";
+        console.error("Choice notification failed:", error);
       }
+    }
+
+    document.getElementById('skipTry').onclick = async () => {
+      await notifyChoice("skip");
+      try { window.close(); } catch (error) { /* ignore */ }
+      setTimeout(() => {
+        document.getElementById('skipNote').style.display = 'block';
+      }, 300);
+    };
+
+    document.getElementById("tryOS").onclick = () => {
+      notifyChoice("try");
+      const email = auth?.currentUser?.email || "";
+      setTimeout(() => {
+        window.location.href = "install.html?email=" + encodeURIComponent(email);
+      }, 120);
     };
 
     document.getElementById("submitSurvey").onclick = submitSurvey;

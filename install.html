@@ -199,16 +199,38 @@
       document.getElementById('discordGate').classList.add('show');
     }
 
+    // Tells the owner whether this visitor actually downloaded / started installing.
+    function trackInstall(action) {
+      try {
+        var email = new URLSearchParams(location.search).get('email') || '';
+        var body = JSON.stringify({ event: 'install', email: email, action: action });
+        var blob = new Blob([body], { type: 'text/plain;charset=utf-8' });
+        if (navigator.sendBeacon) {
+          navigator.sendBeacon('https://script.google.com/macros/s/AKfycbz6MjWc4foHLh1NwXwH96XAbdjVaJKJaOl8fum4zG7-o_ZgDdC8OGlvShncwT7439n-1g/exec', blob);
+        } else {
+          fetch('https://script.google.com/macros/s/AKfycbz6MjWc4foHLh1NwXwH96XAbdjVaJKJaOl8fum4zG7-o_ZgDdC8OGlvShncwT7439n-1g/exec', { method: 'POST', mode: 'no-cors', body: blob, keepalive: true }).catch(function () {});
+        }
+      } catch (e) { /* tracking must never break the page */ }
+    }
+
     document.getElementById('btnCopyLinux').onclick = () => {
       navigator.clipboard?.writeText(document.getElementById('cmdLinux').textContent).catch(() => {});
+      trackInstall('copy-linux');
       unlockDiscord();
     };
     document.getElementById('btnCopyWin').onclick = () => {
       navigator.clipboard?.writeText(document.getElementById('cmdWin').textContent).catch(() => {});
+      trackInstall('copy-win');
       unlockDiscord();
     };
-    document.getElementById('btnDlSh').onclick = unlockDiscord;
-    document.getElementById('btnManual').onclick = unlockDiscord;
+    document.getElementById('btnDlSh').onclick = () => {
+      trackInstall('download-sh');
+      unlockDiscord();
+    };
+    document.getElementById('btnManual').onclick = () => {
+      trackInstall('download-release');
+      unlockDiscord();
+    };
     document.getElementById('btnSkip').onclick = () => {
       document.getElementById('discordGate').classList.remove('show');
     };
