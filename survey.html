@@ -79,7 +79,7 @@
     }
     .progress-bar {
       height: 100%;
-      width: 33%;
+      width: 0;
       background: linear-gradient(90deg, var(--red), var(--purple));
       transition: width 0.3s ease;
     }
@@ -259,7 +259,7 @@
       <button id="langToggle" class="lang-btn">VI / EN</button>
     </div>
 
-    <div id="progressWrap" class="progress"><div id="progressBar" class="progress-bar"></div></div>
+    <div id="progressWrap" class="progress" style="display:none;"><div id="progressBar" class="progress-bar"></div></div>
 
     <!-- STEP 0: Firebase email verification gate -->
     <div id="step0" class="step active">
@@ -948,6 +948,7 @@
     document.getElementById("submitSurvey").onclick = submitSurvey;
 
     applyLang();
+    setStep(0);
     if (!configReady || !auth || !db) {
       showEmailStatus(I18N[lang].email_err_config);
     } else {
