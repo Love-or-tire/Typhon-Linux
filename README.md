@@ -72,3 +72,5 @@ These are recordings and screenshots from the project, not mockups. Start with t
 ## License & Brand Policy 👁️
 
 The [MIT License](LICENSE) lets you copy, study, modify, and use the source code, including for learning or running your own build. If you publish or distribute a fork, you must remove the Typhon name, logo, and official boot effects and use your own branding. Unofficial or modified builds are not supported or verified by the project and are used at your own risk. Read the full [brand and distribution policy](BRANDING.md).
+
+**👁️ I'm watching:** [Open the animated license eye](https://love-or-tire.github.io/Typhon-linux-updates/license-eye.html).
