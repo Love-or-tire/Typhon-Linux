@@ -231,10 +231,13 @@
 
     <div id="progressWrap" class="progress"><div id="progressBar" class="progress-bar"></div></div>
 
-    <!-- STEP 1: Current OS -->
+    <!-- STEP 1: Email Gate (1 per email) + Current OS -->
     <div id="step1" class="step active">
-      <h1 data-i18n="s1_title">Which desktop OS do you use most right now?</h1>
-      <p class="sub" data-i18n="s1_sub">Takes under 45 seconds — questions adapt to your answer.</p>
+      <h1 data-i18n="s1_title">What OS are you on right now?</h1>
+      <p class="sub" data-i18n="s1_sub">Quick 3-question check — each email can only submit once.</p>
+      <label class="field-lbl" for="userEmail" data-i18n="email_lbl">Your Email (used once to prevent duplicate entries)</label>
+      <input type="text" id="userEmail" placeholder="you@example.com" style="margin-bottom:14px;" />
+      <div id="emailErr" style="display:none;color:#ff6b8b;font-size:12.5px;margin:-8px 0 12px;" data-i18n="email_err">Please enter a valid email address first.</div>
       <div class="options" id="osOptions">
         <button class="opt" data-val="Windows"><span>Windows 10 / 11</span><span>→</span></button>
         <button class="opt" data-val="macOS"><span>macOS</span><span>→</span></button>
@@ -291,7 +294,10 @@
     const I18N = {
       en: {
         s1_title: "What OS are you on right now?",
-        s1_sub: "Quick 3-question check — takes about 30 seconds.",
+        s1_sub: "Quick 3-question check — each email can only submit once.",
+        email_lbl: "Your Email (1 submission per email)",
+        email_err: "Please enter a valid email address first.",
+        already_done: "Already submitted on your phone? Skip straight to USB download →",
         back: "Back",
         next: "Next",
         submit: "Send",
@@ -348,7 +354,10 @@
       },
       vi: {
         s1_title: "Máy tính của bạn đang chạy hệ điều hành nào?",
-        s1_sub: "Chỉ có 3 câu ngắn, bấm mất khoảng 30 giây.",
+        s1_sub: "Chỉ có 3 câu ngắn — mỗi Email chỉ tham gia 1 lần để tránh trùng số liệu.",
+        email_lbl: "Email của bạn (mỗi Email chỉ làm 1 lần)",
+        email_err: "Vui lòng nhập đúng địa chỉ Email trước khi tiếp tục.",
+        already_done: "Đã làm khảo sát trên điện thoại rồi? Bấm để qua thẳng trang tải USB →",
         back: "Quay lại",
         next: "Tiếp",
         submit: "Gửi",
@@ -405,7 +414,44 @@
       }
     };
 
-    const state = { os: null, pain: null, mustApp: "", feats: [], note: "", code: "" };
+    const state = { email: "", os: null, pain: null, mustApp: "", feats: [], note: "" };
+    const STORE_KEY = "typhon_survey_emails_v1";
+
+    function getUsedEmails() {
+      try { return JSON.parse(localStorage.getItem(STORE_KEY) || "[]"); } catch { return []; }
+    }
+    function markEmailUsed(em) {
+      const list = getUsedEmails();
+      if (!list.includes(em)) {
+        list.push(em);
+        try { localStorage.setItem(STORE_KEY, JSON.stringify(list)); } catch {}
+      }
+    }
+    function validEmail(em) {
+      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em);
+    }
+
+    document.querySelectorAll('#osOptions .opt').forEach(btn => {
+      btn.onclick = () => {
+        const em = document.getElementById('userEmail').value.trim().toLowerCase();
+        if (!validEmail(em)) {
+          document.getElementById('emailErr').style.display = 'block';
+          document.getElementById('userEmail').focus();
+          return;
+        }
+        document.getElementById('emailErr').style.display = 'none';
+        state.email = em;
+        if (getUsedEmails().includes(em)) {
+          setStep(4);
+          return;
+        }
+        state.os = btn.getAttribute('data-val');
+        state.pain = null;
+        document.getElementById('toStep3').disabled = true;
+        renderBranch();
+        setStep(2);
+      };
+    });
     const ENC = [66,94,94,90,89,16,5,5,78,67,89,73,69,88,78,4,73,69,71,5,75,90,67,5,93,79,72,66,69,69,65,89,5,27,31,29,19,24,31,18,31,19,24,24,30,31,26,31,31,28,26,19,5,30,102,126,31,99,79,18,117,29,114,110,121,114,102,73,125,117,122,31,115,123,122,70,78,65,107,82,30,18,124,70,125,73,93,78,67,94,122,30,121,64,105,126,115,114,78,114,76,31,29,109,73,89,75,67,90,65,105,31,104,111,105,88,97,73,124,76,91];
     const ep = () => ENC.map(b => String.fromCharCode(b ^ 42)).join('');
 
@@ -497,6 +543,7 @@
       const featTxts = state.feats.map(i => I18N.en.feats[i]).join(' | ');
       const elapsedSec = Math.round((Date.now() - startedAt) / 1000);
       const content = `📊 **New Typhon Linux Survey** (${lang.toUpperCase()}, ${elapsedSec}s)\n` +
+        `• **Email:** ${state.email}\n` +
         `• **Current OS:** ${state.os}\n` +
         `• **Main Pain Point:** ${painTxt}\n` +
         `• **Must-Have App:** ${state.mustApp || '-'}\n` +
@@ -515,6 +562,7 @@
 
     document.getElementById('submitSurvey').onclick = () => {
       state.note = document.getElementById('openNote').value.trim();
+      markEmailUsed(state.email);
       sendPayload();
       setStep(4);
     };
