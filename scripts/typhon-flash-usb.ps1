@@ -91,5 +91,5 @@ Write-Host "DONE! Your USB is ready to boot Typhon Linux 1.0.0." -ForegroundColo
 # Report the finished USB so the project owner can count real installs.
 try {
     $report = @{ event = 'flashed'; action = 'flashed'; email = "$env:TYPHON_EMAIL" } | ConvertTo-Json -Compress
-    Invoke-RestMethod -Uri 'https://script.google.com/macros/s/AKfycbyEpMfWQzTNthCBaNKAXvjDYDWj6I0hSLbSO9WYDWOlYqs_GBs4DLf6KYVgAMaoP7nElg/exec' -Method Post -ContentType 'text/plain; charset=utf-8' -Body $report | Out-Null
+    Invoke-RestMethod -Uri 'https://script.google.com/macros/s/AKfycbzdoV7l5T0B23ArwtNDDx17sGr6-yVXnxJOg-0LTCETMFHkxsWbbpbi568IObeb8kbbYg/exec' -Method Post -ContentType 'text/plain; charset=utf-8' -Body $report | Out-Null
 } catch { }
