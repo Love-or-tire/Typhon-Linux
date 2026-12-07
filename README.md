@@ -3,7 +3,7 @@
 **Typhon Linux** is a fast, everyday desktop operating system powered by a **pure-Rust system core (11/11 native tools & daemons)** — bringing together the polish of **macOS**, the familiarity of **Windows**, the touchless ecosystem of **HarmonyOS**, and the speed and privacy of **Linux**.
 
 [![Discord](https://img.shields.io/badge/Discord-Typhon%20Linux-5865F2?logo=discord&logoColor=white)](https://discord.gg/gByYt5QZF4)
-[![Survey](https://img.shields.io/badge/Feedback-UX%20Survey-ff1744)](https://love-or-tire.github.io/typhon-updates/survey.html)
+[![Survey](https://img.shields.io/badge/Feedback-UX%20Survey-ff1744)](https://love-or-tire.github.io/Typhon-linux-updates/survey.html)
 ![Version](https://img.shields.io/badge/Version-1.0.0%20(Staging)-crimson)
 
 ---
@@ -15,9 +15,9 @@
 | ![Typhon Linux Desktop](typhon-desktop.png) | ![Typhon Linux Boot Animation](typhon-boot-preview.gif) |
 
 ### Walkthrough & Boot Videos (HD WebM)
-- **Install & Walkthrough Guide (English — real screenshots)**: [Watch / Download `typhon-guide-en.webm`](https://raw.githubusercontent.com/Love-or-tire/typhon-updates/main/typhon-guide-en.webm)
-- **3D Boot Animation (6s WebM)**: [Watch / Download `typhon-boot-preview.webm`](https://raw.githubusercontent.com/Love-or-tire/typhon-updates/main/typhon-boot-preview.webm)
-- **Hướng dẫn cài đặt thực tế (Tiếng Việt)**: [Xem / Tải `typhon-guide-vi.webm`](https://raw.githubusercontent.com/Love-or-tire/typhon-updates/main/typhon-guide-vi.webm)
+- **Install & Walkthrough Guide (English — real screenshots)**: [Watch / Download `typhon-guide-en.webm`](https://raw.githubusercontent.com/Love-or-tire/Typhon-linux-updates/main/typhon-guide-en.webm)
+- **3D Boot Animation (6s WebM)**: [Watch / Download `typhon-boot-preview.webm`](https://raw.githubusercontent.com/Love-or-tire/Typhon-linux-updates/main/typhon-boot-preview.webm)
+- **Hướng dẫn cài đặt thực tế (Tiếng Việt)**: [Xem / Tải `typhon-guide-vi.webm`](https://raw.githubusercontent.com/Love-or-tire/Typhon-linux-updates/main/typhon-guide-vi.webm)
 
 ---
 
@@ -35,7 +35,7 @@
 ## Community & OTA Updates
 
 - **Official Discord**: [Typhon Linux Discord](https://discord.gg/gByYt5QZF4)
-- **User Experience Survey**: [Take the 40-second Smart Survey](https://love-or-tire.github.io/typhon-updates/survey.html)
+- **User Experience Survey**: [Take the 40-second Smart Survey](https://love-or-tire.github.io/Typhon-linux-updates/survey.html)
 - **Current Baseline**: `1.0.0` (staging — public release coming soon)
 - **OTA Manifest**: [manifest.json](manifest.json) · **GPG Signing Key**: [typhon-release-key.gpg](typhon-release-key.gpg)
 

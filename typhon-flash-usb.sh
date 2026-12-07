@@ -2,7 +2,7 @@
 # Typhon Linux 1.0.0 — Automated Download & Bootable USB Creator (Linux / macOS)
 set -euo pipefail
 
-BASE="https://github.com/Love-or-tire/typhon-updates/releases/download/v1.0.0"
+BASE="https://github.com/Love-or-tire/Typhon-linux-updates/releases/download/v1.0.0"
 WORK="${TMPDIR:-/tmp}/typhon-1.0.0-install"
 mkdir -p "$WORK"
 cd "$WORK"

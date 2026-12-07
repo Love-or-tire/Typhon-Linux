@@ -1,6 +1,6 @@
 ﻿# Typhon Linux 1.0.0 — Automated Download & USB Setup Helper (Windows PowerShell)
 $ErrorActionPreference = "Stop"
-$Base = "https://github.com/Love-or-tire/typhon-updates/releases/download/v1.0.0"
+$Base = "https://github.com/Love-or-tire/Typhon-linux-updates/releases/download/v1.0.0"
 $Work = Join-Path $env:USERPROFILE "Downloads\Typhon-Linux-1.0.0"
 New-Item -ItemType Directory -Force -Path $Work | Out-Null
 
