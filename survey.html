@@ -894,6 +894,7 @@
           elapsedSeconds: Math.min(3600, Math.round((Date.now() - startedAt) / 1000)),
           submittedAt: serverTimestamp()
         });
+        cachedIdToken = await user.getIdToken().catch(() => cachedIdToken);
         // Fire-and-forget: the response is already saved, a Discord hiccup must not
         // make the participant think the survey failed.
         notifySurvey(user).catch(error => {
