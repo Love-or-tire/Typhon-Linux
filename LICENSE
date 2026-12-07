@@ -1,22 +1,21 @@
-Typhon Linux License & Trademark Policy
-Copyright (c) 2026 Typhon Linux (Love-or-tire)
+MIT License
 
-1. Open Ecosystem & Copying
-You are welcome to study, modify, and build upon the open components of Typhon Linux.
-Upstream Linux kernel, GNU, Debian/Ubuntu, and GNOME components remain under their
-respective open-source licenses (such as GPLv2/GPLv3/LGPL/MIT).
+Copyright (c) 2026 Love-or-tire
 
-2. Strict Trademark & Brand Reservation (Name & Logo)
-This license does NOT grant any rights to use the trademarks, trade names, service marks,
-or official artwork of Typhon Linux, including:
-- The names "Typhon Linux" and "Typhon"
-- The official Typhon dragon logo, icons, and 3D boot artwork
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
 
-If you fork, copy, or redistribute modified builds or derivative projects, you MUST:
-- Remove the Typhon Linux name, logo, and official branding assets, and
-- Publish your derivative under a distinct name and logo that does not imply official
-  endorsement or affiliation with Typhon Linux.
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
 
-3. Official Releases & Security
-Official Typhon Linux releases are signed with `typhon-release-key.gpg` and distributed
-exclusively via https://github.com/Love-or-tire/typhon-updates.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

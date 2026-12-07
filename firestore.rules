@@ -1,0 +1,53 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /surveyResponses/{userId} {
+      allow read: if request.auth != null
+        && request.auth.uid == userId;
+
+      allow create: if request.auth != null
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true
+        && request.resource.data.keys().hasAll([
+          'os',
+          'painIndex',
+          'mustApp',
+          'features',
+          'note',
+          'language',
+          'elapsedSeconds',
+          'submittedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'os',
+          'painIndex',
+          'mustApp',
+          'features',
+          'note',
+          'language',
+          'elapsedSeconds',
+          'submittedAt'
+        ])
+        && request.resource.data.os in ['Windows', 'macOS', 'Linux']
+        && request.resource.data.painIndex is int
+        && request.resource.data.painIndex >= 0
+        && request.resource.data.painIndex <= 3
+        && request.resource.data.mustApp is string
+        && request.resource.data.mustApp.size() <= 300
+        && request.resource.data.features is list
+        && request.resource.data.features.size() >= 1
+        && request.resource.data.features.size() <= 2
+        && request.resource.data.features.hasOnly([0, 1, 2, 3, 4])
+        && request.resource.data.note is string
+        && request.resource.data.note.size() <= 1200
+        && request.resource.data.language in ['en', 'vi']
+        && request.resource.data.elapsedSeconds is int
+        && request.resource.data.elapsedSeconds >= 0
+        && request.resource.data.elapsedSeconds <= 3600
+        && request.resource.data.submittedAt == request.time;
+
+      allow update, delete: if false;
+    }
+  }
+}

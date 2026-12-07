@@ -1,49 +1,69 @@
 # Typhon Linux
 
-**Typhon Linux** is a fast, everyday desktop operating system powered by a **pure-Rust system core (11/11 native tools & daemons)** — bringing together the polish of **macOS**, the familiarity of **Windows**, the touchless ecosystem of **HarmonyOS**, and the speed and privacy of **Linux**.
+**Typhon Linux** is an early-stage desktop Linux OS project working toward a **Rust-based system core**. The goal is to make Linux more approachable for everyday users with familiar desktop workflows, one-click app management, and built-in recovery tools.
+
+This repository is the community development home for Typhon Linux, alongside its release and OTA metadata, USB installation tools, and product media. Contributions are welcome to improve the Rust system core, build tooling, and desktop components.
 
 [![Discord](https://img.shields.io/badge/Discord-Typhon%20Linux-5865F2?logo=discord&logoColor=white)](https://discord.gg/gByYt5QZF4)
-[![Survey](https://img.shields.io/badge/Feedback-UX%20Survey-ff1744)](https://love-or-tire.github.io/Typhon-linux-updates/survey.html)
+[![Contributions welcome](https://img.shields.io/badge/Contributions-welcome-brightgreen)](CONTRIBUTING.md)
 [![Release](https://img.shields.io/badge/Release-v1.0.0-crimson)](https://github.com/Love-or-tire/Typhon-linux-updates/releases/tag/v1.0.0)
 
 ---
 
-## Visual Tour & Live Previews
+## Help Build Typhon Linux
 
-| Typhon Linux Desktop (macOS + Win Polish) | 3D Crimson Boot Sequence (Full Preview) |
+Typhon Linux is under active development. Help improve its Rust system core, architecture, system tools, package management, recovery, and OTA updates.
+
+Read the [contribution guide](CONTRIBUTING.md), browse [open issues](https://github.com/Love-or-tire/Typhon-linux-updates/issues), or open an issue to propose an area of work before starting a large change.
+
+---
+
+## See Typhon Linux in Action
+
+These are recordings and screenshots from the project, not mockups. Start with the boot sequence or the installation walkthrough:
+
+| Boot sequence | Installation walkthrough |
 | :---: | :---: |
-| ![Typhon Linux Desktop](typhon-desktop.png) | ![Typhon Linux Boot Animation](typhon-boot-preview.gif) |
+| [Watch the Typhon Linux boot video](https://raw.githubusercontent.com/Love-or-tire/Typhon-linux-updates/main/typhon-boot-preview.webm) | [![Watch the installation and desktop walkthrough](typhon-desktop.png)](https://raw.githubusercontent.com/Love-or-tire/Typhon-linux-updates/main/typhon-guide-en.webm) |
 
-| Share ByHand (Touchless 4-Way Transfer) | Jade-Amethyst Terminal ("Phỉ Thúy Tím") |
+### Desktop and system settings
+
+| macOS-inspired desktop | Windows-friendly settings | Bootloader and recovery |
+| :---: | :---: | :---: |
+| ![Typhon Linux desktop](typhon-desktop.png) | ![Typhon Linux settings](typhon-settings.png) | ![Typhon GRUB menu](typhon-grub.png) |
+
+### Touchless transfer and terminal
+
+| Share ByHand live demo | Jade-Amethyst terminal |
 | :---: | :---: |
-| ![Share ByHand Live Demo](share-byhand-fx-demo.gif) | ![Typhon Jade-Amethyst Terminal](typhon-terminal.png) |
+| ![Share ByHand touchless transfer demonstration](share-byhand-fx-demo.gif) | ![Typhon Linux terminal](typhon-terminal.png) |
 
-| Windows-Style Settings (`Super + I`) | Typhon GRUB Bootloader & Recovery |
-| :---: | :---: |
-| ![Typhon Settings Super+I](typhon-settings.png) | ![Typhon GRUB Menu](typhon-grub.png) |
+### More real demonstrations
 
-### Walkthrough & Boot Videos (HD WebM)
-- **Install & Walkthrough Guide (English — real screenshots)**: [Watch / Download `typhon-guide-en.webm`](https://raw.githubusercontent.com/Love-or-tire/Typhon-linux-updates/main/typhon-guide-en.webm)
-- **3D Boot Animation (6s WebM)**: [Watch / Download `typhon-boot-preview.webm`](https://raw.githubusercontent.com/Love-or-tire/Typhon-linux-updates/main/typhon-boot-preview.webm)
-- **Hướng dẫn cài đặt thực tế (Tiếng Việt)**: [Xem / Tải `typhon-guide-vi.webm`](https://raw.githubusercontent.com/Love-or-tire/Typhon-linux-updates/main/typhon-guide-vi.webm)
+- **Boot animation (WebM):** [Watch or download the 3D boot sequence](https://raw.githubusercontent.com/Love-or-tire/Typhon-linux-updates/main/typhon-boot-preview.webm)
+- **Installation and desktop walkthrough (WebM):** [Watch or download the guide](https://raw.githubusercontent.com/Love-or-tire/Typhon-linux-updates/main/typhon-guide-en.webm)
+- **Terminal:** See the terminal screenshot above and CLI overview below.
+- **One-click app management and built-in ad blocking:** See the current feature overview below; dedicated video recordings are not yet available.
 
 ---
 
 ## What Makes Typhon Linux Different
 
-- **Familiar for macOS & Windows Switchers**: Frosted glass dock, macOS traffic-light window controls, `Super + I` Settings shortcut (with Windows-style 1-click app uninstall), pure-red accent, **Jade-Amethyst** ("Phỉ Thúy Tím") Terminal, and **Dynamic Island** (retains the last 99 messaging/browser notifications and clears screenshot toasts after 15 seconds).
+- **Familiar for macOS & Windows Switchers**: Frosted glass dock, macOS traffic-light window controls, `Super + I` Settings shortcut (with Windows-style 1-click app uninstall), pure-red accent, **Jade-Amethyst Terminal**, and **Dynamic Island** (retains the last 99 messaging/browser notifications and clears screenshot toasts after 15 seconds).
 - **1-Click Apps & Direct `.exe` Support**: Install or remove software visually with **Typhon Center**; double-click `.exe` / `.msi` installers with automatic pre-run malware scanning and direct no-sandbox Wine execution.
 - **Unified `typhon` Rust CLI**: Clean native commands for everything — `typhon install`, `typhon remove`, `typhon search`, `typhon run <file.exe>`, `typhon update`, `typhon doctor`, `typhon fix`, `typhon info`.
 - **Share ByHand (Phone ↔ PC · PC ↔ Phone · PC ↔ PC · Phone ↔ Phone)**: Touchless hand-gesture transfer inspired by HarmonyOS — works across all 4 directions (Android, Typhon Linux, and Windows). Zero home-screen app icon (lives directly inside the Android Share Sheet & Quick Settings), multi-device Wi-Fi pairing with per-device `pair_key` isolation, and a clean zero-text **Red → Purple → Red** edge-glow language (open hand = Red, grab/carry = Purple, release = Red & instant open).
 - **Built-In AdBlock Chrome & TyHelp Recovery**: Pre-configured auto-updating adblock Chrome, plus **TyHelp** 1-click system repair and GRUB Root Recovery Mode.
-- **English-First by Default**: Ships cleanly in English for global users (Vietnamese users switching system language to Vietnamese automatically receive an interactive Vietnamese handbook + video guide with a Skip button).
+- **Multilingual Support**: English is the default, with multiple language options for users around the world.
 
 ---
 
-## Community & OTA Updates
+## Community & Contributions
 
+- **Contribute code:** Start with the [contribution guide](CONTRIBUTING.md) and [open issues](https://github.com/Love-or-tire/Typhon-linux-updates/issues).
 - **Official Discord**: [Typhon Linux Discord](https://discord.gg/gByYt5QZF4)
-- **User Experience Survey**: [Take the 40-second Smart Survey](https://love-or-tire.github.io/Typhon-linux-updates/survey.html)
+- **User Experience Survey**: Invite-only; the survey link is shared directly with selected testers.
+- **Survey deployment**: Configure email verification and one-response enforcement using the [Firebase setup guide](SURVEY_SETUP.md) before sharing the survey link.
 - **Download v1.0.0**: [GitHub Release v1.0.0](https://github.com/Love-or-tire/Typhon-linux-updates/releases/tag/v1.0.0) · [Auto USB Installer](https://love-or-tire.github.io/Typhon-linux-updates/install.html)
 - **OTA Manifest**: [manifest.json](manifest.json) · **GPG Signing Key**: [typhon-release-key.gpg](typhon-release-key.gpg)
 
@@ -51,4 +71,4 @@
 
 ## License & Brand Policy
 
-You are welcome to learn from or build upon the open components of Typhon Linux, **provided you do not reuse the "Typhon Linux" name, official logo, or boot branding** in modified/derivative builds. See [LICENSE](LICENSE) for details.
+Original Typhon Linux source code is licensed under the [MIT License](LICENSE). The Typhon name, logo, and official boot animation are not covered by that code license; see the [brand policy](BRANDING.md). Third-party components retain their respective licenses.

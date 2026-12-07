@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow, noarchive" />
   <title>Typhon Linux — User Experience Survey</title>
   <style>
     :root {
@@ -111,7 +112,7 @@
       color: var(--muted);
       margin: 14px 0 7px;
     }
-    input[type="text"], textarea {
+    input[type="text"], input[type="email"], textarea {
       width: 100%;
       background: #0f0f17;
       border: 1px solid var(--border);
@@ -122,7 +123,7 @@
       outline: none;
       font-family: inherit;
     }
-    input[type="text"]:focus, textarea:focus { border-color: var(--red); }
+    input[type="text"]:focus, input[type="email"]:focus, textarea:focus { border-color: var(--red); }
     textarea { min-height: 78px; resize: vertical; }
     .nav {
       display: flex;
@@ -155,6 +156,10 @@
     .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
     .step { display: none; }
     .step.active { display: block; }
+    .status { display: none; font-size: 13px; margin-top: 12px; }
+    .status.show { display: block; }
+    .status.error { color: #ff6b8b; }
+    .status.success { color: #9ae6b4; }
 
     /* Subtle footer seed on final page (hidden trigger!) */
     .quiet-seed {
@@ -231,15 +236,18 @@
 
     <div id="progressWrap" class="progress"><div id="progressBar" class="progress-bar"></div></div>
 
-    <!-- STEP 0: Pure Email Verification Gate (nothing asked before real email check) -->
+    <!-- STEP 0: Firebase email verification gate -->
     <div id="step0" class="step active">
       <h1 data-i18n="s0_title">Enter your email to begin</h1>
-      <p class="sub" data-i18n="s0_sub">Each email can only submit once. Returning emails go straight to the download invite.</p>
+      <p class="sub" data-i18n="s0_sub">Verify your email address before starting. Each verified email can submit once.</p>
       <label class="field-lbl" for="userEmail" data-i18n="email_lbl">Email address</label>
-      <input type="text" id="userEmail" placeholder="you@gmail.com" autocomplete="email" style="margin-bottom:10px;" />
-      <div id="emailErr" style="display:none;color:#ff6b8b;font-size:12.5px;margin:2px 0 12px;"></div>
+      <input type="email" id="userEmail" placeholder="you@example.com" autocomplete="email" style="margin-bottom:10px;" />
+      <div id="emailStatus" class="status" role="status" aria-live="polite"></div>
       <div class="nav" style="margin-top:14px;">
         <button class="btn btn-primary" id="verifyEmailBtn" style="width:100%;" data-i18n="verify_btn">Verify Email & Continue →</button>
+      </div>
+      <div class="nav" style="margin-top:10px;">
+        <button class="btn btn-ghost" id="refreshAuthBtn" style="display:none;width:100%;" data-i18n="verified_btn">I've verified my email</button>
       </div>
     </div>
 
@@ -278,6 +286,7 @@
         <button class="btn btn-ghost" id="backTo2" data-i18n="back">Back</button>
         <button class="btn btn-primary" id="submitSurvey" disabled data-i18n="submit">Submit</button>
       </div>
+      <div id="submitStatus" class="status" role="status" aria-live="polite"></div>
     </div>
 
     <!-- STEP 4: Final Page — Thank You + Invite to Try Typhon Linux (NO public Discord link!) -->
@@ -290,25 +299,60 @@
           <button class="btn btn-primary" data-i18n="try_os">Try Typhon Linux 1.0.0 →</button>
         </a>
       </div>
+      <div style="margin-top:12px;text-align:right;">
+        <button class="btn btn-ghost" id="switchEmailBtn" data-i18n="switch_email">Use a different email</button>
+      </div>
+      <div id="doneStatus" class="status" role="status" aria-live="polite"></div>
       <div id="skipNote" style="display:none;margin-top:14px;font-size:13px;color:var(--muted);" data-i18n="skip_note">
         All done — you can close this tab anytime.
       </div>
     </div>
   </div>
 
-  <script>
+  <script type="module">
+    import { firebaseConfig } from './firebase-config.js';
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
+    import {
+      createUserWithEmailAndPassword,
+      getAuth,
+      isSignInWithEmailLink,
+      onAuthStateChanged,
+      reload,
+      sendEmailVerification,
+      sendSignInLinkToEmail,
+      signInWithEmailLink,
+      signOut
+    } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
+    import {
+      doc,
+      getDoc,
+      getFirestore,
+      serverTimestamp,
+      setDoc
+    } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+
     const startedAt = Date.now();
     let lang = (navigator.language || '').toLowerCase().startsWith('vi') ? 'vi' : 'en';
 
     const I18N = {
       en: {
         s0_title: "Enter your email to begin",
-        s0_sub: "Each real email can only submit once. Returning emails skip straight to the trial invite.",
+        s0_sub: "Verify your email address before starting. Each verified email can submit once.",
+        email_lbl: "Email address",
         verify_btn: "Verify Email & Continue →",
-        verifying_btn: "Checking real email domain...",
-        email_err_fmt: "Please enter a valid email address (e.g. name@gmail.com).",
-        email_err_fake: "Disposable or fake email domains are not accepted. Please use a real email.",
-        email_err_mx: "This email domain cannot receive mail (no MX record found). Please use a real email.",
+        complete_signin: "Complete secure sign-in →",
+        email_link_prompt: "Enter the same email address to complete sign-in.",
+        verifying_btn: "Sending verification email...",
+        verified_btn: "I've verified my email",
+        email_err_fmt: "Enter a valid email address.",
+        email_err_config: "Survey verification is not configured yet. Please contact the site owner.",
+        email_err_generic: "The request failed. Please try again.",
+        email_sent_verify: "Check your inbox for a secure email link, follow its instructions, then return here.",
+        email_sent_signin: "Check your inbox for a secure email link, follow its instructions, then return here.",
+        email_not_verified: "Verify your email using the link we sent, then try again.",
+        email_done: "This verified email has already submitted a response.",
+        submit_error: "Your response could not be saved. Please try again.",
+        submitting: "Saving...",
         s1_title: "What OS are you on right now?",
         s1_sub: "Quick 3-question check — takes about 30 seconds.",
         already_done: "Already submitted on your phone? Skip straight to USB download →",
@@ -321,6 +365,7 @@
         done_title: "Thank you!",
         done_sub: "Appreciate you taking a minute to answer. Want to try Typhon Linux 1.0.0 on a USB drive?",
         try_os: "Try Typhon Linux 1.0.0 →",
+        switch_email: "Use a different email",
         skip: "Skip",
         skip_note: "All done — you can close this tab anytime.",
         branches: {
@@ -368,12 +413,22 @@
       },
       vi: {
         s0_title: "Nhập Email để bắt đầu",
-        s0_sub: "Mỗi Email thật chỉ làm 1 lần. Nếu đã làm rồi, hệ thống sẽ chuyển thẳng tới lời mời dùng thử.",
+        s0_sub: "Hãy xác thực email trước khi bắt đầu. Mỗi email đã xác thực chỉ được gửi một câu trả lời.",
+        email_lbl: "Địa chỉ email",
         verify_btn: "Xác thực Email & Tiếp tục →",
-        verifying_btn: "Đang kiểm tra Email thật...",
-        email_err_fmt: "Vui lòng nhập đúng định dạng Email (ví dụ: ten@gmail.com).",
-        email_err_fake: "Không chấp nhận Email ảo hoặc tên miền tạm. Vui lòng dùng Email thật.",
-        email_err_mx: "Tên miền Email này không có máy chủ nhận thư thật. Vui lòng dùng Email thật.",
+        complete_signin: "Hoàn tất đăng nhập bảo mật →",
+        email_link_prompt: "Nhập lại đúng email này để hoàn tất đăng nhập.",
+        verifying_btn: "Đang gửi email xác thực...",
+        verified_btn: "Tôi đã xác thực email",
+        email_err_fmt: "Vui lòng nhập địa chỉ email hợp lệ.",
+        email_err_config: "Khảo sát chưa được cấu hình xác thực. Vui lòng báo cho người quản lý trang.",
+        email_err_generic: "Không thể thực hiện yêu cầu. Vui lòng thử lại.",
+        email_sent_verify: "Hãy mở hộp thư, làm theo hướng dẫn trong email bảo mật rồi quay lại trang này.",
+        email_sent_signin: "Hãy mở hộp thư, làm theo hướng dẫn trong email bảo mật rồi quay lại trang này.",
+        email_not_verified: "Hãy xác thực email qua đường dẫn đã gửi rồi thử lại.",
+        email_done: "Email đã xác thực này đã gửi câu trả lời khảo sát.",
+        submit_error: "Không thể lưu câu trả lời. Vui lòng thử lại.",
+        submitting: "Đang lưu...",
         s1_title: "Máy tính của bạn đang chạy hệ điều hành nào?",
         s1_sub: "Chỉ có 3 câu ngắn, bấm mất khoảng 30 giây.",
         already_done: "Đã làm khảo sát trên điện thoại rồi? Bấm để qua thẳng trang tải USB →",
@@ -386,6 +441,7 @@
         done_title: "Cảm ơn bạn rất nhiều!",
         done_sub: "Mình đọc từng câu trả lời. Bạn có muốn dùng thử Typhon Linux 1.0.0 qua USB ngay bây giờ không?",
         try_os: "Trải nghiệm Typhon Linux 1.0.0 →",
+        switch_email: "Dùng email khác",
         skip: "Bỏ qua",
         skip_note: "Đã ghi nhận — bạn có thể đóng trang này bất kỳ lúc nào.",
         branches: {
@@ -433,38 +489,72 @@
       }
     };
 
-    const state = { email: "", os: null, pain: null, mustApp: "", feats: [], note: "" };
-    const STORE_KEY = "typhon_survey_emails_v1";
+    const state = { os: null, pain: null, mustApp: "", feats: [], note: "" };
+    const SIGNIN_EMAIL_KEY = "typhon_survey_signin_email";
+    const RESPONSE_COLLECTION = "surveyResponses";
+    const configReady = firebaseConfig.apiKey
+      && firebaseConfig.authDomain
+      && firebaseConfig.projectId
+      && firebaseConfig.appId
+      && !Object.values(firebaseConfig).some(value => String(value).includes("YOUR_"));
+    let auth = null;
+    let db = null;
+    let pendingEmailLink = false;
 
-    function getUsedEmails() {
-      try { return JSON.parse(localStorage.getItem(STORE_KEY) || "[]"); } catch { return []; }
-    }
-    function markEmailUsed(em) {
-      const list = getUsedEmails();
-      if (!list.includes(em)) {
-        list.push(em);
-        try { localStorage.setItem(STORE_KEY, JSON.stringify(list)); } catch {}
+    if (configReady) {
+      try {
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+        pendingEmailLink = isSignInWithEmailLink(auth, window.location.href);
+      } catch (error) {
+        console.error("Firebase initialization failed:", error);
       }
     }
-    const DISPOSABLE = new Set([
-      "mailinator.com","tempmail.com","10minutemail.com","guerrillamail.com","yopmail.com",
-      "throwawaymail.com","fakeinbox.com","trashmail.com","getnada.com","dispostable.com",
-      "test.com","example.com","abc.com","a.com","fake.com","nomail.com","maildrop.cc"
-    ]);
 
     function validEmailSyntax(em) {
       return /^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$/i.test(em);
     }
-
-    async function hasRealMailServer(domain) {
-      try {
-        const res = await fetch(`https://dns.google/resolve?name=${encodeURIComponent(domain)}&type=MX`);
-        if (!res.ok) return true; // network/rate fallback
-        const data = await res.json();
-        return Array.isArray(data.Answer) && data.Answer.length > 0;
-      } catch {
-        return true;
+    function showEmailStatus(message, type = "error") {
+      const el = document.getElementById("emailStatus");
+      el.textContent = message;
+      el.className = `status show ${type}`;
+    }
+    function authErrorMessage(error) {
+      const messages = I18N[lang];
+      if (error.code === "auth/too-many-requests") {
+        return lang === "vi"
+          ? "Đã có quá nhiều yêu cầu. Vui lòng đợi rồi thử lại."
+          : "Too many requests. Please wait and try again.";
       }
+      if (error.code === "auth/network-request-failed") {
+        return lang === "vi"
+          ? "Không thể kết nối. Hãy kiểm tra mạng rồi thử lại."
+          : "Network error. Check your connection and try again.";
+      }
+      if (error.code === "auth/unauthorized-domain") {
+        return lang === "vi"
+          ? "Tên miền trang này chưa được cho phép trong cấu hình Firebase."
+          : "This site domain is not authorized in Firebase.";
+      }
+      return `${messages.email_err_generic} (${error.code || "unknown"})`;
+    }
+    function verificationSettings() {
+      return {
+        url: `${window.location.origin}${window.location.pathname}`,
+        handleCodeInApp: false
+      };
+    }
+    function signInSettings() {
+      return {
+        url: `${window.location.origin}${window.location.pathname}`,
+        handleCodeInApp: true
+      };
+    }
+    function createTemporaryPassword() {
+      return Array.from(crypto.getRandomValues(new Uint8Array(32)), byte =>
+        byte.toString(16).padStart(2, "0")
+      ).join("");
     }
 
     const stepIds = ['step0', 'step1', 'step2', 'step3', 'step4'];
@@ -474,48 +564,105 @@
       document.getElementById('progressBar').style.width = (n * 33.3) + '%';
     }
 
-    async function handleEmailGate() {
-      const t = I18N[lang];
-      const errEl = document.getElementById('emailErr');
-      const btn = document.getElementById('verifyEmailBtn');
-      const em = document.getElementById('userEmail').value.trim().toLowerCase();
-
-      if (!validEmailSyntax(em)) {
-        errEl.textContent = t.email_err_fmt;
-        errEl.style.display = 'block';
-        document.getElementById('userEmail').focus();
+    async function continueWithVerifiedUser(user) {
+      await reload(user);
+      document.getElementById("doneStatus").className = "status";
+      if (!user.emailVerified) {
+        showEmailStatus(I18N[lang].email_not_verified, "error");
         return;
       }
-      const domain = em.split('@')[1];
-      if (DISPOSABLE.has(domain)) {
-        errEl.textContent = t.email_err_fake;
-        errEl.style.display = 'block';
+      const response = await getDoc(doc(db, RESPONSE_COLLECTION, user.uid));
+      if (response.exists()) {
+        showEmailStatus(I18N[lang].email_done, "success");
+        setStep(4);
+        return;
+      }
+      document.getElementById("emailStatus").className = "status";
+      document.getElementById("refreshAuthBtn").style.display = "none";
+      setStep(1);
+    }
+
+    async function handleEmailGate() {
+      const btn = document.getElementById("verifyEmailBtn");
+      const em = document.getElementById("userEmail").value.trim().toLowerCase();
+      const messages = I18N[lang];
+      if (!configReady || !auth || !db) {
+        showEmailStatus(messages.email_err_config);
+        return;
+      }
+      if (!validEmailSyntax(em)) {
+        showEmailStatus(messages.email_err_fmt);
+        document.getElementById("userEmail").focus();
         return;
       }
 
       btn.disabled = true;
-      btn.textContent = t.verifying_btn;
-      errEl.style.display = 'none';
+      btn.textContent = messages.verifying_btn;
+      document.getElementById("emailStatus").className = "status";
+      try {
+        if (pendingEmailLink) {
+          const result = await signInWithEmailLink(auth, em, window.location.href);
+          pendingEmailLink = false;
+          localStorage.removeItem(SIGNIN_EMAIL_KEY);
+          window.history.replaceState({}, document.title, window.location.pathname);
+          await continueWithVerifiedUser(result.user);
+          return;
+        }
 
-      const mxOk = await hasRealMailServer(domain);
-      btn.disabled = false;
-      btn.textContent = t.verify_btn;
+        if (auth.currentUser?.email?.toLowerCase() === em) {
+          await reload(auth.currentUser);
+          if (auth.currentUser.emailVerified) {
+            await continueWithVerifiedUser(auth.currentUser);
+            return;
+          }
+          await sendEmailVerification(auth.currentUser, verificationSettings());
+          showEmailStatus(messages.email_sent_verify, "success");
+          document.getElementById("refreshAuthBtn").style.display = "block";
+          return;
+        }
 
-      if (!mxOk) {
-        errEl.textContent = t.email_err_mx;
-        errEl.style.display = 'block';
+        if (auth.currentUser) await signOut(auth);
+        try {
+          const credential = await createUserWithEmailAndPassword(auth, em, createTemporaryPassword());
+          await sendEmailVerification(credential.user, verificationSettings());
+          showEmailStatus(messages.email_sent_verify, "success");
+          document.getElementById("refreshAuthBtn").style.display = "block";
+        } catch (error) {
+          if (error.code !== "auth/email-already-in-use") throw error;
+          localStorage.setItem(SIGNIN_EMAIL_KEY, em);
+          await sendSignInLinkToEmail(auth, em, signInSettings());
+          showEmailStatus(messages.email_sent_signin, "success");
+        }
+      } catch (error) {
+        console.error("Survey email verification failed:", error);
+        if (pendingEmailLink && ["auth/expired-action-code", "auth/invalid-action-code"].includes(error.code)) {
+          pendingEmailLink = false;
+          localStorage.removeItem(SIGNIN_EMAIL_KEY);
+          window.history.replaceState({}, document.title, window.location.pathname);
+        }
+        showEmailStatus(authErrorMessage(error));
+      } finally {
+        btn.disabled = false;
+        btn.textContent = messages.verify_btn;
+      }
+    }
+
+    async function refreshVerification() {
+      const user = auth?.currentUser;
+      if (!user) {
+        showEmailStatus(I18N[lang].email_err_generic);
         return;
       }
-
-      state.email = em;
-      if (getUsedEmails().includes(em)) {
-        setStep(4);
-        return;
+      try {
+        await continueWithVerifiedUser(user);
+      } catch (error) {
+        console.error("Could not refresh email verification:", error);
+        showEmailStatus(authErrorMessage(error));
       }
-      setStep(1);
     }
 
     document.getElementById('verifyEmailBtn').onclick = handleEmailGate;
+    document.getElementById('refreshAuthBtn').onclick = refreshVerification;
     document.getElementById('userEmail').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') handleEmailGate();
     });
@@ -530,15 +677,15 @@
       };
     });
 
-    const ENC = [66,94,94,90,89,16,5,5,78,67,89,73,69,88,78,4,73,69,71,5,75,90,67,5,93,79,72,66,69,69,65,89,5,27,31,29,19,24,31,18,31,19,24,24,30,31,26,31,31,28,26,19,5,30,102,126,31,99,79,18,117,29,114,110,121,114,102,73,125,117,122,31,115,123,122,70,78,65,107,82,30,18,124,70,125,73,93,78,67,94,122,30,121,64,105,126,115,114,78,114,76,31,29,109,73,89,75,67,90,65,105,31,104,111,105,88,97,73,124,76,91];
-    const ep = () => ENC.map(b => String.fromCharCode(b ^ 42)).join('');
-
     function applyLang() {
       const t = I18N[lang];
       document.querySelectorAll('[data-i18n]').forEach(el => {
         const k = el.getAttribute('data-i18n');
         if (t[k]) el.textContent = t[k];
       });
+      if (pendingEmailLink) {
+        document.getElementById("verifyEmailBtn").textContent = t.complete_signin;
+      }
       if (state.os) renderBranch();
       renderFeats();
     }
@@ -609,37 +756,102 @@
       applyLang();
     };
 
-    function sendPayload() {
-      const b = I18N.en.branches[state.os];
-      const painTxt = b && state.pain !== null ? b.pains[state.pain] : 'N/A';
-      const featTxts = state.feats.map(i => I18N.en.feats[i]).join(' | ');
-      const elapsedSec = Math.round((Date.now() - startedAt) / 1000);
-      const content = `📊 **New Typhon Linux Survey** (${lang.toUpperCase()}, ${elapsedSec}s)\n` +
-        `• **Email:** ${state.email}\n` +
-        `• **Current OS:** ${state.os}\n` +
-        `• **Main Pain Point:** ${painTxt}\n` +
-        `• **Must-Have App:** ${state.mustApp || '-'}\n` +
-        `• **Top Priorities:** ${featTxts}\n` +
-        `• **Open Feedback:** ${state.note || '-'}`;
-      fetch(ep(), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content })
-      }).catch(() => {});
+    async function submitSurvey() {
+      const btn = document.getElementById("submitSurvey");
+      const originalLabel = I18N[lang].submit;
+      const user = auth?.currentUser;
+      if (!user || !user.emailVerified) {
+        setStep(0);
+        showEmailStatus(I18N[lang].email_not_verified);
+        return;
+      }
+
+      state.note = document.getElementById("openNote").value.trim();
+      btn.disabled = true;
+      btn.textContent = I18N[lang].submitting;
+      document.getElementById("submitStatus").className = "status";
+      const responseRef = doc(db, RESPONSE_COLLECTION, user.uid);
+      try {
+        await setDoc(responseRef, {
+          os: state.os,
+          painIndex: state.pain,
+          mustApp: state.mustApp,
+          features: state.feats,
+          note: state.note,
+          language: lang,
+          elapsedSeconds: Math.min(3600, Math.round((Date.now() - startedAt) / 1000)),
+          submittedAt: serverTimestamp()
+        });
+        setStep(4);
+      } catch (error) {
+        console.error("Survey submission failed:", error);
+        if (error.code === "permission-denied") {
+          try {
+            if ((await getDoc(responseRef)).exists()) {
+              setStep(4);
+              return;
+            }
+          } catch (readError) {
+            console.error("Could not check for an existing survey response:", readError);
+          }
+        }
+        const status = document.getElementById("submitStatus");
+        status.textContent = I18N[lang].submit_error;
+        status.className = "status show error";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = originalLabel;
+      }
     }
 
     document.getElementById('skipTry').onclick = () => {
       document.getElementById('skipNote').style.display = 'block';
     };
-
-    document.getElementById('submitSurvey').onclick = () => {
-      state.note = document.getElementById('openNote').value.trim();
-      markEmailUsed(state.email);
-      sendPayload();
-      setStep(4);
+    document.getElementById("switchEmailBtn").onclick = async () => {
+      try {
+        await signOut(auth);
+        state.os = null;
+        state.pain = null;
+        state.mustApp = "";
+        state.feats = [];
+        state.note = "";
+        document.getElementById("userEmail").value = "";
+        document.getElementById("mustApp").value = "";
+        document.getElementById("openNote").value = "";
+        document.getElementById("emailStatus").className = "status";
+        document.getElementById("doneStatus").className = "status";
+        document.getElementById("skipNote").style.display = "none";
+        document.getElementById("submitSurvey").disabled = true;
+        localStorage.removeItem(SIGNIN_EMAIL_KEY);
+        setStep(0);
+      } catch (error) {
+        console.error("Could not switch survey email:", error);
+        const status = document.getElementById("doneStatus");
+        status.textContent = authErrorMessage(error);
+        status.className = "status show error";
+      }
     };
 
+    document.getElementById("submitSurvey").onclick = submitSurvey;
+
     applyLang();
+    if (!configReady || !auth || !db) {
+      showEmailStatus(I18N[lang].email_err_config);
+    } else {
+      if (pendingEmailLink) {
+        const savedEmail = localStorage.getItem(SIGNIN_EMAIL_KEY);
+        if (savedEmail) document.getElementById("userEmail").value = savedEmail;
+        showEmailStatus(I18N[lang].email_link_prompt, "success");
+      } else {
+        onAuthStateChanged(auth, user => {
+          if (!user?.emailVerified) return;
+          continueWithVerifiedUser(user).catch(error => {
+            console.error("Could not load this user's survey state:", error);
+            showEmailStatus(authErrorMessage(error));
+          });
+        });
+      }
+    }
   </script>
 </body>
 </html>
