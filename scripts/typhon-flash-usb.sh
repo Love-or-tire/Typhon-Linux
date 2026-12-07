@@ -32,24 +32,33 @@ elif command -v shasum >/dev/null 2>&1; then
 fi
 
 echo ""
-echo "[4/4] Connected removable drives:"
-if command -v lsblk >/dev/null 2>&1; then
-  lsblk -d -o NAME,SIZE,TRAN,MODEL | grep -E "NAME|usb" || lsblk -d -o NAME,SIZE,TRAN,MODEL
-else
-  diskutil list external 2>/dev/null || true
-fi
-echo ""
-read -rp "Enter target USB device (e.g. /dev/sda or /dev/disk2, or leave blank to skip flashing): " TARGET
-if [ -z "$TARGET" ]; then
-  echo "ISO saved at: $WORK/typhon-1.0.0-amd64.iso"
-  exit 0
-fi
+echo "[4/4] Waiting for a USB drive — just plug it in (4 GB or bigger)."
+echo "      The flash starts automatically a few seconds after detection."
 
-read -rp "ALL DATA on $TARGET will be permanently erased! Type YES to continue: " CONFIRM
-if [ "$CONFIRM" != "YES" ]; then
-  echo "Canceled. ISO is saved at: $WORK/typhon-1.0.0-amd64.iso"
-  exit 1
-fi
+usb_devices() {
+  lsblk -dno NAME,TRAN,RM,SIZE 2>/dev/null | awk '$2 == "usb" || ($3 == "1" && $4 != "") { print $1 }'
+}
+
+while :; do
+  mapfile -t CANDS < <(usb_devices)
+  if [ "${#CANDS[@]}" -eq 1 ]; then
+    TARGET="/dev/${CANDS[0]}"
+    break
+  fi
+  if [ "${#CANDS[@]}" -gt 1 ]; then
+    echo "  More than one USB is plugged in — unplug all but the target one..."
+  fi
+  sleep 2
+done
+
+echo ""
+echo "USB detected: $TARGET"
+lsblk -no NAME,SIZE,MODEL "$TARGET" 2>/dev/null || true
+echo "ALL DATA on $TARGET WILL BE ERASED. Press Ctrl+C to cancel."
+for i in 10 9 8 7 6 5 4 3 2 1; do
+  echo "  Starting in $i s ..."
+  sleep 1
+done
 
 echo "Flashing $TARGET..."
 sudo dd if="$WORK/typhon-1.0.0-amd64.iso" of="$TARGET" bs=4M status=progress conv=fsync

@@ -1,4 +1,4 @@
-﻿# Typhon Linux 1.0.0 — Automated Download & USB Setup Helper (Windows PowerShell)
+# Typhon Linux 1.0.0 — Automated Download & USB Setup Helper (Windows PowerShell)
 $ErrorActionPreference = "Stop"
 $Base = "https://github.com/Love-or-tire/Typhon-linux-updates/releases/download/v1.0.0"
 $Work = Join-Path $env:USERPROFILE "Downloads\Typhon-Linux-1.0.0"
@@ -9,6 +9,14 @@ Write-Host "  Typhon Linux 1.0.0 — Auto Download & USB Setup (Windows)" -Foreg
 Write-Host "============================================================" -ForegroundColor Red
 Write-Host "WARNING: Writing the ISO to your USB drive will ERASE ALL DATA on that USB." -ForegroundColor Yellow
 Write-Host ""
+
+# Writing a raw disk image needs Administrator; ask once and continue elevated.
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $isAdmin) {
+    Write-Host "Requesting Administrator rights..." -ForegroundColor Yellow
+    Start-Process powershell -Verb RunAs -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $PSCommandPath)
+    exit 0
+}
 
 $parts = @("partaa", "partab", "partac")
 foreach ($p in $parts) {
@@ -32,5 +40,50 @@ try {
 }
 
 Write-Host "ISO ready at: $iso" -ForegroundColor Green
-Write-Host "Opening folder — flash this ISO to your 8 GB+ USB using Rufus (DD mode) or BalenaEtcher." -ForegroundColor Cyan
-Start-Process explorer.exe $Work
+Write-Host ""
+Write-Host "Waiting for a USB drive — just plug it in (4 GB or bigger)." -ForegroundColor Cyan
+Write-Host "The flash starts automatically a few seconds after the drive is detected." -ForegroundColor Cyan
+
+function Get-UsbDisks {
+    Get-Disk | Where-Object {
+        $_.BusType -eq "USB" -and
+        $_.Size -ge 4GB -and
+        -not $_.IsBoot -and
+        -not $_.IsSystem
+    }
+}
+
+while ($true) {
+    $cands = @(Get-UsbDisks)
+    if ($cands.Count -eq 1) { break }
+    if ($cands.Count -gt 1) {
+        Write-Host "More than one USB is plugged in — unplug all but the target one..." -ForegroundColor Yellow
+    }
+    Start-Sleep -Seconds 1
+}
+
+$usb = @(Get-UsbDisks)[0]
+Write-Host ""
+Write-Host "USB detected: disk #$($usb.Number)  $($usb.FriendlyName)  $([math]::Round($usb.Size / 1GB, 1)) GB" -ForegroundColor Green
+Write-Host "ALL DATA ON THIS USB WILL BE ERASED. Press Ctrl+C to cancel." -ForegroundColor Red
+for ($i = 10; $i -gt 0; $i--) {
+    Write-Host "Starting in $i s ..." -ForegroundColor Yellow
+    Start-Sleep -Seconds 1
+}
+
+Write-Host "Preparing disk..." -ForegroundColor Cyan
+Get-Partition -DiskNumber $usb.Number -ErrorAction SilentlyContinue | Remove-Partition -Confirm:$false -ErrorAction SilentlyContinue
+Clear-Disk -Number $usb.Number -RemoveData -Confirm:$false -ErrorAction SilentlyContinue
+
+Write-Host "Writing Typhon Linux 1.0.0 to $($usb.FriendlyName)..." -ForegroundColor Cyan
+$src = [System.IO.File]::OpenRead($iso)
+try {
+    $dst = New-Object System.IO.FileStream("\\.\PhysicalDrive$($usb.Number)", [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite)
+    try {
+        $src.CopyTo($dst)
+        $dst.Flush()
+    } finally { $dst.Close() }
+} finally { $src.Close() }
+
+Write-Host ""
+Write-Host "DONE! Your USB is ready to boot Typhon Linux 1.0.0." -ForegroundColor Green
