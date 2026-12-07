@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Try Typhon Linux 1.0.0 — USB Setup</title>
+  <title>Try the Linux Desktop OS 1.0.0 — USB Setup</title>
   <style>
     :root {
       --bg: #08080c;
@@ -112,12 +112,12 @@
 <body>
   <div class="shell">
     <div class="topbar">
-      <div class="brand"><span class="dot"></span> Typhon Linux 1.0.0</div>
+      <div class="brand"><span class="dot"></span> Linux Desktop OS 1.0.0</div>
       <button id="langToggle" class="lang-btn">VI / EN</button>
     </div>
 
     <h1 data-i18n="title">Plug in your USB drive & start auto-setup</h1>
-    <p class="sub" data-i18n="sub">Prepare an 8 GB+ USB drive, then run the script below to automatically download, verify, and flash Typhon Linux 1.0.0.</p>
+    <p class="sub" data-i18n="sub">Prepare an 8 GB+ USB drive, then run the script below to automatically download, verify, and flash the Linux desktop OS 1.0.0.</p>
 
     <div class="warn" data-i18n="warn">
       ⚠️ Important: Plug in an empty 8 GB+ USB drive first. Activating the auto-flash script will format and erase all existing data on the selected USB drive.
@@ -143,10 +143,10 @@
 
     <!-- GATED DISCORD: ONLY UNLOCKS AFTER USER STARTS DOWNLOAD / SCRIPT -->
     <div id="discordGate">
-      <div style="font-size:16px;font-weight:700;margin-bottom:6px;" data-i18n="disc_title">Download started — welcome to the Typhon Linux tester group!</div>
+      <div style="font-size:16px;font-weight:700;margin-bottom:6px;" data-i18n="disc_title">Download started — welcome to the tester group!</div>
       <p style="font-size:13.5px;color:var(--muted);margin-bottom:14px;" data-i18n="disc_sub">Join our Discord to report bugs, share feedback, or request features after trying the build.</p>
       <div class="row">
-        <a class="btn btn-purple" href="https://discord.gg/gByYt5QZF4" target="_blank" rel="noopener" data-i18n="disc_join">Join Typhon Linux Discord</a>
+        <a class="btn btn-purple" href="https://discord.gg/gByYt5QZF4" target="_blank" rel="noopener" data-i18n="disc_join">Join the project Discord</a>
         <button class="btn btn-ghost" id="btnSkip" data-i18n="skip">Skip</button>
       </div>
     </div>
@@ -157,7 +157,7 @@
     const T = {
       en: {
         title: "Plug in your USB drive & start auto-setup",
-        sub: "Prepare an 8 GB+ USB drive, then run the script below to automatically download, verify, and flash Typhon Linux 1.0.0.",
+        sub: "Prepare an 8 GB+ USB drive, then run the script below to automatically download, verify, and flash the Linux desktop OS 1.0.0.",
         warn: "⚠️ Important: Plug in an empty 8 GB+ USB drive first. Running the auto-flash script will format and erase all data on the selected USB drive.",
         linux_title: "Linux / macOS — Auto Download & Flash USB",
         win_title: "Windows — Auto Download & USB Setup (PowerShell)",
@@ -165,14 +165,14 @@
         btn_win: "Copy & Activate Script",
         btn_dl_script: "Download .sh",
         btn_manual: "Open Release Files",
-        disc_title: "Ready to test — join the Typhon Linux Discord",
+        disc_title: "Ready to test — join the project Discord",
         disc_sub: "Only testers who download the build get this invite. Drop in to report bugs or suggest improvements.",
         disc_join: "Join Discord & Contribute",
         skip: "Skip"
       },
       vi: {
         title: "Cắm USB vào máy tính & chạy script tải tự động",
-        sub: "Chuẩn bị USB từ 8 GB trở lên, sau đó kích hoạt script bên dưới để tự động tải về, kiểm tra mã hash và nạp Typhon Linux 1.0.0.",
+        sub: "Chuẩn bị USB từ 8 GB trở lên, sau đó kích hoạt script bên dưới để tự động tải về, kiểm tra mã hash và nạp hệ điều hành Linux 1.0.0.",
         warn: "⚠️ Lưu ý quan trọng: Hãy cắm USB trống (từ 8 GB) vào máy trước. Script tự động nạp USB sẽ format và xóa sạch toàn bộ dữ liệu trên chiếc USB bạn chọn.",
         linux_title: "Linux / macOS — Script tự động tải & nạp USB",
         win_title: "Windows — Script tự động tải & ghép ISO (PowerShell)",
@@ -182,7 +182,7 @@
         btn_manual: "Mở trang tải thủ công",
         disc_title: "Đã sẵn sàng tải — mời bạn vào Discord đóng góp",
         disc_sub: "Link này chỉ mở cho người dùng thử ở bước cuối. Vào báo lỗi hoặc góp ý tính năng trực tiếp cho mình nhé.",
-        disc_join: "Vào Discord Typhon Linux",
+        disc_join: "Vào Discord của dự án",
         skip: "Bỏ qua"
       }
     };
