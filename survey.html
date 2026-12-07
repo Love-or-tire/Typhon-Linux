@@ -85,6 +85,7 @@
     }
     h1 { font-size: 21px; font-weight: 700; margin-bottom: 6px; }
     .sub { font-size: 14px; color: var(--muted); margin-bottom: 20px; }
+    .sub:empty { display: none; }
     .options { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; }
     .opt {
       text-align: left;
@@ -263,7 +264,6 @@
     <!-- STEP 0: Firebase email verification gate -->
     <div id="step0" class="step active">
       <h1 data-i18n="s0_title">Enter your email to begin</h1>
-      <p class="sub" data-i18n="s0_sub">Google or email. One submission per account.</p>
       <button class="btn btn-google" id="googleSignInBtn" style="margin-bottom:4px;">
         <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
         <span data-i18n="google_btn">Continue with Google</span>
@@ -295,7 +295,7 @@
       <h1 id="s2Title">What frustrates you most?</h1>
       <p class="sub" id="s2Sub"></p>
       <div class="options" id="painOptions"></div>
-      <label class="field-lbl" id="s2ExtraLbl">Which must-have app or workflow keeps you from switching?</label>
+      <label class="field-lbl" id="s2ExtraLbl">App you can't live without?</label>
       <input type="text" id="mustApp" placeholder="e.g. Photoshop, Zalo, Office, specific .exe tool..." />
       <div class="nav">
         <button class="btn btn-ghost" id="backTo1" data-i18n="back">Back</button>
@@ -320,19 +320,22 @@
     <!-- STEP 4: Final Page — Thank You + Invite to Try the OS (NO public Discord link!) -->
     <div id="step4" class="step">
       <h1 data-i18n="done_title">Thank you!</h1>
-      <p class="sub" data-i18n="done_sub">Want to try it on a USB drive?</p>
       <div class="nav" style="margin-top:16px;">
         <button class="btn btn-ghost" id="skipTry" data-i18n="skip">Skip</button>
-        <button class="btn btn-primary" id="tryOS" style="margin-left:auto;" data-i18n="try_os">Try the Linux desktop OS 1.0.0 →</button>
+        <a href="install.html" style="text-decoration:none;margin-left:auto;">
+          <button class="btn btn-primary" data-i18n="try_os">Try the Linux desktop OS 1.0.0 →</button>
+        </a>
+      </div>
+      <div style="margin-top:12px;text-align:right;">
+        <button class="btn btn-ghost" id="switchEmailBtn" data-i18n="switch_email">Use a different email</button>
       </div>
       <div id="doneStatus" class="status" role="status" aria-live="polite"></div>
-      <div id="skipNote" style="display:none;margin-top:14px;font-size:13px;color:var(--muted);" data-i18n="skip_note">
-        All done — you can close this tab anytime.
-      </div>
+      <div id="skipNote" style="display:none;" data-i18n="skip_note"></div>
     </div>
   </div>
 
   <script type="module">
+    import { firebaseConfig } from './survey/firebase-config.js';
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
     import {
       GoogleAuthProvider,
@@ -360,23 +363,22 @@
 
     const I18N = {
       en: {
-        s0_title: "Sign in to start",
-        s0_sub: "Google or email. One submission per account.",
+        s0_title: "Enter your email to begin",
         email_lbl: "Email address",
         verify_btn: "Verify Email & Continue →",
         google_btn: "Continue with Google",
         google_signing: "Opening Google sign-in...",
-        google_popup_blocked: "Your browser blocked the Google popup. Allow popups for this site and try again.",
+        google_popup_blocked: "Popup blocked. Allow popups and try again.",
         or_text: "or",
-        complete_signin: "Complete secure sign-in →",
+        complete_signin: "Complete sign-in →",
         email_link_prompt: "Enter the same email address to complete sign-in.",
         verifying_btn: "Sending verification email...",
         verified_btn: "I've verified my email",
         email_err_fmt: "Enter a valid email address.",
-        email_err_config: "Survey verification is not configured yet. Please contact the site owner.",
+        email_err_config: "Survey verification is not set up yet.",
         email_err_generic: "The request failed. Please try again.",
-        email_sent_verify: "Check your inbox for a secure email link, follow its instructions, then return here.",
-        email_sent_signin: "Check your inbox for a secure email link, follow its instructions, then return here.",
+        email_sent_verify: "Open the link in the email, then come back here.",
+        email_sent_signin: "Open the link in the email, then come back here.",
         email_not_verified: "Verify your email using the link we sent, then try again.",
         email_done: "This verified email has already submitted a response.",
         submit_error: "Your response could not be saved. Please try again.",
@@ -390,11 +392,10 @@
         s3_sub: "Pick up to 2.",
         s3_note_lbl: "Anything else? (optional)",
         done_title: "Thank you!",
-        done_sub: "Want to try it on a USB drive?",
         try_os: "Try the Linux desktop OS 1.0.0 →",
         switch_email: "Use a different email",
         skip: "Skip",
-        skip_note: "All done — you can close this tab anytime.",
+        skip_note: "",
         branches: {
           Windows: {
             title: "What annoys you most about Windows?",
@@ -421,7 +422,7 @@
           Linux: {
             title: "Why do people around you still hesitate to try Linux?",
             sub: "",
-            extra: "Which Linux distro?",
+            extra: "Which distro are you running right now?",
             pains: [
               "Having to open the terminal for basic tasks",
               "Running Windows .exe apps takes too much setup",
@@ -440,22 +441,21 @@
       },
       vi: {
         s0_title: "Nhập Email để bắt đầu",
-        s0_sub: "Đăng nhập bằng Google hoặc xác thực email trước khi bắt đầu. Mỗi tài khoản chỉ được gửi 1 lần. Email của bạn sẽ được gửi kèm câu trả lời để tôi biết ai nhận xét.",
         email_lbl: "Địa chỉ email",
         verify_btn: "Xác thực Email & Tiếp tục →",
         google_btn: "Tiếp tục bằng Google",
         google_signing: "Đang mở đăng nhập Google...",
-        google_popup_blocked: "Trình duyệt đã chặn cửa sổ Google. Hãy cho phép popup rồi thử lại.",
+        google_popup_blocked: "Trình duyệt chặn popup Google. Cho phép popup rồi thử lại.",
         or_text: "hoặc",
-        complete_signin: "Hoàn tất đăng nhập bảo mật →",
+        complete_signin: "Hoàn tất đăng nhập →",
         email_link_prompt: "Nhập lại đúng email này để hoàn tất đăng nhập.",
         verifying_btn: "Đang gửi email xác thực...",
         verified_btn: "Tôi đã xác thực email",
         email_err_fmt: "Vui lòng nhập địa chỉ email hợp lệ.",
-        email_err_config: "Khảo sát chưa được cấu hình xác thực. Vui lòng báo cho người quản lý trang.",
+        email_err_config: "Khảo sát chưa cấu hình xác thực.",
         email_err_generic: "Không thể thực hiện yêu cầu. Vui lòng thử lại.",
-        email_sent_verify: "Hãy mở hộp thư, làm theo hướng dẫn trong email bảo mật rồi quay lại trang này.",
-        email_sent_signin: "Hãy mở hộp thư, làm theo hướng dẫn trong email bảo mật rồi quay lại trang này.",
+        email_sent_verify: "Mở link trong email rồi quay lại đây.",
+        email_sent_signin: "Mở link trong email rồi quay lại đây.",
         email_not_verified: "Hãy xác thực email qua đường dẫn đã gửi rồi thử lại.",
         email_done: "Email đã xác thực này đã gửi câu trả lời khảo sát.",
         submit_error: "Không thể lưu câu trả lời. Vui lòng thử lại.",
@@ -467,13 +467,12 @@
         submit: "Gửi",
         s3_title: "Nếu thử một hệ điều hành mới, bạn cần nhất điều gì?",
         s3_sub: "Chọn tối đa 2.",
-        s3_note_lbl: "Góp ý thêm (không bắt buộc):",
+        s3_note_lbl: "Góp ý thêm (không bắt buộc)",
         done_title: "Cảm ơn bạn!",
-        done_sub: "Bạn có muốn thử trên USB không?",
         try_os: "Trải nghiệm hệ điều hành Linux 1.0.0 →",
         switch_email: "Dùng email khác",
         skip: "Bỏ qua",
-        skip_note: "Đã ghi nhận — bạn có thể đóng trang này bất kỳ lúc nào.",
+        skip_note: "",
         branches: {
           Windows: {
             title: "Điều gì làm bạn bực nhất trên Windows?",
@@ -525,15 +524,7 @@
     // Public Apps Script relay. The Discord webhook URL and the Firebase API key
     // live inside that script, never in this page.
     const SURVEY_NOTIFY_ENDPOINT = "https://script.google.com/macros/s/AKfycbz6MjWc4foHLh1NwXwH96XAbdjVaJKJaOl8fum4zG7-o_ZgDdC8OGlvShncwT7439n-1g/exec";
-    // Firebase config is fetched from the relay, so no key is committed to the repo.
-    let firebaseConfig = null;
-    try {
-      const configResponse = await fetch(SURVEY_NOTIFY_ENDPOINT + "?cmd=config", { cache: "no-store" });
-      if (configResponse.ok) firebaseConfig = await configResponse.json();
-    } catch (error) {
-      console.error("Could not load survey configuration:", error);
-    }
-    const configReady = !!firebaseConfig && firebaseConfig.apiKey
+    const configReady = firebaseConfig.apiKey
       && firebaseConfig.authDomain
       && firebaseConfig.projectId
       && firebaseConfig.appId
@@ -602,7 +593,9 @@
     function setStep(n) {
       stepIds.forEach((id, i) => document.getElementById(id).classList.toggle('active', i === n));
       document.getElementById('progressWrap').style.display = (n === 0 || n === 4) ? 'none' : 'block';
-      document.getElementById('progressBar').style.width = (n * 33.3) + '%';
+      // Thanh tiến độ = số bước đã trả lời / 3. Bước 1 chưa trả lời => 0%.
+      const answered = Math.min(3, Math.max(0, n - 1));
+      document.getElementById('progressBar').style.width = (answered / 3 * 100) + '%';
     }
 
     function showDoneNotice() {
@@ -776,7 +769,6 @@
       const b = I18N[lang].branches[state.os];
       document.getElementById('s2Title').textContent = b.title;
       document.getElementById('s2Sub').textContent = b.sub;
-      document.getElementById('s2Sub').style.display = b.sub ? '' : 'none';
       document.getElementById('s2ExtraLbl').textContent = b.extra;
       const box = document.getElementById('painOptions');
       box.innerHTML = '';
@@ -858,7 +850,7 @@
           method: "POST",
           mode: "no-cors",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({ event: "survey", idToken, answers })
+          body: JSON.stringify({ idToken, answers })
         });
       } catch (error) {
         console.error("Survey notification failed:", error);
@@ -924,40 +916,33 @@
       }
     }
 
-    let choiceSent = false;
-    async function notifyChoice(choice) {
-      if (choiceSent || !SURVEY_NOTIFY_ENDPOINT) return;
-      choiceSent = true;
-      try {
-        const user = auth?.currentUser;
-        const body = { event: "choice", choice };
-        if (user) body.idToken = await user.getIdToken();
-        await fetch(SURVEY_NOTIFY_ENDPOINT, {
-          method: "POST",
-          mode: "no-cors",
-          keepalive: true,
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify(body)
-        });
-      } catch (error) {
-        console.error("Choice notification failed:", error);
-      }
-    }
-
-    document.getElementById('skipTry').onclick = async () => {
-      await notifyChoice("skip");
-      try { window.close(); } catch (error) { /* ignore */ }
-      setTimeout(() => {
-        document.getElementById('skipNote').style.display = 'block';
-      }, 300);
+    document.getElementById('skipTry').onclick = () => {
+      document.getElementById('skipNote').style.display = 'block';
     };
-
-    document.getElementById("tryOS").onclick = () => {
-      notifyChoice("try");
-      const email = auth?.currentUser?.email || "";
-      setTimeout(() => {
-        window.location.href = "install.html?email=" + encodeURIComponent(email);
-      }, 120);
+    document.getElementById("switchEmailBtn").onclick = async () => {
+      try {
+        await signOut(auth);
+        submitInFlight = false;
+        state.os = null;
+        state.pain = null;
+        state.mustApp = "";
+        state.feats = [];
+        state.note = "";
+        document.getElementById("userEmail").value = "";
+        document.getElementById("mustApp").value = "";
+        document.getElementById("openNote").value = "";
+        document.getElementById("emailStatus").className = "status";
+        document.getElementById("doneStatus").className = "status";
+        document.getElementById("skipNote").style.display = "none";
+        document.getElementById("submitSurvey").disabled = true;
+        localStorage.removeItem(SIGNIN_EMAIL_KEY);
+        setStep(0);
+      } catch (error) {
+        console.error("Could not switch survey email:", error);
+        const status = document.getElementById("doneStatus");
+        status.textContent = authErrorMessage(error);
+        status.className = "status show error";
+      }
     };
 
     document.getElementById("submitSurvey").onclick = submitSurvey;
