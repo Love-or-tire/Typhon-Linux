@@ -1,0 +1,155 @@
+[
+ {
+  "id": "QA-01",
+  "keys": [
+   "boot",
+   "grub",
+   "recovery",
+   "bootloader",
+   "boot menu",
+   "dual boot",
+   "windows",
+   "repair",
+   "stuck",
+   "not boot"
+  ],
+  "a": "Please restart and select GRUB Root Recovery Mode from the bootloader menu to repair your boot entry. If you can reach the desktop or terminal, run `typhon doctor` and `typhon fix` (or use TyHelp 1-click repair). Always back up important partitions before modifying dual-boot setups."
+ },
+ {
+  "id": "QA-02",
+  "keys": [
+   "exe",
+   "msi",
+   "installer",
+   "malware",
+   "scanner",
+   "blocked",
+   "double click",
+   "not opening"
+  ],
+  "a": "First, check whether the built-in pre-run malware scanner flagged the file. Next, open Jade-Amethyst Terminal and run `typhon run <path-to-file.exe>` to see the exact error log. If it still fails, run `typhon doctor` and share the output here."
+ },
+ {
+  "id": "QA-03",
+  "keys": [
+   "exe",
+   "msi",
+   "wine",
+   "windows app",
+   "typhon run",
+   "windows program",
+   "anticheat"
+  ],
+  "a": "Typhon supports direct `.exe` / `.msi` execution via Wine (`typhon run <file.exe>`), but games requiring kernel-level Windows anti-cheat are generally not compatible on Linux/Wine."
+ },
+ {
+  "id": "QA-04",
+  "keys": [
+   "share byhand",
+   "icon",
+   "android",
+   "share sheet",
+   "no icon",
+   "app icon"
+  ],
+  "a": "That's by design — Share ByHand has zero home-screen app icon on Android. Open it directly from the Android Share Sheet or Quick Settings panel, and pair over Wi-Fi using your device `pair_key`."
+ },
+ {
+  "id": "QA-05",
+  "keys": [
+   "share byhand",
+   "pair",
+   "pair_key",
+   "wifi",
+   "device",
+   "not found",
+   "transfer"
+  ],
+  "a": "Make sure both devices are on the same Wi-Fi network and paired with their per-device `pair_key`. Follow the gesture sequence: Red (open hand) -> Purple (grab/carry) -> Red (release to send and open instantly)."
+ },
+ {
+  "id": "QA-06",
+  "keys": [
+   "cli",
+   "terminal",
+   "package",
+   "install app",
+   "apt",
+   "pacman",
+   "search",
+   "typhon install"
+  ],
+  "a": "Use the unified `typhon` Rust CLI: `typhon search`, `typhon install`, `typhon remove`, `typhon update`, `typhon doctor`, `typhon fix`, and `typhon info` — or manage apps visually with 1 click in Typhon Center (`Super + I` for Windows-style uninstall)."
+ },
+ {
+  "id": "QA-07",
+  "keys": [
+   "dynamic island",
+   "notification",
+   "screenshot",
+   "toast"
+  ],
+  "a": "No, that's expected behavior. Dynamic Island retains the last 99 messaging/browser notifications, while screenshot toasts automatically clear after 15 seconds."
+ },
+ {
+  "id": "QA-08",
+  "keys": [
+   "doctor",
+   "fix",
+   "tyhelp",
+   "repair",
+   "broken",
+   "update",
+   "black screen"
+  ],
+  "a": "If you can open a terminal, run `typhon doctor` then `typhon fix` (or launch TyHelp 1-click repair). If the desktop fails to boot, restart and pick GRUB Root Recovery Mode from the GRUB menu."
+ },
+ {
+  "id": "QA-09",
+  "keys": [
+   "download",
+   "iso",
+   "release",
+   "latest version",
+   "usb",
+   "usb installer",
+   "flash"
+  ],
+  "a": "Download v1.0.0 from https://github.com/Love-or-tire/Typhon-linux-updates/releases/tag/v1.0.0 (or use https://love-or-tire.github.io/Typhon-linux-updates/install.html) and verify against `manifest.json` using the official GPG signing key `typhon-release-key.gpg` in the repo."
+ },
+ {
+  "id": "QA-10",
+  "keys": [
+   "license",
+   "mit",
+   "branding",
+   "fork",
+   "redistribute",
+   "open source"
+  ],
+  "a": "Typhon Linux is MIT-licensed for studying and modifying, but if you publish or distribute a fork you must follow `BRANDING.md`: remove the official Typhon name, logo, and boot effects and use your own branding. Unofficial builds are not supported."
+ },
+ {
+  "id": "QA-11",
+  "keys": [
+   "bug",
+   "report",
+   "issue",
+   "typhon info",
+   "logs",
+   "crash"
+  ],
+  "a": "Thanks for reporting! This requires maintainer review. Please paste your `typhon info` and `typhon doctor` output here (redact sensitive info), and our maintainer will follow up. You can also join https://discord.gg/gByYt5QZF4."
+ },
+ {
+  "id": "QA-12",
+  "keys": [
+   "roadmap",
+   "future",
+   "feature",
+   "progress",
+   "plan"
+  ],
+  "a": "Great question! Because roadmap details and subsystem progress change rapidly, I've forwarded this to the maintainer so you get an accurate answer directly."
+ }
+]
