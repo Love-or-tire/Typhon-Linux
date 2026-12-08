@@ -1,42 +1,55 @@
 name: Publish Typhon ISO
 
-# GitHub caps a single *release asset* at 2 GiB. A workflow *artifact* has no
-# such cap, so the 4.9 GiB ISO is published as an artifact (full file + parts).
+# Two ways to get the ISO out of the repository:
+#   * "parts"   -> split under GitHub's 2 GiB release-asset cap and upload the release assets
+#   * "artifact"-> upload the whole file as a workflow artifact (90 days, no 2 GiB cap)
+# The 4.88 GiB ISO is never committed to git; this workflow fetches it from a public URL.
+
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: "parts = release assets, artifact = workflow artifact"
+        required: true
+        default: parts
+        type: choice
+        options: [parts, artifact]
       iso_url:
-        description: Source ISO URL (must be publicly downloadable)
+        description: "Source ISO URL (publicly downloadable)"
         required: true
-        default: https://github.com/Love-or-tire/Typhon-Linux/releases/download/v1.0.0/typhon-1.0.0-amd64.iso
+        default: "https://typhon-linux.phamphuc-typhon.workers.dev/"
       iso_sha256:
-        description: Expected SHA-256 of the source ISO
+        description: "Expected SHA-256 of the source ISO"
         required: true
-        default: c26d1536592274594a95882cdafe9656410e567fd25f1e85829493e8595e4677
+        default: "c26d1536592274594a95882cdafe9656410e567fd25f1e85829493e8595e4677"
+      release_tag:
+        description: "Release tag to attach parts to (mode=parts)"
+        required: false
+        default: "v1.0.0"
 
 permissions:
   contents: write
 
 jobs:
-  build:
+  publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
+    env:
+      ISO_URL: ${{ inputs.iso_url }}
+      WANT: ${{ inputs.iso_sha256 }}
+      MODE: ${{ inputs.mode }}
+      TAG: ${{ inputs.release_tag }}
     steps:
       - name: Fetch ISO
-        env:
-          ISO_URL: ${{ inputs.iso_url }}
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           mkdir -p out
+          # Public URL - no token, no private-repo fallback, no redirect surprise.
           curl -fL --retry 5 --retry-delay 5 --retry-all-errors \
-            -H "Authorization: Bearer $TOKEN" \
             -o out/typhon.iso "$ISO_URL"
           ls -l out/typhon.iso
 
-      - name: Verify ISO
-        env:
-          WANT: ${{ inputs.iso_sha256 }}
+      - name: Verify source ISO
         run: |
           set -euo pipefail
           GOT=$(sha256sum out/typhon.iso | cut -d' ' -f1)
@@ -44,7 +57,8 @@ jobs:
           echo "actual  : $GOT"
           [ "$GOT" = "$WANT" ] || { echo "::error::checksum mismatch"; exit 1; }
 
-      - name: Split into reassembly parts
+      - name: Split into 1900 MiB parts
+        if: ${{ env.MODE == 'parts' }}
         run: |
           set -euo pipefail
           cd out
@@ -57,19 +71,23 @@ jobs:
           done
           ls -lh typhon-1.0.0-amd64.iso.part*
           cat typhon-1.0.0-amd64.iso.part* | sha256sum
+          sha256sum typhon.iso | awk '{print $1"  typhon-1.0.0-amd64.iso"}' > SHA256SUMS
 
-      - name: Upload full ISO as artifact
+      - name: Upload parts to the release
+        if: ${{ env.MODE == 'parts' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd out
+          # --clobber keeps re-runs idempotent instead of failing on existing assets.
+          gh release upload "$TAG" typhon-1.0.0-amd64.iso.part* SHA256SUMS --clobber
+
+      - name: Upload full ISO as a workflow artifact
+        if: ${{ env.MODE == 'artifact' }}
         uses: actions/upload-artifact@v4
         with:
           name: typhon-1.0.0-amd64.iso
           path: out/typhon.iso
-          retention-days: 90
-          compression-level: 0
-
-      - name: Upload parts as artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: typhon-1.0.0-amd64-iso-parts
-          path: out/typhon-1.0.0-amd64.iso.part*
           retention-days: 90
           compression-level: 0

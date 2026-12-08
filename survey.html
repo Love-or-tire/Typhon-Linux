@@ -162,7 +162,7 @@
     .status.error { color: #ff6b8b; }
     .status.success { color: #9ae6b4; }
 
-    /* Subtle footer seed on final page (hidden trigger!) */
+    /* Google sign-in button (hidden until Firebase enables the provider) */
     .btn-google {
       width: 100%;
       display: flex;
@@ -211,7 +211,7 @@
       50% { opacity: 0.95; box-shadow: 0 0 8px var(--red); }
     }
 
-    /* Hidden VIP Early-Tester Drawer */
+    /* Early-tester drawer */
     .secret-box {
       max-height: 0;
       opacity: 0;
@@ -264,11 +264,11 @@
     <!-- STEP 0: Firebase email verification gate -->
     <div id="step0" class="step active">
       <h1 data-i18n="s0_title">Enter your email to begin</h1>
-      <button class="btn btn-google" id="googleSignInBtn" style="margin-bottom:4px;">
+      <button class="btn btn-google" id="googleSignInBtn" style="margin-bottom:4px;display:none;">
         <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
         <span data-i18n="google_btn">Continue with Google</span>
       </button>
-      <div class="or-line" data-i18n="or_text">or</div>
+      <div class="or-line" id="orLine" data-i18n="or_text" style="display:none;">or</div>
       <label class="field-lbl" for="userEmail" data-i18n="email_lbl">Email address</label>
       <input type="email" id="userEmail" placeholder="you@example.com" autocomplete="email" style="margin-bottom:10px;" />
       <div id="emailStatus" class="status" role="status" aria-live="polite"></div>
@@ -278,6 +278,9 @@
       <div class="nav" style="margin-top:10px;">
         <button class="btn btn-ghost" id="refreshAuthBtn" style="display:none;width:100%;" data-i18n="verified_btn">I've verified my email</button>
       </div>
+      <p style="font-size:11.5px;color:#5f5f78;margin-top:14px;line-height:1.5;" data-i18n="privacy_note">
+        We store one response per verified email: your operating system, answers and an optional note. No tracking cookies, no ads, and you can ask for deletion at any time.
+      </p>
     </div>
 
     <!-- STEP 1: Current OS -->
@@ -391,6 +394,7 @@
         switch_email: "Use a different email",
         skip: "Skip",
         skip_note: "",
+        privacy_note: "We store one response per verified email: your operating system, answers and an optional note. No tracking cookies, no ads, and you can ask for deletion at any time.",
         branches: {
           Windows: {
             title: "What annoys you most about Windows?",
@@ -468,6 +472,7 @@
         switch_email: "Dùng email khác",
         skip: "Bỏ qua",
         skip_note: "",
+        privacy_note: "Chúng mình lưu đúng 1 câu trả lời cho mỗi email đã xác thực: hệ điều hành, câu trả lời và ghi chú (không bắt buộc). Không cookie theo dõi, không quảng cáo, và bạn có thể yêu cầu xóa bất cứ lúc nào.",
         branches: {
           Windows: {
             title: "Điều gì làm bạn bực nhất trên Windows?",
@@ -513,12 +518,14 @@
       }
     };
 
-    const state = { os: null, pain: null, mustApp: "", feats: [], note: "" };
     const SIGNIN_EMAIL_KEY = "typhon_survey_signin_email";
     const RESPONSE_COLLECTION = "surveyResponses";
     // Public Apps Script relay. The Discord webhook URL and the Firebase API key
     // live inside that script, never in this page.
     const SURVEY_NOTIFY_ENDPOINT = "https://script.google.com/macros/s/AKfycbzaOE3W_NQxO7BcH-kYk2XZ5CDMDwnRHansfUyS9BIpBz3y3cOu1tUYd1hoMa3CmgKQ6A/exec";
+
+    // Declared before the Firebase bootstrap below: configureGoogleButton() touches it.
+    const state = { os: null, pain: null, mustApp: "", feats: [], note: "" };
 
     // Config Firebase được relay trả về lúc chạy (?cmd=config) — không commit API key vào repo.
     let firebaseConfig = {};
@@ -546,6 +553,17 @@
       } catch (error) {
         console.error("Firebase initialization failed:", error);
       }
+    }
+
+    // Show the Google button only when the Firebase project has the provider enabled.
+    // The relay exposes it as googleEnabled so the page never offers a dead button.
+    function configureGoogleButton() {
+      const btn = document.getElementById("googleSignInBtn");
+      const line = document.getElementById("orLine");
+      if (!btn || !line) return;
+      const on = configReady && firebaseConfig.googleEnabled === true;
+      btn.style.display = on ? "flex" : "none";
+      line.style.display = on ? "block" : "none";
     }
 
     function validEmailSyntax(em) {
@@ -812,16 +830,6 @@
       });
     }
 
-    document.querySelectorAll('#osOptions .opt').forEach(btn => {
-      btn.onclick = () => {
-        state.os = btn.getAttribute('data-val');
-        state.pain = null;
-        document.getElementById('toStep3').disabled = true;
-        renderBranch();
-        setStep(2);
-      };
-    });
-
     document.getElementById('backTo1').onclick = () => setStep(1);
     document.getElementById('toStep3').onclick = () => {
       state.mustApp = document.getElementById('mustApp').value.trim();
@@ -976,6 +984,7 @@
     document.getElementById("submitSurvey").onclick = submitSurvey;
 
     applyLang();
+    configureGoogleButton();
     setStep(0);
     if (!configReady || !auth || !db) {
       showEmailStatus(I18N[lang].email_err_config);

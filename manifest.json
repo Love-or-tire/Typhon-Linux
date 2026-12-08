@@ -1,9 +1,23 @@
 {
-  "os": "Typhon",
+  "os": "Typhon Linux",
   "channel": "stable",
   "latest_version": "1.0.0",
   "min_version": "1.0.0",
   "published": false,
+  "downloads": {
+    "github_release": "https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.0.0",
+    "single_file_mirror": "https://typhon-linux.phamphuc-typhon.workers.dev/",
+    "installer_page": "https://love-or-tire.github.io/Typhon-Linux/install.html"
+  },
+  "iso": {
+    "file": "typhon-1.0.0-amd64.iso",
+    "size_bytes": 5235986432,
+    "sha256": "c26d1536592274594a95882cdafe9656410e567fd25f1e85829493e8595e4677"
+  },
   "gpg_key_url": "https://raw.githubusercontent.com/Love-or-tire/Typhon-Linux/main/typhon-release-key.gpg",
-  "notes": "Typhon 1.0.0 initial baseline. Future OTA updates (1.0.1+) will be published via GitHub Releases."
+  "notes": "Typhon Linux 1.0.0 baseline. OTA updates from 1.0.1 onward will be published as signed entries in this manifest.",
+  "upstream": {
+    "author": "Love-or-tire",
+    "repository": "https://github.com/Love-or-tire/Typhon-Linux"
+  }
 }

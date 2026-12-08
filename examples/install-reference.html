@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Typhon Linux 1.0.0 — Download &amp; USB setup</title>
+  <meta name="description" content="Download Typhon Linux 1.0.0 (AMD64, 4.88 GiB) and write it to a USB drive. Verify the SHA-256 and the GPG signature before you boot." />
+  <meta name="theme-color" content="#08080c" />
+  <meta property="og:title" content="Typhon Linux 1.0.0" />
+  <meta property="og:description" content="AMD64 installer image, verified download, one-line USB setup." />
+  <meta property="og:type" content="website" />
+  <style>
+    :root {
+      --bg: #08080c;
+      --card: #12121a;
+      --border: #252536;
+      --text: #f2f2f7;
+      --muted: #9494ad;
+      --red: #ff1744;
+      --purple: #b026ff;
+      --ok: #3ddc97;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background: radial-gradient(circle at 50% -10%, rgba(255,23,68,0.14), transparent 55%), var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.6;
+    }
+    .wrap { max-width: 880px; margin: 0 auto; padding: 40px 20px 80px; }
+    header { display: flex; align-items: center; gap: 10px; margin-bottom: 36px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--red); box-shadow: 0 0 12px var(--red); }
+    header strong { font-size: 16px; letter-spacing: 0.2px; }
+    h1 { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; margin-bottom: 8px; }
+    .lede { color: var(--muted); font-size: 15px; margin-bottom: 28px; max-width: 640px; }
+    .hero {
+      background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+      padding: 26px; margin-bottom: 22px;
+    }
+    .dl { display: grid; gap: 10px; grid-template-columns: 1fr auto; align-items: center; }
+    @media (max-width: 560px) { .dl { grid-template-columns: 1fr; } }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 13px 22px; border-radius: 11px; font-weight: 600; font-size: 15px;
+      text-decoration: none; border: 1px solid transparent; transition: 0.15s;
+    }
+    .btn-primary { background: var(--red); color: #fff; }
+    .btn-primary:hover { background: #ff3358; }
+    .btn-ghost { color: var(--muted); border-color: var(--border); }
+    .btn-ghost:hover { color: var(--text); border-color: #3d3d56; }
+    table { width: 100%; border-collapse: collapse; margin-top: 18px; font-size: 13.5px; }
+    th, td { text-align: left; padding: 9px 0; border-bottom: 1px solid #1c1c29; }
+    th { color: var(--muted); font-weight: 500; width: 160px; }
+    td.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; word-break: break-all; }
+    section { margin-top: 34px; }
+    h2 { font-size: 19px; font-weight: 700; margin-bottom: 12px; letter-spacing: -0.01em; }
+    h3 { font-size: 14.5px; font-weight: 600; margin: 18px 0 8px; color: #e6e6f0; }
+    p { color: #c9c9d8; font-size: 14px; }
+    .box { background: #0e0e16; border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin: 12px 0; }
+    pre {
+      background: #07070c; border: 1px solid #1f1f2e; border-radius: 9px; padding: 12px 14px;
+      overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px; color: #e4e4f2; white-space: pre-wrap; word-break: break-word;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; align-items: center; }
+    .warn {
+      background: rgba(255,23,68,0.09); border: 1px solid rgba(255,23,68,0.4);
+      border-radius: 12px; padding: 13px 16px; font-size: 13.5px; color: #ffd0d9; margin-bottom: 22px;
+    }
+    .steps { counter-reset: step; list-style: none; display: grid; gap: 14px; }
+    .steps li { position: relative; padding-left: 38px; font-size: 14px; color: #c9c9d8; }
+    .steps li::before {
+      counter-increment: step; content: counter(step);
+      position: absolute; left: 0; top: 1px; width: 24px; height: 24px; border-radius: 50%;
+      background: rgba(255,23,68,0.15); border: 1px solid rgba(255,23,68,0.5);
+      color: #ff8da1; font-size: 12px; font-weight: 700; display: grid; place-items: center;
+    }
+    footer { margin-top: 46px; padding-top: 22px; border-top: 1px solid var(--border); color: #6b6b85; font-size: 12.5px; }
+    footer a { color: #9a9ab2; }
+    code.inline { background: #0b0b12; padding: 2px 6px; border-radius: 5px; font-size: 12px; }
+    .ok { color: var(--ok); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header><span class="dot"></span><strong>Typhon Linux</strong></header>
+
+    <h1>Typhon Linux 1.0.0</h1>
+    <p class="lede">AMD64 installer image. Download once, verify it, write it to an 8 GB USB drive, boot it. No account needed and the download resumes if your connection drops.</p>
+
+    <div class="warn">
+      Writing the image erases the entire target USB drive. Read the device name twice before you press enter.
+    </div>
+
+    <div class="hero">
+      <div class="dl">
+        <a class="btn btn-primary" href="https://typhon-linux.phamphuc-typhon.workers.dev/iso" download>Download ISO — 4.88 GiB</a>
+        <a class="btn btn-ghost" href="https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.0.0" target="_blank" rel="noopener">Release parts &amp; signature</a>
+      </div>
+      <table>
+        <tr><th>File</th><td class="mono">typhon-1.0.0-amd64.iso</td></tr>
+        <tr><th>Size</th><td class="mono">5,235,986,432 bytes</td></tr>
+        <tr><th>SHA-256</th><td class="mono">c26d1536592274594a95882cdafe9656410e567fd25f1e85829493e8595e4677</td></tr>
+        <tr><th>Requires</th><td>USB drive of 8 GB or larger</td></tr>
+      </table>
+    </div>
+
+    <section>
+      <h2>What you are downloading</h2>
+      <ul class="steps">
+        <li><strong>Verify before you boot.</strong> A hash mismatch means a broken download, not a broken machine. Re-download instead of debugging.</li>
+        <li><strong>Write in DD mode.</strong> Rufus, balenaEtcher, <span class="mono">dd</span> and <span class="mono">Start-Process</span> all work; ISO mode does not produce a bootable drive.</li>
+        <li><strong>Keep the USB.</strong> The installer can run live from the stick, so you can try the desktop before touching a disk.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>Automatic USB setup</h2>
+      <h3>Windows — PowerShell</h3>
+      <div class="box">
+        <pre id="cmdWin">irm https://raw.githubusercontent.com/Love-or-tire/Typhon-Linux/main/scripts/typhon-flash-usb.ps1 | iex</pre>
+        <div class="row">
+          <button class="btn btn-primary" data-copy="cmdWin">Copy command</button>
+          <a class="btn btn-ghost" href="https://raw.githubusercontent.com/Love-or-tire/Typhon-Linux/main/scripts/typhon-flash-usb.ps1" download>Download .ps1</a>
+        </div>
+      </div>
+      <h3>Linux / macOS — bash</h3>
+      <div class="box">
+        <pre id="cmdSh">curl -fsSL https://raw.githubusercontent.com/Love-or-tire/Typhon-Linux/main/scripts/typhon-flash-usb.sh | bash</pre>
+        <div class="row">
+          <button class="btn btn-primary" data-copy="cmdSh">Copy command</button>
+          <a class="btn btn-ghost" href="https://raw.githubusercontent.com/Love-or-tire/Typhon-Linux/main/scripts/typhon-flash-usb.sh" download>Download .sh</a>
+        </div>
+      </div>
+      <p style="margin-top:12px;">Prefer to see the code first? Download the script, read it, then run <code class="inline">bash typhon-flash-usb.sh</code> or <code class="inline">powershell -File .\typhon-flash-usb.ps1</code>. Both scripts verify the SHA-256 before writing anything.</p>
+    </section>
+
+    <section>
+      <h2>Manual verification</h2>
+      <div class="box">
+        <pre>sha256sum typhon-1.0.0-amd64.iso
+# expect c26d1536592274594a95882cdafe9656410e567fd25f1e85829493e8595e4677
+
+gpg --import typhon-release-key.gpg
+gpg --verify typhon-1.0.0-amd64.iso.asc typhon-1.0.0-amd64.iso</pre>
+      </div>
+    </section>
+
+    <footer>
+      Typhon Linux — Copyright (c) 2026 Love-or-tire — MIT licensed. 
+      <a href="https://github.com/Love-or-tire/Typhon-Linux/blob/main/LICENSE">License</a> · 
+      <a href="https://github.com/Love-or-tire/Typhon-Linux/blob/main/BRANDING.md">Brand policy</a> · 
+      <a href="https://github.com/Love-or-tire/Typhon-Linux">Repository</a>
+    </footer>
+  </div>
+
+  <script>
+    document.querySelectorAll("[data-copy]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var target = document.getElementById(btn.getAttribute("data-copy"));
+        if (!target) return;
+        var text = target.textContent.trim();
+        var done = function () { var old = btn.textContent; btn.textContent = "Copied"; setTimeout(function () { btn.textContent = old; }, 1400); };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done).catch(function () {});
+        } else {
+          var ta = document.createElement("textarea");
+          ta.value = text; document.body.appendChild(ta); ta.select();
+          try { document.execCommand("copy"); done(); } catch (e) {}
+          document.body.removeChild(ta);
+        }
+      });
+    });
+  </script>
+</body>
+</html>

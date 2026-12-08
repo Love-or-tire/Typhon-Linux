@@ -2,11 +2,40 @@
 
 **Typhon Linux** is an early-stage desktop Linux OS project working toward a **Rust-based system core**. The goal is to make Linux more approachable for everyday users with familiar desktop workflows, one-click app management, and built-in recovery tools.
 
-This repository is the community development home for Typhon Linux, alongside its release and OTA metadata, USB installation tools, and product media. Contributions are welcome to improve the Rust system core, build tooling, and desktop components.
+Author and upstream maintainer: **Love-or-tire** · MIT licensed · [Brand policy](BRANDING.md) · [Credits](CREDITS.md)
+
+This repository is the community development home for Typhon Linux, alongside its release and OTA metadata, USB installation tools, support bot and product media. Contributions are welcome.
 
 [![Discord](https://img.shields.io/badge/Discord-Typhon%20Linux-5865F2?logo=discord&logoColor=white)](https://discord.gg/gByYt5QZF4)
 [![Contributions welcome](https://img.shields.io/badge/Contributions-welcome-brightgreen)](CONTRIBUTING.md)
-[![Release](https://img.shields.io/badge/Release-v1.0.0-crimson)](https://github.com/Love-or-tire/Typhon-linux-updates/releases/tag/v1.0.0)
+[![Release](https://img.shields.io/badge/Release-v1.0.0-crimson)](https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.0.0)
+[![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
+
+---
+
+## Download 1.0.0
+
+| Route | What you get |
+|---|---|
+| [**Single-file mirror**](https://typhon-linux.phamphuc-typhon.workers.dev/) | The whole 4.88 GiB ISO as one resumable download — no account, no parts |
+| [Release v1.0.0](https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.0.0) | Three parts (GitHub caps release assets at 2 GiB each), `SHA256SUMS`, signature |
+| [USB installer page](https://love-or-tire.github.io/Typhon-Linux/install.html) | Guided one-line scripts for Windows and Linux/macOS |
+
+```
+file    typhon-1.0.0-amd64.iso
+size    5,235,986,432 bytes (4.876 GiB)
+sha256  c26d1536592274594a95882cdafe9656410e567fd25f1e85829493e8595e4677
+```
+
+Verify before you boot it:
+
+```bash
+sha256sum typhon-1.0.0-amd64.iso
+gpg --import typhon-release-key.gpg
+gpg --verify typhon-1.0.0-amd64.iso.asc typhon-1.0.0-amd64.iso
+```
+
+An 8 GB or larger USB drive is required. Writing the image erases that drive.
 
 ---
 
@@ -14,7 +43,7 @@ This repository is the community development home for Typhon Linux, alongside it
 
 Typhon Linux is under active development. Help improve its Rust system core, architecture, system tools, package management, recovery, and OTA updates.
 
-Read the [contribution guide](CONTRIBUTING.md), browse [open issues](https://github.com/Love-or-tire/Typhon-linux-updates/issues), or open an issue to propose an area of work before starting a large change.
+Read the [contribution guide](CONTRIBUTING.md), browse [open issues](https://github.com/Love-or-tire/Typhon-Linux/issues), or open an issue to propose an area of work before starting a large change.
 
 ---
 
@@ -24,7 +53,7 @@ These are recordings and screenshots from the project, not mockups. Start with t
 
 | Boot sequence | Installation walkthrough |
 | :---: | :---: |
-| [Watch the Typhon Linux boot video](https://raw.githubusercontent.com/Love-or-tire/Typhon-linux-updates/main/assets/typhon-boot-preview.webm) | [![Watch the installation and desktop walkthrough](assets/typhon-desktop.png)](https://raw.githubusercontent.com/Love-or-tire/Typhon-linux-updates/main/assets/typhon-guide-en.webm) |
+| [Watch the Typhon Linux boot video](assets/typhon-boot-preview.webm) | [![Watch the installation and desktop walkthrough](assets/typhon-desktop.png)](assets/typhon-guide-en.webm) |
 
 ### Desktop and system settings
 
@@ -38,39 +67,62 @@ These are recordings and screenshots from the project, not mockups. Start with t
 | :---: | :---: |
 | ![Share ByHand touchless transfer demonstration](assets/share-byhand-fx-demo.gif) | ![Typhon Linux terminal](assets/typhon-terminal.png) |
 
-### More real demonstrations
-
-- **Boot animation (WebM):** [Watch or download the 3D boot sequence](https://raw.githubusercontent.com/Love-or-tire/Typhon-linux-updates/main/assets/typhon-boot-preview.webm)
-- **Installation and desktop walkthrough (WebM):** [Watch or download the guide](https://raw.githubusercontent.com/Love-or-tire/Typhon-linux-updates/main/assets/typhon-guide-en.webm)
-- **Terminal:** See the terminal screenshot above and CLI overview below.
-- **One-click app management and built-in ad blocking:** See the current feature overview below; dedicated video recordings are not yet available.
-
 ---
 
 ## What Makes Typhon Linux Different
 
 - **Familiar for macOS & Windows Switchers**: Frosted glass dock, macOS traffic-light window controls, `Super + I` Settings shortcut (with Windows-style 1-click app uninstall), pure-red accent, **Jade-Amethyst Terminal**, and **Dynamic Island** (retains the last 99 messaging/browser notifications and clears screenshot toasts after 15 seconds).
-- **1-Click Apps & Direct `.exe` Support**: Install or remove software visually with **Typhon Center**; double-click `.exe` / `.msi` installers with automatic pre-run malware scanning and direct no-sandbox Wine execution.
-- **Unified `typhon` Rust CLI**: Clean native commands for everything — `typhon install`, `typhon remove`, `typhon search`, `typhon run <file.exe>`, `typhon update`, `typhon doctor`, `typhon fix`, `typhon info`.
-- **Share ByHand (Phone ↔ PC · PC ↔ Phone · PC ↔ PC · Phone ↔ Phone)**: Touchless hand-gesture transfer inspired by HarmonyOS — works across all 4 directions (Android, Typhon Linux, and Windows). Zero home-screen app icon (lives directly inside the Android Share Sheet & Quick Settings), multi-device Wi-Fi pairing with per-device `pair_key` isolation, and a clean zero-text **Red → Purple → Red** edge-glow language (open hand = Red, grab/carry = Purple, release = Red & instant open).
-- **Built-In AdBlock Chrome & TyHelp Recovery**: Pre-configured auto-updating adblock Chrome, plus **TyHelp** 1-click system repair and GRUB Root Recovery Mode.
-- **Multilingual Support**: English is the default, with multiple language options for users around the world.
+- **1-Click Apps & Direct `.exe` Support**: Install or remove software visually with **Typhon Center**; double-click `.exe` / `.msi` installers with automatic pre-run malware scanning and Wine execution.
+- **Unified `typhon` Rust CLI**: `typhon install`, `typhon remove`, `typhon search`, `typhon run <file.exe>`, `typhon update`, `typhon doctor`, `typhon fix`, `typhon info`.
+- **Share ByHand (Phone ↔ PC · PC ↔ Phone · PC ↔ PC · Phone ↔ Phone)**: Touchless hand-gesture transfer. No home-screen app icon on Android (lives in the Share Sheet and Quick Settings), per-device `pair_key` isolation, and a zero-text **Red → Purple → Red** edge-glow language.
+- **Built-In AdBlock Chrome & TyHelp Recovery**: Pre-configured auto-updating adblock Chromium, plus **TyHelp** 1-click repair and GRUB Root Recovery Mode.
+- **Multilingual Support**: English is the default, with multiple language options.
+
+---
+
+## Repository map
+
+| Path | Purpose |
+|---|---|
+| `scripts/typhon-flash-usb.ps1` | Windows: download, join, verify, flash to a USB drive |
+| `scripts/typhon-flash-usb.sh` | Linux/macOS equivalent (`dd`) |
+| `install.html` | Guided installer page with copyable commands |
+| `survey.html`, `survey/` | Email-verified UX survey and its Firestore rules |
+| `bot/` | GitHub issue/discussion support bot and its bilingual KB |
+| `.github/workflows/release-iso.yml` | Re-publishes the ISO as release parts or a workflow artifact |
+| `.github/workflows/support-bot.yml` | Runs the support bot on new issues and discussions |
+| `manifest.json` | OTA metadata: version, size, hash, download routes |
+| `typhon-release-key.gpg` | Public key that signs release artifacts |
+
+### Support bot
+
+The bot answers issues and discussions from `bot/kb.json` (12 topics, English and Vietnamese). It replies in the language of the question, never answers the maintainer, and turns anything without a KB hit into a ticket instead of guessing.
 
 ---
 
 ## Community & Contributions
 
-- **Contribute code:** Start with the [contribution guide](CONTRIBUTING.md) and [open issues](https://github.com/Love-or-tire/Typhon-linux-updates/issues).
+- **Contribute code:** [contribution guide](CONTRIBUTING.md) and [open issues](https://github.com/Love-or-tire/Typhon-Linux/issues).
+- **Support bot data:** the authoritative copy of the bilingual answers lives in the maintainer's Google Sheet and is exported to `bot/kb.json`.
 - **Official Discord**: [Typhon Linux Discord](https://discord.gg/gByYt5QZF4)
-- **User Experience Survey**: Invite-only; the survey link is shared directly with selected testers.
-- **Survey deployment**: Configure email verification and one-response enforcement using the [Firebase setup guide](survey/SURVEY_SETUP.md) before sharing the survey link.
-- **Download v1.0.0**: [GitHub Release v1.0.0](https://github.com/Love-or-tire/Typhon-linux-updates/releases/tag/v1.0.0) · [Auto USB Installer](https://love-or-tire.github.io/Typhon-linux-updates/install.html)
+- **User Experience Survey**: Invite-only; the link is shared directly with selected testers. See [Firebase setup](survey/SURVEY_SETUP.md) before deploying it anywhere.
 - **OTA Manifest**: [manifest.json](manifest.json) · **GPG Signing Key**: [typhon-release-key.gpg](typhon-release-key.gpg)
 
 ---
 
-## License & Brand Policy 👁️
+## License and attribution 👁️
 
-The [MIT License](LICENSE) lets you copy, study, modify, and use the source code, including for learning or running your own build. If you publish or distribute a fork, you must remove the Typhon name, logo, and official boot effects and use your own branding. Unofficial or modified builds are not supported or verified by the project and are used at your own risk. Read the full [brand and distribution policy](BRANDING.md).
+Copyright (c) 2026 **Love-or-tire** — the author and upstream maintainer of Typhon Linux. Original code is released under the [MIT License](LICENSE): you may copy, study, modify and redistribute it, commercially included, as long as the copyright notice travels with the copies.
+
+The **Typhon name, logo, artwork and official boot effects are reserved** and are not granted by MIT. If you publish a fork or a modified build:
+
+1. use your own name, logo and boot visuals;
+2. keep the MIT notice for the code you reused;
+3. state clearly that your build is unofficial, based on Typhon Linux by Love-or-tire, and not endorsed by the author;
+4. do not publish under the Typhon name, the official URLs or the official Discord.
+
+The full rule, including the exact attribution wording to copy, is in [BRANDING.md](BRANDING.md). Third-party components keep their own licenses — see [THIRD-PARTY.md](THIRD-PARTY.md) and [CREDITS.md](CREDITS.md).
+
+Unofficial builds are not verified or supported by the project and are used at your own risk.
 
 ![I'm watching — animated ASCII Typhon license eye](assets/license-eye.gif)

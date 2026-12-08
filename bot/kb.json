@@ -1,155 +1,219 @@
 [
  {
   "id": "QA-01",
+  "action": "Auto-Reply",
+  "category": "Dual-Boot & GRUB",
   "keys": [
-   "boot",
-   "grub",
-   "recovery",
-   "bootloader",
-   "boot menu",
-   "dual boot",
+   "dual boot grub",
+   "alongside",
    "windows",
-   "repair",
-   "stuck",
-   "not boot"
+   "boot",
+   "menu",
+   "looks",
+   "different",
+   "fails",
+   "load",
+   "recover",
+   "song"
   ],
-  "a": "Please restart and select GRUB Root Recovery Mode from the bootloader menu to repair your boot entry. If you can reach the desktop or terminal, run `typhon doctor` and `typhon fix` (or use TyHelp 1-click repair). Always back up important partitions before modifying dual-boot setups."
+  "en": "Please restart and select GRUB Root Recovery Mode from the bootloader menu to repair your boot entry. If you can reach the desktop or terminal, run `typhon doctor` and `typhon fix` (or use TyHelp 1-click repair). Always back up important partitions before modifying dual-boot setups.",
+  "vi": "Khởi động lại máy và chọn GRUB Root Recovery Mode ở menu khởi động để sửa. Nếu vào được desktop/terminal, chạy `typhon doctor` và `typhon fix` (hoặc dùng TyHelp 1 chạm). Luôn sao lưu dữ liệu phân vùng quan trọng trước khi chỉnh dual-boot."
  },
  {
   "id": "QA-02",
+  "action": "Auto-Reply",
+  "category": ".exe / Wine",
   "keys": [
-   "exe",
-   "msi",
+   "exe wine",
+   "double",
+   "clicked",
+   "windows",
+   ".exe",
    "installer",
-   "malware",
-   "scanner",
+   "nothing",
+   "opened",
    "blocked",
-   "double click",
-   "not opening"
+   "check",
+   "file"
   ],
-  "a": "First, check whether the built-in pre-run malware scanner flagged the file. Next, open Jade-Amethyst Terminal and run `typhon run <path-to-file.exe>` to see the exact error log. If it still fails, run `typhon doctor` and share the output here."
+  "en": "First, check whether the built-in pre-run malware scanner flagged the file. Next, open Jade-Amethyst Terminal and run `typhon run <path-to-file.exe>` to see the exact error log. If it still fails, run `typhon doctor` and share the output here.",
+  "vi": "Trước tiên kiểm tra xem trình quét mã độc tự động trước khi chạy có chặn file không. Sau đó mở Jade-Amethyst Terminal chạy `typhon run <đường_dẫn_file.exe>` để xem log lỗi cụ thể. Nếu vẫn lỗi, chạy `typhon doctor` và gửi kết quả lên đây."
  },
  {
   "id": "QA-03",
+  "action": "Auto-Reply",
+  "category": ".exe / Gaming",
   "keys": [
-   "exe",
-   "msi",
-   "wine",
-   "windows app",
-   "typhon run",
-   "windows program",
-   "anticheat"
+   "exe gaming",
+   "windows",
+   "games",
+   "kernel",
+   "level",
+   "anti",
+   "cheat",
+   "game"
   ],
-  "a": "Typhon supports direct `.exe` / `.msi` execution via Wine (`typhon run <file.exe>`), but games requiring kernel-level Windows anti-cheat are generally not compatible on Linux/Wine."
+  "en": "Typhon supports direct `.exe` / `.msi` execution via Wine (`typhon run <file.exe>`), but games requiring kernel-level Windows anti-cheat are generally not compatible on Linux/Wine.",
+  "vi": "Typhon hỗ trợ chạy trực tiếp `.exe` / `.msi` qua Wine (`typhon run <file.exe>`), nhưng các game yêu cầu anti-cheat cấp nhân Windows nhìn chung vẫn không tương thích trên Linux/Wine."
  },
  {
   "id": "QA-04",
+  "action": "Auto-Reply",
+  "category": "Share ByHand",
   "keys": [
    "share byhand",
-   "icon",
+   "share",
+   "byhand",
    "android",
-   "share sheet",
-   "no icon",
-   "app icon"
+   "icon",
+   "home",
+   "screen"
   ],
-  "a": "That's by design — Share ByHand has zero home-screen app icon on Android. Open it directly from the Android Share Sheet or Quick Settings panel, and pair over Wi-Fi using your device `pair_key`."
+  "en": "That's by design — Share ByHand has zero home-screen app icon on Android. Open it directly from the Android Share Sheet or Quick Settings panel, and pair over Wi-Fi using your device `pair_key`.",
+  "vi": "Đây là thiết kế chủ đích — Share ByHand không tạo icon ngoài màn hình chính Android. Hãy mở trực tiếp từ Share Sheet (nút Chia sẻ) hoặc Quick Settings, rồi ghép nối Wi-Fi bằng `pair_key`."
  },
  {
   "id": "QA-05",
+  "action": "Auto-Reply",
+  "category": "Share ByHand",
   "keys": [
    "share byhand",
-   "pair",
-   "pair_key",
-   "wifi",
-   "device",
-   "not found",
-   "transfer"
+   "share",
+   "byhand",
+   "edge",
+   "glow",
+   "stays",
+   "transfer",
+   "file",
+   "chuy",
+   "sang"
   ],
-  "a": "Make sure both devices are on the same Wi-Fi network and paired with their per-device `pair_key`. Follow the gesture sequence: Red (open hand) -> Purple (grab/carry) -> Red (release to send and open instantly)."
+  "en": "Make sure both devices are on the same Wi-Fi network and paired with their per-device `pair_key`. Follow the gesture sequence: Red (open hand) -> Purple (grab/carry) -> Red (release to send and open instantly).",
+  "vi": "Đảm bảo hai thiết bị cùng mạng Wi-Fi và đã ghép nối `pair_key`. Thực hiện đúng trình tự cử chỉ: Đỏ (mở tay) -> Tím (nắm/kéo) -> Đỏ (thả để gửi và mở ngay)."
  },
  {
   "id": "QA-06",
+  "action": "Auto-Reply",
+  "category": "typhon CLI",
   "keys": [
-   "cli",
-   "terminal",
-   "package",
-   "install app",
+   "typhon cli",
+   "typhon install",
+   "typhon remove",
+   "typhon search",
    "apt",
-   "pacman",
-   "search",
-   "typhon install"
+   "package manager",
+   "terminal command",
+   "go lenh",
+   "thay the apt",
+   "dong lenh"
   ],
-  "a": "Use the unified `typhon` Rust CLI: `typhon search`, `typhon install`, `typhon remove`, `typhon update`, `typhon doctor`, `typhon fix`, and `typhon info` — or manage apps visually with 1 click in Typhon Center (`Super + I` for Windows-style uninstall)."
+  "en": "Use the unified `typhon` Rust CLI: `typhon search`, `typhon install`, `typhon remove`, `typhon update`, `typhon doctor`, `typhon fix`, and `typhon info` — or manage apps visually with 1 click in Typhon Center (`Super + I` for Windows-style uninstall).",
+  "vi": "Dùng bộ lệnh hợp nhất `typhon` (Rust): `typhon search`, `typhon install`, `typhon remove`, `typhon update`, `typhon doctor`, `typhon fix`, `typhon info` — hoặc cài/gỡ trực quan 1 chạm trong Typhon Center (`Super + I` để gỡ kiểu Windows)."
  },
  {
   "id": "QA-07",
+  "action": "Auto-Reply",
+  "category": "Dynamic Island",
   "keys": [
    "dynamic island",
-   "notification",
-   "screenshot",
-   "toast"
+   "screenshot toast",
+   "toast",
+   "99 notifications",
+   "15 seconds",
+   "bien mat sau vai giay",
+   "chup man hinh"
   ],
-  "a": "No, that's expected behavior. Dynamic Island retains the last 99 messaging/browser notifications, while screenshot toasts automatically clear after 15 seconds."
+  "en": "No, that's expected behavior. Dynamic Island retains the last 99 messaging/browser notifications, while screenshot toasts automatically clear after 15 seconds.",
+  "vi": "Không phải lỗi. Dynamic Island lưu 99 thông báo nhắn tin/trình duyệt gần nhất, còn thông báo chụp màn hình tự động ẩn sau 15 giây."
  },
  {
   "id": "QA-08",
+  "action": "Auto-Reply",
+  "category": "OTA & Recovery",
   "keys": [
-   "doctor",
-   "fix",
-   "tyhelp",
-   "repair",
-   "broken",
+   "ota recovery",
+   "running",
    "update",
-   "black screen"
+   "desktop",
+   "load",
+   "properly",
+   "giao"
   ],
-  "a": "If you can open a terminal, run `typhon doctor` then `typhon fix` (or launch TyHelp 1-click repair). If the desktop fails to boot, restart and pick GRUB Root Recovery Mode from the GRUB menu."
+  "en": "If you can open a terminal, run `typhon doctor` then `typhon fix` (or launch TyHelp 1-click repair). If the desktop fails to boot, restart and pick GRUB Root Recovery Mode from the GRUB menu.",
+  "vi": "Nếu mở được terminal, chạy `typhon doctor` rồi `typhon fix` (hoặc mở TyHelp sửa lỗi 1 chạm). Nếu không boot được, khởi động lại và chọn GRUB Root Recovery Mode trong menu GRUB."
  },
  {
   "id": "QA-09",
+  "action": "Auto-Reply",
+  "category": "Security & OTA",
   "keys": [
+   "security ota",
+   "verify",
+   "v1.0.0",
    "download",
-   "iso",
-   "release",
-   "latest version",
-   "usb",
-   "usb installer",
-   "flash"
+   "updates",
+   "authentic"
   ],
-  "a": "Download v1.0.0 from https://github.com/Love-or-tire/Typhon-linux-updates/releases/tag/v1.0.0 (or use https://love-or-tire.github.io/Typhon-linux-updates/install.html) and verify against `manifest.json` using the official GPG signing key `typhon-release-key.gpg` in the repo."
+  "en": "Download v1.0.0 from https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.0.0 (or use https://typhon-linux.phamphuc-typhon.workers.dev/ (one file) or https://love-or-tire.github.io/Typhon-Linux/install.html) and verify against `manifest.json` using the official GPG signing key `typhon-release-key.gpg` in the repo.",
+  "vi": "Tải v1.0.0 tại https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.0.0 (hoặc https://typhon-linux.phamphuc-typhon.workers.dev/ (one file) or https://love-or-tire.github.io/Typhon-Linux/install.html) và đối chiếu `manifest.json` bằng khóa GPG chính thức `typhon-release-key.gpg` trong repo."
  },
  {
   "id": "QA-10",
+  "action": "Auto-Reply",
+  "category": "Fork & License",
   "keys": [
-   "license",
-   "mit",
-   "branding",
+   "fork license",
    "fork",
    "redistribute",
-   "open source"
+   "build",
+   "logo",
+   "boot",
+   "animation",
+   "nguy"
   ],
-  "a": "Typhon Linux is MIT-licensed for studying and modifying, but if you publish or distribute a fork you must follow `BRANDING.md`: remove the official Typhon name, logo, and boot effects and use your own branding. Unofficial builds are not supported."
+  "en": "Typhon Linux is MIT-licensed for studying and modifying, but if you publish or distribute a fork you must follow `BRANDING.md`: remove the official Typhon name, logo, and boot effects and use your own branding. Unofficial builds are not supported.",
+  "vi": "Typhon Linux dùng giấy phép MIT cho phép học và chỉnh sửa, nhưng nếu công bố/phân phối bản fork bạn bắt buộc theo `BRANDING.md`: gỡ tên, logo và hiệu ứng boot chính thức của Typhon. Bản dựng không chính thức không được hỗ trợ."
  },
  {
   "id": "QA-11",
+  "action": "Escalate to Owner",
+  "category": "Hardware / Driver",
   "keys": [
-   "bug",
-   "report",
-   "issue",
-   "typhon info",
-   "logs",
-   "crash"
+   "hardware driver",
+   "specific",
+   "laptop",
+   "nvidia",
+   "driver",
+   "stops",
+   "working",
+   "installing",
+   "v1.0.0",
+   "kernel",
+   "patch"
   ],
-  "a": "Thanks for reporting! This requires maintainer review. Please paste your `typhon info` and `typhon doctor` output here (redact sensitive info), and our maintainer will follow up. You can also join https://discord.gg/gByYt5QZF4."
+  "en": "Thanks for reporting! This requires maintainer review. Please paste your `typhon info` and `typhon doctor` output here (redact sensitive info), and our maintainer will follow up. You can also join https://discord.gg/gByYt5QZF4.",
+  "vi": "Chủ dự án cần kiểm tra phần cứng/driver cụ thể và phản hồi trực tiếp trên GitHub Issue."
  },
  {
   "id": "QA-12",
+  "action": "Escalate to Owner",
+  "category": "Rust Core Roadmap",
   "keys": [
+   "rust core roadmap",
+   "exact",
+   "subsystems",
+   "already",
+   "pure",
+   "rust",
+   "v1.0.0",
+   "v1.1",
+   "gian",
+   "chuy",
    "roadmap",
-   "future",
-   "feature",
-   "progress",
-   "plan"
+   "eta",
+   "lo trinh"
   ],
-  "a": "Great question! Because roadmap details and subsystem progress change rapidly, I've forwarded this to the maintainer so you get an accurate answer directly."
+  "en": "Great question! Because roadmap details and subsystem progress change rapidly, I've forwarded this to the maintainer so you get an accurate answer directly.",
+  "vi": "Chủ dự án phản hồi trực tiếp tiến độ Rust Core & lộ trình phát hành."
  }
 ]

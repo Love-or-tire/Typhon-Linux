@@ -1,0 +1,29 @@
+name: Typhon support bot
+on:
+  issues:
+    types: [opened, edited]
+  issue_comment:
+    types: [created]
+  discussion:
+    types: [created]
+  discussion_comment:
+    types: [created]
+permissions:
+  contents: read
+  issues: write
+  discussions: write
+concurrency:
+  group: typhon-bot
+  cancel-in-progress: false
+jobs:
+  reply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Answer from kb.json
+        env:
+          GH_PAT: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
+          REPO_OWNER: Love-or-tire
+          TYPHON_ENDPOINT: ${{ secrets.TYPHON_ENDPOINT }}
+        run: node bot/run.cjs

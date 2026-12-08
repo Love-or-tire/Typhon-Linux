@@ -4,18 +4,38 @@ Thanks for helping build Typhon Linux. This is an early-stage community project 
 
 ## Project status
 
-Typhon Linux is under active development. This repository also contains release and OTA metadata, USB installation tools, and product media. The architecture, build workflow, and system components may evolve as the OS matures.
+Typhon Linux is under active development. This repository also contains release and OTA metadata, USB installation tools, the support bot and product media. The architecture, build workflow, and system components may evolve.
 
 ## How to contribute
 
-- Browse [open issues](https://github.com/Love-or-tire/Typhon-linux-updates/issues) or open an issue to discuss a feature or architecture proposal.
-- For a large change, describe the problem and proposed approach in an issue before submitting a pull request.
-- Keep pull requests focused and explain what changed, how to verify it, and any hardware or boot assumptions.
-- Add tests and update documentation when the project has the relevant build or test infrastructure.
-- Do not include passwords, private signing keys, or other secrets in commits.
+- Browse [open issues](https://github.com/Love-or-tire/Typhon-Linux/issues) or open one to discuss a feature or architecture proposal.
+- For a large change, describe the problem and the proposed approach in an issue before opening a pull request.
+- Keep pull requests focused, and explain what changed, how to verify it, and any hardware or boot assumptions.
+- Add tests and update documentation when the change touches `scripts/`, `bot/` or `survey/`.
+- Do not include passwords, private signing keys, tokens or other secrets in commits. If you paste one by accident, revoke it — removing the line is not enough.
 
-Areas of interest include improving Rust system components, the command-line tools, packaging, recovery, OTA updates, USB installation, and developer documentation.
+## Local checks before a pull request
 
-## Code and brand
+```bash
+# PowerShell script parses
+pwsh -NoProfile -Command "[System.Management.Automation.Language.Parser]::ParseFile('scripts/typhon-flash-usb.ps1',[ref]\$null,[ref]\$e); if(\$e){exit 1}"
 
-Original source code is licensed under the [MIT License](LICENSE). The Typhon product name, logo, and official boot animation are reserved separately under the [brand and distribution policy](BRANDING.md). Third-party components retain their own licenses.
+# Bash script parses
+bash -n scripts/typhon-flash-usb.sh
+
+# Bot answers still resolve
+node --check bot/run.cjs && node --check bot/kb.cjs
+
+# The workflow YAML still parses (needs actionlint)
+actionlint .github/workflows/*.yml
+```
+
+## Areas of interest
+
+Improving Rust system components, the command-line tools, packaging, recovery, OTA updates, USB installation, the support bot's knowledge base, and developer documentation.
+
+## Code, brand and credit
+
+Original source code is licensed under the [MIT License](LICENSE), Copyright (c) 2026 Love-or-tire. The Typhon product name, logo, artwork and official boot animation are reserved separately under [BRANDING.md](BRANDING.md). Third-party components retain their own licenses and are indexed in [THIRD-PARTY.md](THIRD-PARTY.md).
+
+By submitting a pull request you agree that your contribution is licensed under the MIT License and that your name may be listed in [CREDITS.md](CREDITS.md).

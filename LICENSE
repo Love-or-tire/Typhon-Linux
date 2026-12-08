@@ -1,6 +1,13 @@
 MIT License
 
-Copyright (c) 2026 Love-or-tire
+Copyright (c) 2026 Love-or-tire (https://github.com/Love-or-tire)
+
+This license covers the original source code of Typhon Linux in this
+repository: the USB flashing scripts, the support bot, the survey and
+installer pages, the release workflow and the OTA metadata. The Typhon
+name, logo, boot animation and official artwork are reserved separately
+and are NOT licensed under MIT; read BRANDING.md before you publish or
+distribute anything derived from this project.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -19,3 +26,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+Third-party components shipped with, or used to build, Typhon Linux keep
+their own licenses and are listed in THIRD-PARTY.md. Nothing in this file
+grants rights to those components, to the Linux kernel, to any distribution
+package, or to the Typhon brand.
