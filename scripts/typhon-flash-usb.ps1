@@ -1,6 +1,6 @@
 # Typhon Linux 1.0.0 — Automated Download & USB Setup Helper (Windows PowerShell)
 $ErrorActionPreference = "Stop"
-$Base = "https://github.com/Love-or-tire/Typhon-linux-updates/releases/download/v1.0.0"
+$Base = "https://github.com/Love-or-tire/Typhon-Linux/releases/download/v1.0.0"
 $Work = Join-Path $env:USERPROFILE "Downloads\Typhon-Linux-1.0.0"
 New-Item -ItemType Directory -Force -Path $Work | Out-Null
 
@@ -29,15 +29,27 @@ foreach ($p in $parts) {
 
 $iso = Join-Path $Work "typhon-1.0.0-amd64.iso"
 Write-Host "Reassembling typhon-1.0.0-amd64.iso..."
+if (Test-Path $iso) { Remove-Item $iso -Force }
 $outStream = [System.IO.File]::Create($iso)
 try {
     foreach ($p in $parts) {
-        $inBytes = [System.IO.File]::ReadAllBytes((Join-Path $Work "typhon-1.0.0-amd64.iso.$p"))
-        $outStream.Write($inBytes, 0, $inBytes.Length)
+        $inStream = [System.IO.File]::OpenRead((Join-Path $Work "typhon-1.0.0-amd64.iso.$p"))
+        try { $inStream.CopyTo($outStream) } finally { $inStream.Close() }
     }
 } finally {
     $outStream.Close()
 }
+
+# Verify before touching the USB - a truncated part would produce a non-booting stick.
+$want = (Invoke-WebRequest -Uri "$Base/SHA256SUMS" -UseBasicParsing).Content.Trim().Split(' ')[0]
+$got = (Get-FileHash $iso -Algorithm SHA256).Hash.ToLower()
+Write-Host "expected SHA-256: $want"
+Write-Host "actual   SHA-256: $got"
+if ($got -ne $want.ToLower()) {
+    Write-Host "CHECKSUM MISMATCH - refusing to flash. Delete the .iso.part* files in $Work and re-run." -ForegroundColor Red
+    exit 1
+}
+Write-Host "Checksum OK." -ForegroundColor Green
 
 Write-Host "ISO ready at: $iso" -ForegroundColor Green
 Write-Host ""
