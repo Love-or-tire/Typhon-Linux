@@ -1,0 +1,90 @@
+name: Publish Typhon ISO parts
+
+# GitHub caps a single release asset at 2 GiB. The 4.9 GiB ISO is therefore
+# shipped as three parts (<2 GiB each) that `cat` back into one file.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to attach assets to
+        required: true
+        default: v1.0.0
+      iso_url:
+        description: Source ISO URL
+        required: true
+        default: https://github.com/Love-or-tire/Typhon-Linux/releases/download/v1.0.0/typhon-1.0.0-amd64.iso
+      iso_sha256:
+        description: Expected SHA-256 of the source ISO
+        required: true
+        default: c26d1536592274594a95882cdafe9656410e567fd25f1e85829493e8595e4677
+
+permissions:
+  contents: write
+
+jobs:
+  split:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Fetch ISO
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISO_URL: ${{ inputs.iso_url }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          # Authenticated so it also works if the source ever lives in a private repo.
+          curl -fL --retry 5 --retry-delay 5 --retry-all-errors \
+            -H "Authorization: Bearer $TOKEN" \
+            -o out/typhon.iso "$ISO_URL"
+          ls -l out/typhon.iso
+
+      - name: Verify source ISO
+        env:
+          WANT: ${{ inputs.iso_sha256 }}
+        run: |
+          set -euo pipefail
+          GOT=$(sha256sum out/typhon.iso | cut -d' ' -f1)
+          echo "expected: $WANT"
+          echo "actual  : $GOT"
+          if [ "$GOT" != "$WANT" ]; then
+            echo "::error::Source ISO checksum mismatch - refusing to publish a broken release."
+            exit 1
+          fi
+
+      - name: Split into parts under 2 GiB
+        run: |
+          set -euo pipefail
+          cd out
+          # 1900 MiB per part -> comfortably under GitHub's 2 GiB per-asset cap.
+          split -b 1900M -d -a 2 --numeric-suffixes=0 typhon.iso typhon-1.0.0-amd64.iso.part
+          # Rename part00.. -> partaa.. so the documented `cat` command keeps working.
+          i=0
+          for f in typhon-1.0.0-amd64.iso.part[0-9][0-9]; do
+            suffix=$(printf "\\$(printf '%03o' $((97 + i)))")
+            mv "$f" "typhon-1.0.0-amd64.iso.part$suffix"
+            i=$((i + 1))
+          done
+          ls -lh typhon-1.0.0-amd64.iso.part*
+          cat typhon-1.0.0-amd64.iso.part* | sha256sum
+
+      - name: Upload parts to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          cd out
+          for f in typhon-1.0.0-amd64.iso.part*; do
+            echo "uploading $f ($(stat -c%s "$f") bytes)"
+            gh release upload "$TAG" "$f" --clobber --repo "$GITHUB_REPOSITORY"
+          done
+
+      - name: Keep parts as a workflow artifact too
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: typhon-1.0.0-amd64-iso-parts
+          path: out/typhon-1.0.0-amd64.iso.part*
+          retention-days: 90
+          compression-level: 0
