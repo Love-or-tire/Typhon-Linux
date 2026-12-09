@@ -1,5 +1,16 @@
 # Typhon Linux
 
+<p align="center">
+  <a href="https://github.com/Love-or-tire/Typhon-Linux/releases/latest">
+    <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F_DOWNLOAD-CLICK_HERE_TO_GET_TYPHON-ff1744?style=for-the-badge&labelColor=7a0016" alt="Download Typhon Linux" height="56">
+  </a>
+</p>
+
+<p align="center">
+  <b><a href="https://github.com/Love-or-tire/Typhon-Linux/releases/latest">&rarr; Open the download page (all release files) &larr;</a></b><br>
+  <sub>ISO 4.88 GiB &middot; AMD64 &middot; 3 parts + checksums + signature &middot; free, no account</sub>
+</p>
+
 **Typhon Linux** is an early-stage desktop Linux OS project working toward a **Rust-based system core**. The goal is to make Linux more approachable for everyday users with familiar desktop workflows, one-click app management, and built-in recovery tools.
 
 Author and upstream maintainer: **Love-or-tire** · MIT licensed · [Brand policy](BRANDING.md) · [Credits](CREDITS.md)
@@ -13,12 +24,16 @@ This repository is the community development home for Typhon Linux, alongside it
 
 ---
 
-## Download 1.0.0
+## ⬇ Download 1.0.0
+
+### [**▶ Download from the Releases page &rarr;**](https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.0.0)
+
+That page holds every file you need: `typhon-1.0.0-amd64.iso.partaa/partab/partac`, `SHA256SUMS` and the GPG signature.
 
 | Route | What you get |
 |---|---|
-| [**Single-file mirror**](https://typhon-linux.typhon-linux-1.workers.dev/) | The whole 4.88 GiB ISO as one resumable download — no account, no parts |
-| [Release v1.0.0](https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.0.0) | Three parts (GitHub caps release assets at 2 GiB each), `SHA256SUMS`, signature |
+| [**Releases page (official)**](https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.0.0) | Three parts (GitHub caps release assets at 2 GiB each), `SHA256SUMS`, signature |
+| [Single-file mirror](https://typhon-linux.typhon-linux-1.workers.dev/) | The whole 4.88 GiB ISO as one resumable download — no account, no parts |
 | [USB installer page](https://love-or-tire.github.io/Typhon-Linux/install.html) | Guided one-line scripts for Windows and Linux/macOS |
 
 ```
