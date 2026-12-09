@@ -93,7 +93,7 @@ Official builds are the images and files published through:
 
 - the GitHub releases of <https://github.com/Love-or-tire/Typhon-Linux>;
 - the download pages the project itself links to, including
-  <https://typhon-linux.phamphuc-typhon.workers.dev> and
+  <https://typhon-linux.typhon-linux-1.workers.dev> and
   <https://love-or-tire.github.io/Typhon-Linux/install.html>.
 
 Anything from anywhere else is unofficial: it is not verified, not tested and

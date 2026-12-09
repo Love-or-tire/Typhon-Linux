@@ -154,8 +154,8 @@
    "updates",
    "authentic"
   ],
-  "en": "Download v1.0.0 from https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.0.0 (or use https://typhon-linux.phamphuc-typhon.workers.dev/ (one file) or https://love-or-tire.github.io/Typhon-Linux/install.html) and verify against `manifest.json` using the official GPG signing key `typhon-release-key.gpg` in the repo.",
-  "vi": "Tải v1.0.0 tại https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.0.0 (hoặc https://typhon-linux.phamphuc-typhon.workers.dev/ (one file) or https://love-or-tire.github.io/Typhon-Linux/install.html) và đối chiếu `manifest.json` bằng khóa GPG chính thức `typhon-release-key.gpg` trong repo."
+  "en": "Download v1.0.0 from https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.0.0 (or use https://typhon-linux.typhon-linux-1.workers.dev/ (one file) or https://love-or-tire.github.io/Typhon-Linux/install.html) and verify against `manifest.json` using the official GPG signing key `typhon-release-key.gpg` in the repo.",
+  "vi": "Tải v1.0.0 tại https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.0.0 (hoặc https://typhon-linux.typhon-linux-1.workers.dev/ (one file) or https://love-or-tire.github.io/Typhon-Linux/install.html) và đối chiếu `manifest.json` bằng khóa GPG chính thức `typhon-release-key.gpg` trong repo."
  },
  {
   "id": "QA-10",

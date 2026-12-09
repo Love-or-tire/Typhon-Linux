@@ -17,7 +17,7 @@ This repository is the community development home for Typhon Linux, alongside it
 
 | Route | What you get |
 |---|---|
-| [**Single-file mirror**](https://typhon-linux.phamphuc-typhon.workers.dev/) | The whole 4.88 GiB ISO as one resumable download — no account, no parts |
+| [**Single-file mirror**](https://typhon-linux.typhon-linux-1.workers.dev/) | The whole 4.88 GiB ISO as one resumable download — no account, no parts |
 | [Release v1.0.0](https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.0.0) | Three parts (GitHub caps release assets at 2 GiB each), `SHA256SUMS`, signature |
 | [USB installer page](https://love-or-tire.github.io/Typhon-Linux/install.html) | Guided one-line scripts for Windows and Linux/macOS |
 

@@ -17,7 +17,7 @@ on:
       iso_url:
         description: "Source ISO URL (publicly downloadable)"
         required: true
-        default: "https://typhon-linux.phamphuc-typhon.workers.dev/"
+        default: "https://typhon-linux.typhon-linux-1.workers.dev/"
       iso_sha256:
         description: "Expected SHA-256 of the source ISO"
         required: true
