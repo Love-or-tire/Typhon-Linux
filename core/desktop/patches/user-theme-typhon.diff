@@ -1,0 +1,43 @@
+--- a/extension.js
++++ b/extension.js
+@@ -1,16 +1,6 @@
+-// SPDX-FileCopyrightText: 2011 John Stowers <john.stowers@gmail.com>
+-// SPDX-FileCopyrightText: 2011 Giovanni Campagna <gcampagna@src.gnome.org>
+-// SPDX-FileCopyrightText: 2011 Elad Alfassa <el.il@doom.co.il>
+-// SPDX-FileCopyrightText: 2014 Florian Müllner <fmuellner@gnome.org>
+-//
+-// SPDX-License-Identifier: GPL-2.0-or-later
+-
+ import Gio from 'gi://Gio';
+-
+ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+-
+ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+-
+ import {getThemeDirs, getModeThemeDirs} from './util.js';
+ 
+ const SETTINGS_KEY = 'name';
+@@ -21,9 +11,23 @@
+         this._settings.connectObject(`changed::${SETTINGS_KEY}`,
+             this._changeTheme.bind(this), this);
+         this._changeTheme();
++
++        this._enabled = true;
++        import(`${this.dir.get_child('macos_unifier.js').get_uri()}?t=${Date.now()}`)
++            .then(mod => {
++                if (!this._enabled)
++                    return;
++                this._macosUnifier = new mod.MacOSWindowUnifier();
++                this._macosUnifier.enable();
++            })
++            .catch(err => console.error('MacOSWindowUnifier load error:', err));
+     }
+ 
+     disable() {
++        this._enabled = false;
++        this._macosUnifier?.disable();
++        this._macosUnifier = null;
++
+         this._settings?.disconnectObject();
+         this._settings = null;
+ 

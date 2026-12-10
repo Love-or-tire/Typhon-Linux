@@ -1,0 +1,97 @@
+--- a/ubuntu-dock@ubuntu.com/dash.js
++++ b/ubuntu-dock@ubuntu.com/dash.js
+@@ -173,6 +173,7 @@
+ 
+         this._dashContainer = new St.BoxLayout({
+             name: 'dashtodockDashContainer',
++            clip_to_allocation: false,
+             x_align: Clutter.ActorAlign.CENTER,
+             y_align: Clutter.ActorAlign.CENTER,
+             y_expand: this._isHorizontal,
+@@ -181,6 +182,7 @@
+ 
+         this._scrollView = new St.ScrollView({
+             name: 'dashtodockDashScrollview',
++            clip_to_allocation: false,
+             hscrollbar_policy: this._isHorizontal ? St.PolicyType.EXTERNAL : St.PolicyType.NEVER,
+             vscrollbar_policy: this._isHorizontal ?  St.PolicyType.NEVER : St.PolicyType.EXTERNAL,
+             x_expand: this._isHorizontal,
+@@ -192,6 +194,7 @@
+ 
+         this._boxContainer = new St.BoxLayout({
+             name: 'dashtodockBoxContainer',
++            clip_to_allocation: false,
+             x_align: Clutter.ActorAlign.FILL,
+             y_align: Clutter.ActorAlign.FILL,
+         });
+--- a/ubuntu-dock@ubuntu.com/docking.js
++++ b/ubuntu-dock@ubuntu.com/docking.js
+@@ -258,6 +258,7 @@
+         super._init({
+             ...params,
+             name: 'dashtodockContainer',
++            clip_to_allocation: false,
+             reactive: false,
+             style_class: Theming.PositionStyleClass[this._position],
+         });
+@@ -296,6 +297,7 @@
+ 
+         // Create a new dash object
+         this.dash = new DockDash.DockDash(this.monitorIndex);
++        this.dash.clip_to_allocation = false;
+ 
+         if (Main.overview.isDummy || !settings.showShowAppsButton)
+             this.dash.hideShowAppsButton();
+@@ -304,6 +306,7 @@
+         // centering, turn on track hover
+         // This is the sliding actor whose allocation is to be tracked for input regions
+         this._slider = new DashSlideContainer({
++            clip_to_allocation: false,
+             monitor_index: this._monitor.index,
+             side: this._position,
+             slide_x: Main.layoutManager._startingUp ? 0 : 1,
+@@ -317,6 +320,7 @@
+         // This is the actor whose hover status us tracked for autohide
+         this._box = new St.BoxLayout({
+             name: 'dashtodockBox',
++            clip_to_allocation: false,
+             reactive: true,
+             track_hover: true,
+         });
+--- a/ubuntu-dock@ubuntu.com/stylesheet.css
++++ b/ubuntu-dock@ubuntu.com/stylesheet.css
+@@ -17,9 +17,9 @@
+   #dashtodockContainer.bottom #dash .dash-background {
+     margin: 0;
+     margin-bottom: 4px;
+-    padding: 0;
++    padding: 6px 12px;
+     border-radius: 24px;
+-    spacing: 6px; }
++    spacing: 8px; }
+   #dashtodockContainer.bottom #dash .dash-separator {
+     background-color: rgba(255, 255, 255, 0.1);
+     margin: 0 4px;
+@@ -28,8 +28,8 @@
+     margin-bottom: 4px; }
+   #dashtodockContainer.bottom #dash #dashtodockDashContainer {
+     padding: 10px;
+-    padding-bottom: 0;
+-    padding-top: 0; }
++    padding-bottom: 4px;
++    padding-top: 12px; }
+     #dashtodockContainer.bottom #dash #dashtodockDashContainer > #dashtodockDashScrollview {
+       margin: 0 2px; }
+       #dashtodockContainer.bottom #dash #dashtodockDashContainer > #dashtodockDashScrollview:ltr:first-child, #dashtodockContainer.bottom #dash #dashtodockDashContainer > #dashtodockDashScrollview:rtl:last-child {
+@@ -42,9 +42,9 @@
+     #dashtodockContainer.bottom #dash .dash-item-container > * {
+       margin: 0; }
+     #dashtodockContainer.bottom #dash .dash-item-container:ltr:first-child, #dashtodockContainer.bottom #dash .dash-item-container:rtl:last-child {
+-      margin-left: 0; }
++      margin-left: 10px; }
+     #dashtodockContainer.bottom #dash .dash-item-container:ltr:last-child, #dashtodockContainer.bottom #dash .dash-item-container:rtl:first-child {
+-      margin-right: 0; }
++      margin-right: 10px; }
+     #dashtodockContainer.bottom #dash .dash-item-container .app-well-app,
+     #dashtodockContainer.bottom #dash .dash-item-container .show-apps,
+     #dashtodockContainer.bottom #dash .dash-item-container .overview-tile {
