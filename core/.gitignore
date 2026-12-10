@@ -1,0 +1,4 @@
+target/
+__pycache__/
+*.task
+/window-frames/mutter-x11-frames-macos

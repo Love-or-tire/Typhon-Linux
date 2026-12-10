@@ -1,0 +1,26 @@
+# Typhon core
+
+System pieces that run on top of the Ubuntu 26.10 / GNOME base of Typhon Linux.
+
+| Folder | What it is | Installed to |
+|---|---|---|
+| `daemons/` | Rust workspace: `macos-power-daemon` (event-driven power and battery tuning over D-Bus) and `mac-titlebars-guard` (turns on native X11 frames) | `~/.local/bin/` |
+| `window-frames/` | GTK4 X11 frame helper with macOS-style window controls, patched from GNOME Mutter 51.0 `src/frames` | `~/Projects/macos-window-system/` |
+| `config/systemd/user/` | systemd user units that start the services above | `~/.config/systemd/user/` |
+| `config/environment.d/` | Shell overlay environment | `~/.config/environment.d/` |
+| `share/typhon/airdrop-byhand/` | Hand-gesture camera script for ShareByHand | `~/.local/share/typhon/` |
+| `build-info/` | Kernel, boot and package lists of the 1.0.0 build | reference only |
+
+Not in git: compiled binaries, Rust `target/`, and the MediaPipe `hand_landmarker.task` model (download it from Google MediaPipe).
+
+## Build
+
+```bash
+cd daemons && cargo build --release
+sudo apt-get install build-essential pkg-config libgtk-4-dev gsettings-desktop-schemas-dev libx11-dev libxfixes-dev libxi-dev
+sh window-frames/build.sh
+```
+
+## Licenses
+
+`window-frames/upstream/`, `window-frames/patched/` and the `meta-*.c` files are derived from GNOME Mutter and stay under **GPL-2.0-or-later**. The rest of this folder follows the repository's MIT license.

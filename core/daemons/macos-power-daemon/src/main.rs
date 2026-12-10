@@ -1,0 +1,708 @@
+use async_io::Timer;
+use futures_lite::future::race;
+use futures_lite::StreamExt;
+use serde::Deserialize;
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::os::unix::fs::MetadataExt;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::time::Duration;
+use zbus::zvariant::OwnedValue;
+use zbus::{Connection, MatchRule, MessageStream};
+
+const GUI_APP_COMMS: &[&str] = &[
+    "chrome",
+    "antigravity",
+    "claude-desktop",
+    "zalo",
+    "Hunchly",
+    "code",
+    "firefox",
+    "firefox-bin",
+    "brave",
+    "spotify",
+    "discord",
+    "slack",
+    "zoom",
+];
+
+const AGENT_WORKER_COMMS: &[&str] = &[
+    "language_server",
+    "claude",
+    "codex",
+    "opencode",
+    "grok",
+    "node",
+    "nodejs",
+    "deno",
+    "bun",
+    "esbuild",
+    "tsserver",
+    "rg",
+    "ctags",
+    "git",
+    "cargo",
+    "rustc",
+    "uv",
+];
+
+const DEFAULT_SLACK_NS: &[u8] = b"50000";
+const AGENT_SLACK_NS: &[u8] = b"2000000";
+const APP_NAP_SLACK_NS: &[u8] = b"5000000";
+const ULTRA_SLACK_NS: &[u8] = b"10000000";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PinTag {
+    Agent,
+    AgentUltra,
+    UltraFg,
+    UltraBg,
+    App,
+    AppBat,
+    AppAc,
+}
+
+#[derive(Deserialize)]
+struct WindowInfo {
+    #[serde(default)]
+    focused: bool,
+    #[serde(default)]
+    pid: i32,
+    #[serde(default)]
+    wm_class: Option<String>,
+}
+
+fn set_power_profile(profile: &str) {
+    let _ = Command::new("powerprofilesctl")
+        .args(["set", profile])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+fn gsettings_set(schema: &str, key: &str, val: &str) {
+    let _ = Command::new("gsettings")
+        .args(["set", schema, key, val])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+fn set_vitals_interval(schema_dir: &str, seconds: i32) {
+    if !std::path::Path::new(schema_dir).is_dir() {
+        return; // Vitals extension not installed for this user.
+    }
+    let _ = Command::new("gsettings")
+        .args([
+            "--schemadir",
+            schema_dir,
+            "set",
+            "org.gnome.shell.extensions.vitals",
+            "update-time",
+            &seconds.to_string(),
+        ])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+fn write_timerslack(pid: i32, val: &[u8]) {
+    let _ = fs::write(format!("/proc/{pid}/timerslack_ns"), val);
+}
+
+fn set_affinity(pid: i32, start_core: usize, end_core: usize) -> bool {
+    unsafe {
+        let mut set: libc::cpu_set_t = std::mem::zeroed();
+        libc::CPU_ZERO(&mut set);
+        for cpu in start_core..end_core {
+            libc::CPU_SET(cpu, &mut set);
+        }
+        libc::sched_setaffinity(pid, std::mem::size_of::<libc::cpu_set_t>(), &set) == 0
+    }
+}
+
+fn set_nice_if_lower(pid: i32, target_nice: i32) {
+    unsafe {
+        *libc::__errno_location() = 0;
+        let cur = libc::getpriority(libc::PRIO_PROCESS, pid as libc::id_t);
+        if *libc::__errno_location() == 0 && cur < target_nice {
+            libc::setpriority(libc::PRIO_PROCESS, pid as libc::id_t, target_nice);
+        }
+    }
+}
+
+fn cmdline_is_utility(pid: i32) -> bool {
+    let Ok(bytes) = fs::read(format!("/proc/{pid}/cmdline")) else {
+        return false;
+    };
+    let needle = b"--type=utility";
+    bytes.windows(needle.len()).any(|w| w == needle)
+}
+
+struct PowerEngine {
+    sys_bus: Connection,
+    ses_bus: Connection,
+    schema_vitals: String,
+    total_threads: usize,
+    e_core_start: usize,
+    my_uid: u32,
+
+    on_battery: bool,
+    pct: f64,
+    ultra_saver: bool,
+    user_idle: bool,
+    current_profile: Option<&'static str>,
+    idle_watch_id: u32,
+    kbd_watch_id: u32,
+    active_watch_id: u32,
+    qos_interval_sec: u64,
+    saved_kbd_brightness: Option<i32>,
+    pinned_pids: HashMap<i32, PinTag>,
+}
+
+impl PowerEngine {
+    async fn new() -> Result<Self, Box<dyn std::error::Error>> {
+        let sys_bus = Connection::system().await?;
+        let ses_bus = Connection::session().await?;
+        // No hard-coded user: the daemon ships to every Typhon user.
+        let home = std::env::var("HOME").unwrap_or_default();
+        let schema_vitals = PathBuf::from(home)
+            .join(".local/share/gnome-shell/extensions/Vitals@CoreCoding.com/schemas")
+            .to_string_lossy()
+            .into_owned();
+
+        let total_threads = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(12);
+        let e_core_start = if total_threads >= 8 { 4 } else { 0 };
+        let my_uid = unsafe { libc::geteuid() };
+
+        let mut engine = Self {
+            sys_bus,
+            ses_bus,
+            schema_vitals,
+            total_threads,
+            e_core_start,
+            my_uid,
+            on_battery: false,
+            pct: 100.0,
+            ultra_saver: false,
+            user_idle: false,
+            current_profile: None,
+            idle_watch_id: 0,
+            kbd_watch_id: 0,
+            active_watch_id: 0,
+            qos_interval_sec: 6,
+            saved_kbd_brightness: None,
+            pinned_pids: HashMap::new(),
+        };
+
+        engine.register_idle_watches().await;
+        engine.refresh_power_source(true).await;
+        Ok(engine)
+    }
+
+    async fn register_idle_watches(&mut self) {
+        if let Ok(reply) = self
+            .ses_bus
+            .call_method(
+                Some("org.gnome.Mutter.IdleMonitor"),
+                "/org/gnome/Mutter/IdleMonitor/Core",
+                Some("org.gnome.Mutter.IdleMonitor"),
+                "AddIdleWatch",
+                &(60000u64,),
+            )
+            .await
+        {
+            if let Ok(id) = reply.body().deserialize::<u32>() {
+                self.idle_watch_id = id;
+            }
+        }
+        if let Ok(reply) = self
+            .ses_bus
+            .call_method(
+                Some("org.gnome.Mutter.IdleMonitor"),
+                "/org/gnome/Mutter/IdleMonitor/Core",
+                Some("org.gnome.Mutter.IdleMonitor"),
+                "AddIdleWatch",
+                &(30000u64,),
+            )
+            .await
+        {
+            if let Ok(id) = reply.body().deserialize::<u32>() {
+                self.kbd_watch_id = id;
+            }
+        }
+    }
+
+    async fn arm_user_active_watch(&mut self) {
+        if self.active_watch_id != 0 {
+            return;
+        }
+        if let Ok(reply) = self
+            .ses_bus
+            .call_method(
+                Some("org.gnome.Mutter.IdleMonitor"),
+                "/org/gnome/Mutter/IdleMonitor/Core",
+                Some("org.gnome.Mutter.IdleMonitor"),
+                "AddUserActiveWatch",
+                &(),
+            )
+            .await
+        {
+            if let Ok(id) = reply.body().deserialize::<u32>() {
+                self.active_watch_id = id;
+            }
+        }
+    }
+
+    async fn set_kbd_backlight(&self, val: i32) {
+        let _ = self
+            .sys_bus
+            .call_method(
+                Some("org.freedesktop.UPower"),
+                "/org/freedesktop/UPower/KbdBacklight",
+                Some("org.freedesktop.UPower.KbdBacklight"),
+                "SetBrightness",
+                &(val,),
+            )
+            .await;
+    }
+
+    async fn get_kbd_backlight(&self) -> i32 {
+        self.sys_bus
+            .call_method(
+                Some("org.freedesktop.UPower"),
+                "/org/freedesktop/UPower/KbdBacklight",
+                Some("org.freedesktop.UPower.KbdBacklight"),
+                "GetBrightness",
+                &(),
+            )
+            .await
+            .ok()
+            .and_then(|r| r.body().deserialize::<i32>().ok())
+            .unwrap_or(0)
+    }
+
+    async fn get_focused_window_info(&self) -> (i32, String) {
+        let Ok(reply) = self
+            .ses_bus
+            .call_method(
+                Some("dev.avifenesh.ComputerUseLinux.WindowControl"),
+                "/dev/avifenesh/ComputerUseLinux/WindowControl",
+                Some("dev.avifenesh.ComputerUseLinux.WindowControl"),
+                "ListWindows",
+                &(),
+            )
+            .await
+        else {
+            return (-1, String::new());
+        };
+        let Ok(json_str) = reply.body().deserialize::<String>() else {
+            return (-1, String::new());
+        };
+        let Ok(wins) = serde_json::from_str::<Vec<WindowInfo>>(&json_str) else {
+            return (-1, String::new());
+        };
+        for w in wins {
+            if w.focused {
+                return (w.pid, w.wm_class.unwrap_or_default().to_ascii_lowercase());
+            }
+        }
+        (-1, String::new())
+    }
+
+    async fn set_screen_dimming(&self, enable: bool) {
+        let _ = self
+            .ses_bus
+            .call_method(
+                Some("org.gnome.Shell"),
+                "/org/gnome/Shell/Brightness",
+                Some("org.gnome.Shell.Brightness"),
+                "SetDimming",
+                &(enable,),
+            )
+            .await;
+    }
+
+    async fn sync_qos_routing(&mut self, on_battery: bool) {
+        let ultra = on_battery && (self.pct <= 25.0);
+        let (focused_pid, focused_cls) = self.get_focused_window_info().await;
+
+        let mut focused_comm_hint: Option<String> = None;
+        if focused_pid > 0 {
+            if let Ok(s) = fs::read_to_string(format!("/proc/{focused_pid}/comm")) {
+                let t = s.trim();
+                if !t.is_empty() {
+                    focused_comm_hint = Some(t.to_string());
+                }
+            }
+        }
+        if focused_comm_hint.is_none() && !focused_cls.is_empty() {
+            if focused_cls.contains("chrome") {
+                focused_comm_hint = Some("chrome".to_string());
+            } else if focused_cls.contains("antigravity") {
+                focused_comm_hint = Some("antigravity".to_string());
+            } else if focused_cls.contains("claude") {
+                focused_comm_hint = Some("claude-desktop".to_string());
+            } else if focused_cls.contains("zalo") {
+                focused_comm_hint = Some("zalo".to_string());
+            }
+        }
+
+        let mut alive_pids = HashSet::with_capacity(256);
+        let Ok(entries) = fs::read_dir("/proc") else {
+            return;
+        };
+
+        for entry in entries.flatten() {
+            let fname = entry.file_name();
+            let Some(name_str) = fname.to_str() else {
+                continue;
+            };
+            let Ok(pid) = name_str.parse::<i32>() else {
+                continue;
+            };
+            alive_pids.insert(pid);
+
+            let Ok(meta) = entry.metadata() else {
+                continue;
+            };
+            if meta.uid() != self.my_uid {
+                continue;
+            }
+            let Ok(comm_raw) = fs::read_to_string(format!("/proc/{pid}/comm")) else {
+                continue;
+            };
+            let comm = comm_raw.trim();
+
+            if AGENT_WORKER_COMMS.contains(&comm) || (comm == "agy" && pid != focused_pid) {
+                let target_tag = if ultra {
+                    PinTag::AgentUltra
+                } else {
+                    PinTag::Agent
+                };
+                if self.pinned_pids.get(&pid) != Some(&target_tag) {
+                    if set_affinity(pid, self.e_core_start, self.total_threads) {
+                        write_timerslack(pid, if ultra { ULTRA_SLACK_NS } else { AGENT_SLACK_NS });
+                        set_nice_if_lower(pid, if ultra { 10 } else { 5 });
+                        self.pinned_pids.insert(pid, target_tag);
+                    }
+                }
+                continue;
+            }
+
+            if !GUI_APP_COMMS.contains(&comm) {
+                continue;
+            }
+
+            let is_focused_app = (pid == focused_pid)
+                || focused_comm_hint.as_deref() == Some(comm);
+
+            if ultra {
+                let (slack, tag) = if is_focused_app && !self.user_idle {
+                    (AGENT_SLACK_NS, PinTag::UltraFg)
+                } else {
+                    (ULTRA_SLACK_NS, PinTag::UltraBg)
+                };
+                if self.pinned_pids.get(&pid) != Some(&tag) {
+                    if set_affinity(pid, self.e_core_start, self.total_threads) {
+                        write_timerslack(pid, slack);
+                        self.pinned_pids.insert(pid, tag);
+                    }
+                }
+            } else if is_focused_app && !self.user_idle {
+                if cmdline_is_utility(pid) {
+                    if self.pinned_pids.get(&pid) != Some(&PinTag::App) {
+                        if set_affinity(pid, self.e_core_start, self.total_threads) {
+                            write_timerslack(pid, APP_NAP_SLACK_NS);
+                            self.pinned_pids.insert(pid, PinTag::App);
+                        }
+                    }
+                } else if self.pinned_pids.contains_key(&pid) {
+                    set_affinity(pid, 0, self.total_threads);
+                    write_timerslack(pid, DEFAULT_SLACK_NS);
+                    self.pinned_pids.remove(&pid);
+                }
+            } else {
+                let (slack, tag) = if on_battery {
+                    (APP_NAP_SLACK_NS, PinTag::AppBat)
+                } else {
+                    (AGENT_SLACK_NS, PinTag::AppAc)
+                };
+                if self.pinned_pids.get(&pid) != Some(&tag) {
+                    if set_affinity(pid, self.e_core_start, self.total_threads) {
+                        write_timerslack(pid, slack);
+                        self.pinned_pids.insert(pid, tag);
+                    }
+                }
+            }
+        }
+
+        self.pinned_pids.retain(|pid, _| alive_pids.contains(pid));
+    }
+
+    fn apply_target_profile(&mut self) {
+        let wanted = if self.on_battery || self.user_idle {
+            "power-saver"
+        } else {
+            "balanced"
+        };
+        if self.current_profile != Some(wanted) {
+            set_power_profile(wanted);
+            self.current_profile = Some(wanted);
+        }
+    }
+
+    async fn on_watch_fired(&mut self, wid: u32) {
+        if wid == self.idle_watch_id {
+            self.user_idle = true;
+            self.arm_user_active_watch().await;
+            self.apply_target_profile();
+            self.sync_qos_routing(self.on_battery).await;
+        } else if wid == self.kbd_watch_id {
+            self.arm_user_active_watch().await;
+            if self.on_battery {
+                let cur_kbd = self.get_kbd_backlight().await;
+                if cur_kbd > 0 {
+                    self.saved_kbd_brightness = Some(cur_kbd);
+                    self.set_kbd_backlight(0).await;
+                }
+                self.sync_qos_routing(true).await;
+            }
+        } else if wid == self.active_watch_id {
+            self.active_watch_id = 0;
+            self.user_idle = false;
+            self.apply_target_profile();
+            if let Some(saved) = self.saved_kbd_brightness.take() {
+                if !self.ultra_saver {
+                    self.set_kbd_backlight(saved).await;
+                }
+            }
+            self.sync_qos_routing(self.on_battery).await;
+        }
+    }
+
+    async fn refresh_power_source(&mut self, force: bool) {
+        let mut on_bat = false;
+        let mut pct = 100.0;
+
+        if let Ok(r1) = self
+            .sys_bus
+            .call_method(
+                Some("org.freedesktop.UPower"),
+                "/org/freedesktop/UPower",
+                Some("org.freedesktop.DBus.Properties"),
+                "Get",
+                &("org.freedesktop.UPower", "OnBattery"),
+            )
+            .await
+        {
+            if let Ok(val) = r1.body().deserialize::<OwnedValue>() {
+                if let Ok(b) = bool::try_from(val) {
+                    on_bat = b;
+                }
+            }
+        }
+
+        if let Ok(r2) = self
+            .sys_bus
+            .call_method(
+                Some("org.freedesktop.UPower"),
+                "/org/freedesktop/UPower/devices/DisplayDevice",
+                Some("org.freedesktop.DBus.Properties"),
+                "Get",
+                &("org.freedesktop.UPower.Device", "Percentage"),
+            )
+            .await
+        {
+            if let Ok(val) = r2.body().deserialize::<OwnedValue>() {
+                if let Ok(p) = f64::try_from(val) {
+                    pct = p;
+                }
+            }
+        }
+
+        let changed_mode =
+            force || (on_bat != self.on_battery) || ((pct <= 25.0) != (self.pct <= 25.0));
+        self.on_battery = on_bat;
+        self.pct = pct;
+        self.ultra_saver = on_bat && (pct <= 25.0);
+
+        if changed_mode {
+            if !on_bat {
+                set_vitals_interval(&self.schema_vitals, 3);
+                gsettings_set("org.gnome.desktop.interface", "enable-animations", "true");
+                self.set_screen_dimming(false).await;
+                if let Some(saved) = self.saved_kbd_brightness.take() {
+                    self.set_kbd_backlight(saved).await;
+                }
+                gsettings_set("org.gnome.settings-daemon.plugins.power", "idle-dim", "true");
+                gsettings_set("org.gnome.desktop.session", "idle-delay", "900");
+                gsettings_set(
+                    "org.gnome.settings-daemon.plugins.power",
+                    "sleep-inactive-ac-type",
+                    "'nothing'",
+                );
+                self.sync_qos_routing(false).await;
+                self.qos_interval_sec = 6;
+            } else if pct > 25.0 {
+                set_vitals_interval(&self.schema_vitals, 6);
+                gsettings_set("org.gnome.desktop.interface", "enable-animations", "true");
+                self.set_screen_dimming(false).await;
+                if let Some(saved) = self.saved_kbd_brightness.take() {
+                    self.set_kbd_backlight(saved).await;
+                }
+                gsettings_set("org.gnome.settings-daemon.plugins.power", "idle-dim", "true");
+                gsettings_set("org.gnome.settings-daemon.plugins.power", "idle-brightness", "20");
+                gsettings_set("org.gnome.desktop.session", "idle-delay", "300");
+                gsettings_set(
+                    "org.gnome.settings-daemon.plugins.power",
+                    "sleep-inactive-battery-timeout",
+                    "900",
+                );
+                gsettings_set(
+                    "org.gnome.settings-daemon.plugins.power",
+                    "sleep-inactive-battery-type",
+                    "'nothing'",
+                );
+                self.sync_qos_routing(true).await;
+                self.qos_interval_sec = 5;
+            } else {
+                set_vitals_interval(&self.schema_vitals, 10);
+                gsettings_set("org.gnome.desktop.interface", "enable-animations", "false");
+                self.set_screen_dimming(true).await;
+                let cur_kbd = self.get_kbd_backlight().await;
+                if cur_kbd > 0 {
+                    self.saved_kbd_brightness = Some(cur_kbd);
+                    self.set_kbd_backlight(0).await;
+                }
+                gsettings_set("org.gnome.settings-daemon.plugins.power", "idle-dim", "true");
+                gsettings_set("org.gnome.settings-daemon.plugins.power", "idle-brightness", "10");
+                gsettings_set("org.gnome.desktop.session", "idle-delay", "120");
+                gsettings_set(
+                    "org.gnome.settings-daemon.plugins.power",
+                    "sleep-inactive-battery-timeout",
+                    "240",
+                );
+                gsettings_set(
+                    "org.gnome.settings-daemon.plugins.power",
+                    "sleep-inactive-battery-type",
+                    "'suspend'",
+                );
+                self.sync_qos_routing(true).await;
+                self.qos_interval_sec = 5;
+            }
+        }
+
+        self.apply_target_profile();
+    }
+}
+
+enum Event {
+    Upower(String),
+    IdleWatch(u32),
+    QosTick,
+    BusClosed,
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let once = std::env::args().any(|a| a == "--once");
+
+    async_io::block_on(async {
+        let mut engine = PowerEngine::new().await?;
+        eprintln!(
+            "macos-power-daemon (Rust) ready: on_battery={}, pct={:.1}%, pinned={}",
+            engine.on_battery,
+            engine.pct,
+            engine.pinned_pids.len()
+        );
+        if once {
+            return Ok(());
+        }
+
+        let upower_rule = MatchRule::builder()
+            .msg_type(zbus::message::Type::Signal)
+            .sender("org.freedesktop.UPower")?
+            .interface("org.freedesktop.DBus.Properties")?
+            .member("PropertiesChanged")?
+            .build();
+        let mut upower_stream = MessageStream::for_match_rule(upower_rule, &engine.sys_bus, Some(16)).await?;
+
+        let idle_rule = MatchRule::builder()
+            .msg_type(zbus::message::Type::Signal)
+            .sender("org.gnome.Mutter.IdleMonitor")?
+            .interface("org.gnome.Mutter.IdleMonitor")?
+            .member("WatchFired")?
+            .path("/org/gnome/Mutter/IdleMonitor/Core")?
+            .build();
+        let mut idle_stream = MessageStream::for_match_rule(idle_rule, &engine.ses_bus, Some(16)).await?;
+
+        loop {
+            let interval = Duration::from_secs(engine.qos_interval_sec.max(1));
+            let ev = race(
+                async {
+                    Timer::after(interval).await;
+                    Event::QosTick
+                },
+                race(
+                    async {
+                        loop {
+                            match upower_stream.next().await {
+                                Some(Ok(msg)) => {
+                                    let path = msg
+                                        .header()
+                                        .path()
+                                        .map(|p| p.as_str().to_string())
+                                        .unwrap_or_default();
+                                    return Event::Upower(path);
+                                }
+                                Some(Err(_)) => continue,
+                                // The bus connection is gone: stop, so systemd (Restart=on-failure)
+                                // starts a fresh daemon instead of one that waits forever.
+                                None => return Event::BusClosed,
+                            }
+                        }
+                    },
+                    async {
+                        loop {
+                            match idle_stream.next().await {
+                                Some(Ok(msg)) => {
+                                    if let Ok(wid) = msg.body().deserialize::<u32>() {
+                                        return Event::IdleWatch(wid);
+                                    }
+                                }
+                                Some(Err(_)) => continue,
+                                // The bus connection is gone: stop, so systemd (Restart=on-failure)
+                                // starts a fresh daemon instead of one that waits forever.
+                                None => return Event::BusClosed,
+                            }
+                        }
+                    },
+                ),
+            )
+            .await;
+
+            match ev {
+                Event::Upower(path) => {
+                    if path == "/org/freedesktop/UPower"
+                        || path == "/org/freedesktop/UPower/devices/DisplayDevice"
+                        || path.contains("battery")
+                    {
+                        engine.refresh_power_source(false).await;
+                    }
+                }
+                Event::IdleWatch(wid) => {
+                    engine.on_watch_fired(wid).await;
+                }
+                Event::QosTick => {
+                    engine.sync_qos_routing(engine.on_battery).await;
+                }
+                Event::BusClosed => {
+                    return Err("D-Bus connection closed".into());
+                }
+            }
+        }
+    })
+}

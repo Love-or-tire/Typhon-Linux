@@ -1,0 +1,12 @@
+[Unit]
+Description=macOS-style Event-Driven Adaptive Power & Battery Optimizer
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/macos-power-daemon
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

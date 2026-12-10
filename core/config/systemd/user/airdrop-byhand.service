@@ -1,0 +1,12 @@
+[Unit]
+Description=Typhon AirDrop ByHand Daemon (Rust)
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/typhon-airdrop-byhand
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

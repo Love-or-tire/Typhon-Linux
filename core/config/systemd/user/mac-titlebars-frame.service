@@ -1,0 +1,13 @@
+[Unit]
+Description=GTK macOS-style titlebar frame renderer
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Environment=GDK_BACKEND=x11
+ExecStart=%h/Projects/macos-window-system/mutter-x11-frames-macos
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

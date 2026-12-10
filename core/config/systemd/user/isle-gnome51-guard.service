@@ -1,0 +1,6 @@
+[Unit]
+Description=Reapply GNOME 51 GType safety check to Isle shader.js
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/reapply-isle-gnome51-fix.sh

@@ -1,0 +1,6 @@
+[Unit]
+Description=Reapply macOS Window Unifier to User Themes extension
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/reapply-macos-shell-unifier.sh

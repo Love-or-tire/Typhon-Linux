@@ -1,0 +1,12 @@
+[Unit]
+Description=Typhon PowerGuard (Rust) - Chống sleep khi AI chạy hoặc Chrome phát nhạc
+After=graphical-session.target pipewire.service
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/typhon-power-guard
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

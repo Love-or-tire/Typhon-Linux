@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch User Themes extension updates to preserve macOS Window Unifier
+
+[Path]
+PathChanged=%h/.local/share/gnome-shell/extensions/user-theme@gnome-shell-extensions.gcampax.github.com/extension.js
+PathChanged=%h/.local/share/gnome-shell/extensions/user-theme@gnome-shell-extensions.gcampax.github.com/macos_unifier.js
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,12 @@
+[Unit]
+Description=Typhon Dynamic Island Daemon (Rust)
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/typhon-airdropd
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
