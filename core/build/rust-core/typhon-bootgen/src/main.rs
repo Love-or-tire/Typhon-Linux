@@ -12,7 +12,10 @@ struct State {
 impl Eq for State {}
 impl Ord for State {
     fn cmp(&self, other: &Self) -> Ordering {
-        other.cost.partial_cmp(&self.cost).unwrap_or(Ordering::Equal)
+        other
+            .cost
+            .partial_cmp(&self.cost)
+            .unwrap_or(Ordering::Equal)
     }
 }
 impl PartialOrd for State {
@@ -55,10 +58,10 @@ fn compute_geodesic_from_eye(
         (1, 0, 1.0),
         (0, -1, 1.0),
         (0, 1, 1.0),
-        (-1, -1, 1.4142),
-        (1, -1, 1.4142),
-        (-1, 1, 1.4142),
-        (1, 1, 1.4142),
+        (-1, -1, std::f32::consts::SQRT_2),
+        (1, -1, std::f32::consts::SQRT_2),
+        (-1, 1, std::f32::consts::SQRT_2),
+        (1, 1, std::f32::consts::SQRT_2),
     ];
 
     while let Some(State { cost, idx }) = heap.pop() {
@@ -80,7 +83,10 @@ fn compute_geodesic_from_eye(
             let next_cost = cost + step * penalty;
             if next_cost < dist[nidx] {
                 dist[nidx] = next_cost;
-                heap.push(State { cost: next_cost, idx: nidx });
+                heap.push(State {
+                    cost: next_cost,
+                    idx: nidx,
+                });
             }
         }
     }
@@ -98,7 +104,9 @@ fn compute_geodesic_from_eye(
 fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() < 6 {
-        eprintln!("Usage: typhon-bootgen <flat_960x540.rgba> <embossed_960x540.rgba> <w> <h> <out_dir>");
+        eprintln!(
+            "Usage: typhon-bootgen <flat_960x540.rgba> <embossed_960x540.rgba> <w> <h> <out_dir>"
+        );
         std::process::exit(2);
     }
     let flat_path = &args[1];
@@ -189,12 +197,21 @@ fn main() {
             }
         }
     }
-    let eye_cx = if eye_w > 0.0 { eye_sx / eye_w } else { cw as f32 * 0.47 };
-    let eye_cy = if eye_w > 0.0 { eye_sy / eye_w } else { ch as f32 * 0.34 };
+    let eye_cx = if eye_w > 0.0 {
+        eye_sx / eye_w
+    } else {
+        cw as f32 * 0.47
+    };
+    let eye_cy = if eye_w > 0.0 {
+        eye_sy / eye_w
+    } else {
+        ch as f32 * 0.34
+    };
 
     // 4. Compute exact geodesic flow field along each individual horn & tail coil!
     // Normalize per-region (upper horns vs lower tails) so BOTH horns and tails reach the eye together!
-    let (geo_dist, _) = compute_geodesic_from_eye(&flat_mask, cw, ch, eye_cx as usize, eye_cy as usize);
+    let (geo_dist, _) =
+        compute_geodesic_from_eye(&flat_mask, cw, ch, eye_cx as usize, eye_cy as usize);
 
     let mut max_horn = 1.0f32;
     let mut max_tail_l = 1.0f32;
@@ -205,9 +222,13 @@ fn main() {
             if flat_mask[i] > 0.2 && geo_dist[i].is_finite() {
                 let d = geo_dist[i];
                 if (y as f32) < eye_cy + 15.0 {
-                    if d > max_horn { max_horn = d; }
+                    if d > max_horn {
+                        max_horn = d;
+                    }
                 } else if (x as f32) < cx {
-                    if d > max_tail_l { max_tail_l = d; }
+                    if d > max_tail_l {
+                        max_tail_l = d;
+                    }
                 } else if d > max_tail_r {
                     max_tail_r = d;
                 }
@@ -350,8 +371,12 @@ fn main() {
                     }
 
                     if tail_w > 0.001 {
-                        let wave_x = (tail_phase + (yf - tail_split_y) * 0.032).sin() * 8.5 * tail_w * life_env;
-                        let wave_y = (tail_phase * 0.85 + (xf - cx) * 0.025).cos() * 4.5 * tail_w * life_env;
+                        let wave_x = (tail_phase + (yf - tail_split_y) * 0.032).sin()
+                            * 8.5
+                            * tail_w
+                            * life_env;
+                        let wave_y =
+                            (tail_phase * 0.85 + (xf - cx) * 0.025).cos() * 4.5 * tail_w * life_env;
                         sx -= wave_x;
                         sy -= wave_y;
                     }
@@ -387,18 +412,17 @@ fn main() {
                 let mut b = fb * (1.0 - local_morph) + eb * local_morph;
 
                 // Bright crimson energy frontier strictly along the dragon's body & horns (never background)
-                if flow_p > 0.0 && morph_eased < 0.98 && fm > 0.18 {
-                    if delta > -0.05 && delta < 0.15 {
-                        let wave = if delta < 0.02 {
-                            ((delta + 0.05) / 0.07).clamp(0.0, 1.0)
-                        } else {
-                            (1.0 - (delta - 0.02) / 0.13).clamp(0.0, 1.0).powf(1.3)
-                        };
-                        let glow = wave * (1.0 - morph_eased);
-                        r = (r + 255.0 * glow * 1.15).min(255.0);
-                        g = (g * (1.0 - glow * 0.55) + 26.0 * glow).min(255.0);
-                        b = (b * (1.0 - glow * 0.50) + 65.0 * glow).min(255.0);
-                    }
+                if flow_p > 0.0 && morph_eased < 0.98 && fm > 0.18 && delta > -0.05 && delta < 0.15
+                {
+                    let wave = if delta < 0.02 {
+                        ((delta + 0.05) / 0.07).clamp(0.0, 1.0)
+                    } else {
+                        (1.0 - (delta - 0.02) / 0.13).clamp(0.0, 1.0).powf(1.3)
+                    };
+                    let glow = wave * (1.0 - morph_eased);
+                    r = (r + 255.0 * glow * 1.15).min(255.0);
+                    g = (g * (1.0 - glow * 0.55) + 26.0 * glow).min(255.0);
+                    b = (b * (1.0 - glow * 0.50) + 65.0 * glow).min(255.0);
                 }
 
                 // Rotated 4-point crimson cross flash + crisp circle ring + glowing eye

@@ -104,7 +104,10 @@ fn inspect(
     subscribed: &mut HashSet<Window>,
 ) {
     let cls = get_wm_class(conn, win, atoms.wm_class);
-    if cls.iter().any(|c| c.to_ascii_lowercase().contains("antigravity")) {
+    if cls
+        .iter()
+        .any(|c| c.to_ascii_lowercase().contains("antigravity"))
+    {
         return;
     }
     if cls.iter().any(|c| c.eq_ignore_ascii_case("zalo")) {
@@ -221,8 +224,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     WAKEUP_W.store(wakeup_w, Ordering::SeqCst);
 
     unsafe {
-        libc::signal(libc::SIGTERM, handle_signal as *const () as libc::sighandler_t);
-        libc::signal(libc::SIGINT, handle_signal as *const () as libc::sighandler_t);
+        libc::signal(
+            libc::SIGTERM,
+            handle_signal as *const () as libc::sighandler_t,
+        );
+        libc::signal(
+            libc::SIGINT,
+            handle_signal as *const () as libc::sighandler_t,
+        );
     }
 
     let (conn, screen_num) = x11rb::connect(None)?;
@@ -235,7 +244,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let aux = ChangeWindowAttributesAux::new().event_mask(EventMask::PROPERTY_CHANGE);
     conn.change_window_attributes(root, &aux)?;
-    scan(&conn, root, &atoms, &mut saved, &mut watched, &mut subscribed);
+    scan(
+        &conn,
+        root,
+        &atoms,
+        &mut saved,
+        &mut watched,
+        &mut subscribed,
+    );
     conn.flush()?;
     eprintln!(
         "Selective zero-polling frame guard ready (Rust); watching {}/{} windows",
@@ -263,7 +279,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 match conn.poll_for_event() {
                     Ok(Some(Event::PropertyNotify(ev))) => {
                         if ev.window == root && ev.atom == atoms.net_client_list {
-                            scan(&conn, root, &atoms, &mut saved, &mut watched, &mut subscribed);
+                            scan(
+                                &conn,
+                                root,
+                                &atoms,
+                                &mut saved,
+                                &mut watched,
+                                &mut subscribed,
+                            );
                         } else if subscribed.contains(&ev.window)
                             && (ev.atom == atoms.motif_wm_hints
                                 || ev.atom == atoms.gtk_frame_extents

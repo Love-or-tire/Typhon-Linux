@@ -276,7 +276,9 @@ impl PowerEngine {
     }
 
     fn force_animations_off(&mut self) {
-        if gsettings_get("org.gnome.desktop.interface", "enable-animations").as_deref() == Some("true") {
+        if gsettings_get("org.gnome.desktop.interface", "enable-animations").as_deref()
+            == Some("true")
+        {
             gsettings_set("org.gnome.desktop.interface", "enable-animations", "false");
             self.animations_forced_off = true;
         }
@@ -474,12 +476,17 @@ impl PowerEngine {
                 } else {
                     PinTag::Agent
                 };
-                if self.pinned_pids.get(&pid) != Some(&target_tag) {
-                    if self.pin_to_e_cores(pid) {
-                        write_timerslack(pid, if ultra { ULTRA_SLACK_NS } else { AGENT_SLACK_NS });
-                        set_nice_if_lower(pid, if ultra { 10 } else { 5 });
-                        self.pinned_pids.insert(pid, target_tag);
-                    }
+                if self.pinned_pids.get(&pid) != Some(&target_tag) && self.pin_to_e_cores(pid) {
+                    write_timerslack(
+                        pid,
+                        if ultra {
+                            ULTRA_SLACK_NS
+                        } else {
+                            AGENT_SLACK_NS
+                        },
+                    );
+                    set_nice_if_lower(pid, if ultra { 10 } else { 5 });
+                    self.pinned_pids.insert(pid, target_tag);
                 }
                 continue;
             }
@@ -496,8 +503,7 @@ impl PowerEngine {
                 continue;
             }
 
-            let is_focused_app = (pid == focused_pid)
-                || focused_comm_hint.as_deref() == Some(comm);
+            let is_focused_app = (pid == focused_pid) || focused_comm_hint.as_deref() == Some(comm);
 
             if ultra {
                 let (slack, tag) = if is_focused_app && !self.user_idle {
@@ -505,19 +511,16 @@ impl PowerEngine {
                 } else {
                     (ULTRA_SLACK_NS, PinTag::UltraBg)
                 };
-                if self.pinned_pids.get(&pid) != Some(&tag) {
-                    if self.pin_to_e_cores(pid) {
-                        write_timerslack(pid, slack);
-                        self.pinned_pids.insert(pid, tag);
-                    }
+                if self.pinned_pids.get(&pid) != Some(&tag) && self.pin_to_e_cores(pid) {
+                    write_timerslack(pid, slack);
+                    self.pinned_pids.insert(pid, tag);
                 }
             } else if is_focused_app && !self.user_idle {
                 if cmdline_is_utility(pid) {
-                    if self.pinned_pids.get(&pid) != Some(&PinTag::App) {
-                        if self.pin_to_e_cores(pid) {
-                            write_timerslack(pid, APP_NAP_SLACK_NS);
-                            self.pinned_pids.insert(pid, PinTag::App);
-                        }
+                    if self.pinned_pids.get(&pid) != Some(&PinTag::App) && self.pin_to_e_cores(pid)
+                    {
+                        write_timerslack(pid, APP_NAP_SLACK_NS);
+                        self.pinned_pids.insert(pid, PinTag::App);
                     }
                 } else if self.pinned_pids.contains_key(&pid) {
                     self.unpin(pid);
@@ -530,11 +533,9 @@ impl PowerEngine {
                 } else {
                     (AGENT_SLACK_NS, PinTag::AppAc)
                 };
-                if self.pinned_pids.get(&pid) != Some(&tag) {
-                    if self.pin_to_e_cores(pid) {
-                        write_timerslack(pid, slack);
-                        self.pinned_pids.insert(pid, tag);
-                    }
+                if self.pinned_pids.get(&pid) != Some(&tag) && self.pin_to_e_cores(pid) {
+                    write_timerslack(pid, slack);
+                    self.pinned_pids.insert(pid, tag);
                 }
             }
         }
@@ -637,7 +638,11 @@ impl PowerEngine {
                 if let Some(saved) = self.saved_kbd_brightness.take() {
                     self.set_kbd_backlight(saved).await;
                 }
-                gsettings_set("org.gnome.settings-daemon.plugins.power", "idle-dim", "true");
+                gsettings_set(
+                    "org.gnome.settings-daemon.plugins.power",
+                    "idle-dim",
+                    "true",
+                );
                 gsettings_set("org.gnome.desktop.session", "idle-delay", "900");
                 gsettings_set(
                     "org.gnome.settings-daemon.plugins.power",
@@ -653,8 +658,16 @@ impl PowerEngine {
                 if let Some(saved) = self.saved_kbd_brightness.take() {
                     self.set_kbd_backlight(saved).await;
                 }
-                gsettings_set("org.gnome.settings-daemon.plugins.power", "idle-dim", "true");
-                gsettings_set("org.gnome.settings-daemon.plugins.power", "idle-brightness", "20");
+                gsettings_set(
+                    "org.gnome.settings-daemon.plugins.power",
+                    "idle-dim",
+                    "true",
+                );
+                gsettings_set(
+                    "org.gnome.settings-daemon.plugins.power",
+                    "idle-brightness",
+                    "20",
+                );
                 gsettings_set("org.gnome.desktop.session", "idle-delay", "300");
                 gsettings_set(
                     "org.gnome.settings-daemon.plugins.power",
@@ -677,8 +690,16 @@ impl PowerEngine {
                     self.saved_kbd_brightness = Some(cur_kbd);
                     self.set_kbd_backlight(0).await;
                 }
-                gsettings_set("org.gnome.settings-daemon.plugins.power", "idle-dim", "true");
-                gsettings_set("org.gnome.settings-daemon.plugins.power", "idle-brightness", "10");
+                gsettings_set(
+                    "org.gnome.settings-daemon.plugins.power",
+                    "idle-dim",
+                    "true",
+                );
+                gsettings_set(
+                    "org.gnome.settings-daemon.plugins.power",
+                    "idle-brightness",
+                    "10",
+                );
                 gsettings_set("org.gnome.desktop.session", "idle-delay", "120");
                 gsettings_set(
                     "org.gnome.settings-daemon.plugins.power",
@@ -727,7 +748,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .interface("org.freedesktop.DBus.Properties")?
             .member("PropertiesChanged")?
             .build();
-        let mut upower_stream = MessageStream::for_match_rule(upower_rule, &engine.sys_bus, Some(16)).await?;
+        let mut upower_stream =
+            MessageStream::for_match_rule(upower_rule, &engine.sys_bus, Some(16)).await?;
 
         let idle_rule = MatchRule::builder()
             .msg_type(zbus::message::Type::Signal)
@@ -736,7 +758,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .member("WatchFired")?
             .path("/org/gnome/Mutter/IdleMonitor/Core")?
             .build();
-        let mut idle_stream = MessageStream::for_match_rule(idle_rule, &engine.ses_bus, Some(16)).await?;
+        let mut idle_stream =
+            MessageStream::for_match_rule(idle_rule, &engine.ses_bus, Some(16)).await?;
 
         loop {
             let interval = Duration::from_secs(engine.qos_interval_sec.max(1));

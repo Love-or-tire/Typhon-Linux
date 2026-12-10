@@ -376,7 +376,13 @@ fn search_flatpak_live(query: &str, exclude: &HashSet<String>) -> Vec<AppItem> {
         return Vec::new();
     }
     let out = match Command::new("timeout")
-        .args(["2", "flatpak", "search", "--columns=name,description,application", query])
+        .args([
+            "2",
+            "flatpak",
+            "search",
+            "--columns=name,description,application",
+            query,
+        ])
         .output()
     {
         Ok(o) if o.status.success() => o,
@@ -516,7 +522,12 @@ fn cmd_search(query: &str, category: &str) {
 }
 
 fn detect_chrome() -> String {
-    for bin in ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser"] {
+    for bin in [
+        "google-chrome-stable",
+        "google-chrome",
+        "chromium",
+        "chromium-browser",
+    ] {
         if let Ok(out) = Command::new("which").arg(bin).output() {
             if out.status.success() {
                 let p = String::from_utf8_lossy(&out.stdout).trim().to_string();
@@ -593,13 +604,13 @@ fn override_system_desktop_icon(pkg: &str, app_id: &str, icon_path: &str) {
     let candidates = [
         format!("/usr/share/applications/{pkg}.desktop"),
         format!("/usr/share/applications/{app_id}.desktop"),
-        format!("/usr/share/applications/org.telegram.desktop.desktop"),
-        format!("/usr/share/applications/steam.desktop"),
-        format!("/usr/share/applications/vlc.desktop"),
-        format!("/usr/share/applications/google-chrome.desktop"),
-        format!("/usr/share/applications/net.lutris.Lutris.desktop"),
-        format!("/usr/share/applications/org.qbittorrent.qBittorrent.desktop"),
-        format!("/usr/share/applications/thunderbird.desktop"),
+        "/usr/share/applications/org.telegram.desktop.desktop".to_string(),
+        "/usr/share/applications/steam.desktop".to_string(),
+        "/usr/share/applications/vlc.desktop".to_string(),
+        "/usr/share/applications/google-chrome.desktop".to_string(),
+        "/usr/share/applications/net.lutris.Lutris.desktop".to_string(),
+        "/usr/share/applications/org.qbittorrent.qBittorrent.desktop".to_string(),
+        "/usr/share/applications/thunderbird.desktop".to_string(),
         format!(
             "{}/.local/share/flatpak/exports/share/applications/{pkg}.desktop",
             home_dir().display()
@@ -615,7 +626,9 @@ fn override_system_desktop_icon(pkg: &str, app_id: &str, icon_path: &str) {
             .and_then(|s| s.to_str())
             .unwrap_or("")
             .to_lowercase();
-        if !stem_lower.contains(&app_id.replace("google-", "")) && !stem_lower.contains(&pkg.to_lowercase()) {
+        if !stem_lower.contains(&app_id.replace("google-", ""))
+            && !stem_lower.contains(&pkg.to_lowercase())
+        {
             continue;
         }
         if let Ok(content) = fs::read_to_string(&p) {
@@ -793,10 +806,22 @@ fn cmd_run_exe(args: &[String]) -> i32 {
         .and_then(|s| s.to_str())
         .unwrap_or("winapp")
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
         .collect::<String>();
-    let sandbox_name = if stem.is_empty() { "winapp".to_string() } else { stem };
-    let prefix = home_dir().join(".local/share/typhon-winapps").join(&sandbox_name);
+    let sandbox_name = if stem.is_empty() {
+        "winapp".to_string()
+    } else {
+        stem
+    };
+    let prefix = home_dir()
+        .join(".local/share/typhon-winapps")
+        .join(&sandbox_name);
     let _ = fs::create_dir_all(&prefix);
 
     let has_wine = Command::new("which")
@@ -809,7 +834,11 @@ fn cmd_run_exe(args: &[String]) -> i32 {
         return 1;
     }
 
-    println!("Đang mở {} trong hộp cát riêng: {}", exe_path.display(), prefix.display());
+    println!(
+        "Đang mở {} trong hộp cát riêng: {}",
+        exe_path.display(),
+        prefix.display()
+    );
     println!("(Cô lập hoàn toàn WINEPREFIX — không xung đột với ứng dụng khác hay hệ điều hành)");
     let is_msi = exe_path
         .extension()

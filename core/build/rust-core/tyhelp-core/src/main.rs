@@ -115,7 +115,10 @@ fn cmd_diagnose() {
 
     // Check failed systemd units (system + user)
     let failed_sys = run_capture("systemctl", &["--failed", "--no-legend", "--plain"]);
-    let failed_usr = run_capture("systemctl", &["--user", "--failed", "--no-legend", "--plain"]);
+    let failed_usr = run_capture(
+        "systemctl",
+        &["--user", "--failed", "--no-legend", "--plain"],
+    );
 
     // Check broken dpkg packages
     let dpkg_audit = run_capture("dpkg", &["--audit"]);
@@ -125,23 +128,43 @@ fn cmd_diagnose() {
     let adblock_ok = dns.contains("94.140.14.14") || dns.contains("adguard");
 
     // Check recent error logs (last 12 critical/error lines)
-    let logs = run_capture("journalctl", &["-p", "err", "-b", "-n", "12", "--no-pager", "--output=short"]);
+    let logs = run_capture(
+        "journalctl",
+        &[
+            "-p",
+            "err",
+            "-b",
+            "-n",
+            "12",
+            "--no-pager",
+            "--output=short",
+        ],
+    );
 
     let mut issues: Vec<String> = Vec::new();
     if !dpkg_audit.is_empty() {
         issues.push("Phát hiện gói cài đặt bị gián đoạn (có thể tự sửa 1-chạm).".into());
     }
     if !failed_sys.is_empty() {
-        issues.push(format!("Dịch vụ hệ thống lỗi: {}", failed_sys.lines().next().unwrap_or("")));
+        issues.push(format!(
+            "Dịch vụ hệ thống lỗi: {}",
+            failed_sys.lines().next().unwrap_or("")
+        ));
     }
     if !failed_usr.is_empty() {
-        issues.push(format!("Dịch vụ nền lỗi: {}", failed_usr.lines().next().unwrap_or("")));
+        issues.push(format!(
+            "Dịch vụ nền lỗi: {}",
+            failed_usr.lines().next().unwrap_or("")
+        ));
     }
     if !adblock_ok {
         issues.push("DNS chặn quảng cáo Typhon chưa kích hoạt.".into());
     }
 
-    let issues_json: Vec<String> = issues.iter().map(|s| format!("\"{}\"", json_escape(s))).collect();
+    let issues_json: Vec<String> = issues
+        .iter()
+        .map(|s| format!("\"{}\"", json_escape(s)))
+        .collect();
 
     println!(
         "{{\"battery\":\"{}\",\"battery_health\":\"{}\",\"disk\":\"{}\",\"memory\":\"{}\",\"adblock_dns\":{},\"issues\":[{}],\"recent_logs\":\"{}\"}}",
@@ -162,11 +185,21 @@ fn cmd_repair(action: &str) -> i32 {
             run_stream("pkexec", &["bash", "-c", script])
         }
         "network" => {
-            let script = "systemctl restart systemd-resolved NetworkManager && resolvectl flush-caches";
+            let script =
+                "systemctl restart systemd-resolved NetworkManager && resolvectl flush-caches";
             run_stream("pkexec", &["bash", "-c", script])
         }
         "services" => {
-            let _ = run_stream("systemctl", &["--user", "restart", "airdrop-byhand.service", "isled.service", "power-guard.service"]);
+            let _ = run_stream(
+                "systemctl",
+                &[
+                    "--user",
+                    "restart",
+                    "airdrop-byhand.service",
+                    "isled.service",
+                    "power-guard.service",
+                ],
+            );
             0
         }
         "cleanup" => {
@@ -174,7 +207,16 @@ fn cmd_repair(action: &str) -> i32 {
             run_stream("pkexec", &["bash", "-c", script])
         }
         "full-auto" => {
-            let _ = run_stream("systemctl", &["--user", "restart", "airdrop-byhand.service", "isled.service", "power-guard.service"]);
+            let _ = run_stream(
+                "systemctl",
+                &[
+                    "--user",
+                    "restart",
+                    "airdrop-byhand.service",
+                    "isled.service",
+                    "power-guard.service",
+                ],
+            );
             let script = "dpkg --configure -a && apt-get install -f -y && systemctl restart systemd-resolved && resolvectl flush-caches && apt-get clean && journalctl --vacuum-time=5d";
             run_stream("pkexec", &["bash", "-c", script])
         }

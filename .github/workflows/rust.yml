@@ -1,0 +1,39 @@
+name: Rust core
+
+# Every change to Typhon's Rust code must format cleanly, pass clippy with no warnings,
+# pass its tests and build in release mode on Linux.
+on:
+  push:
+    paths: ["core/**/*.rs", "core/**/Cargo.toml", "core/**/Cargo.lock", ".github/workflows/rust.yml"]
+  pull_request:
+    paths: ["core/**/*.rs", "core/**/Cargo.toml", "core/**/Cargo.lock", ".github/workflows/rust.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        workspace: [core/daemons, core/build/rust-core]
+    defaults:
+      run:
+        working-directory: ${{ matrix.workspace }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt
+          rustup default stable
+      - name: System libraries
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libxcb1-dev pkg-config
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Test
+        run: cargo test --workspace --locked
+      - name: Release build
+        run: cargo build --workspace --release --locked

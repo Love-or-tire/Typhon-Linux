@@ -223,7 +223,10 @@ fn ct_eq(a: &[u8], b: &[u8]) -> bool {
 }
 
 fn is_valid_pair_key(key: &str) -> bool {
-    !key.is_empty() && load_pair_keys().iter().any(|k| ct_eq(k.as_bytes(), key.as_bytes()))
+    !key.is_empty()
+        && load_pair_keys()
+            .iter()
+            .any(|k| ct_eq(k.as_bytes(), key.as_bytes()))
 }
 
 fn random_hex(nbytes: usize) -> Option<String> {
@@ -237,8 +240,15 @@ fn store_pair_key(key: &str, phone_key: &str, ip: IpAddr) -> io::Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let mut f = OpenOptions::new().create(true).append(true).mode(0o600).open(&path)?;
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let mut f = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(&path)?;
     writeln!(f, "{key}\t{phone_key}\t{ip}\t{now}")
 }
 
@@ -276,7 +286,10 @@ fn confirm_pairing(ip: IpAddr, phone_key: &str) -> bool {
 
 fn query_param(query: &str, name: &str) -> Option<String> {
     let prefix = format!("{name}=");
-    query.split('&').find_map(|kv| kv.strip_prefix(prefix.as_str())).map(url_decode)
+    query
+        .split('&')
+        .find_map(|kv| kv.strip_prefix(prefix.as_str()))
+        .map(url_decode)
 }
 
 fn home_dir() -> PathBuf {
@@ -328,13 +341,21 @@ fn create_unique(dir: &Path, filename: &str) -> io::Result<(PathBuf, File)> {
         } else {
             dir.join(format!("{stem} ({i}){ext}"))
         };
-        match OpenOptions::new().write(true).create_new(true).mode(0o644).open(&p) {
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o644)
+            .open(&p)
+        {
             Ok(f) => return Ok((p, f)),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(e),
         }
     }
-    Err(io::Error::new(io::ErrorKind::AlreadyExists, "no free file name"))
+    Err(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "no free file name",
+    ))
 }
 
 fn read_line_limited<R: BufRead>(r: &mut R, buf: &mut String, max: usize) -> io::Result<usize> {
@@ -352,20 +373,21 @@ fn receive_body<R: BufRead>(
 ) -> Result<u64, &'static str> {
     let mut buf = [0u8; 65536];
     let mut total: u64 = 0;
-    let mut copy_exact = |reader: &mut R, mut n: u64, total: &mut u64| -> Result<(), &'static str> {
-        while n > 0 {
-            let want = n.min(buf.len() as u64) as usize;
-            match reader.read(&mut buf[..want]) {
-                Ok(0) | Err(_) => return Err("incomplete"),
-                Ok(got) => {
-                    out.write_all(&buf[..got]).map_err(|_| "write_failed")?;
-                    n -= got as u64;
-                    *total += got as u64;
+    let mut copy_exact =
+        |reader: &mut R, mut n: u64, total: &mut u64| -> Result<(), &'static str> {
+            while n > 0 {
+                let want = n.min(buf.len() as u64) as usize;
+                match reader.read(&mut buf[..want]) {
+                    Ok(0) | Err(_) => return Err("incomplete"),
+                    Ok(got) => {
+                        out.write_all(&buf[..got]).map_err(|_| "write_failed")?;
+                        n -= got as u64;
+                        *total += got as u64;
+                    }
                 }
             }
-        }
-        Ok(())
-    };
+            Ok(())
+        };
     if is_chunked {
         loop {
             let mut line = String::new();
@@ -490,7 +512,11 @@ fn get_hostname() -> String {
 }
 
 fn get_adb_device() -> Option<String> {
-    let out = Command::new("adb").arg("devices").stderr(Stdio::null()).output().ok()?;
+    let out = Command::new("adb")
+        .arg("devices")
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
     let text = String::from_utf8_lossy(&out.stdout);
     for line in text.lines().skip(1) {
         let parts: Vec<&str> = line.split_whitespace().collect();
@@ -506,7 +532,11 @@ fn read_clipboard_raw() -> String {
         &["--no-newline", "--type", "text/uri-list"][..],
         &["--no-newline"][..],
     ] {
-        if let Ok(out) = Command::new("wl-paste").args(args).stderr(Stdio::null()).output() {
+        if let Ok(out) = Command::new("wl-paste")
+            .args(args)
+            .stderr(Stdio::null())
+            .output()
+        {
             if out.status.success() {
                 let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
                 if !s.is_empty() {
@@ -570,7 +600,7 @@ fn get_clipboard_payload() -> (Option<String>, Vec<PathBuf>, Option<String>) {
                     if mt < fresh_after {
                         continue;
                     }
-                    if newest.as_ref().map_or(true, |(t, _)| mt > *t) {
+                    if newest.as_ref().is_none_or(|(t, _)| mt > *t) {
                         newest = Some((mt, p));
                     }
                 }
@@ -605,7 +635,9 @@ fn resolve_cam_worker() -> Option<(PathBuf, PathBuf)> {
             PathBuf::from("/usr/share/typhon/airdrop-byhand/airdrop-cam.py"),
         ),
     ];
-    candidates.into_iter().find(|(py, sc)| py.exists() && sc.exists())
+    candidates
+        .into_iter()
+        .find(|(py, sc)| py.exists() && sc.exists())
 }
 
 fn stop_cam_locked(st: &mut AppState) {
@@ -702,7 +734,9 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
 
-    let Ok(peer) = stream.peer_addr().map(|a| a.ip()) else { return };
+    let Ok(peer) = stream.peer_addr().map(|a| a.ip()) else {
+        return;
+    };
     if !is_lan_source(peer) {
         // Never serve hosts outside the local network.
         return;
@@ -764,7 +798,11 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
     let key = query_param(query, "key").unwrap_or_default();
     if !local && !key.is_empty() && path != "/api/pair" {
         if is_valid_pair_key(&key) {
-            state.lock().unwrap().trusted.insert(peer, Instant::now() + TRUST_TTL);
+            state
+                .lock()
+                .unwrap()
+                .trusted
+                .insert(peer, Instant::now() + TRUST_TTL);
         } else {
             send_json(&mut stream, 403, "{\"ok\":false,\"error\":\"unpaired\"}");
             return;
@@ -776,8 +814,14 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
         st.trusted.retain(|_, exp| *exp > now);
         st.trusted.contains_key(&peer)
     };
-    let public_path = matches!((method, path), ("GET", "/api/ping") | ("GET", "/api/status") | ("POST", "/api/pair"));
-    let local_only_path = matches!(path, "/api/pc-start-send" | "/api/pc-stop-cam" | "/api/cam-event");
+    let public_path = matches!(
+        (method, path),
+        ("GET", "/api/ping") | ("GET", "/api/status") | ("POST", "/api/pair")
+    );
+    let local_only_path = matches!(
+        path,
+        "/api/pc-start-send" | "/api/pc-stop-cam" | "/api/cam-event"
+    );
     if (local_only_path && !local) || (!public_path && !trusted) {
         send_json(&mut stream, 403, "{\"ok\":false,\"error\":\"unpaired\"}");
         return;
@@ -815,7 +859,10 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
                 thread::spawn(move || {
                     let ok = confirm_pairing(id2.0, &id2.1);
                     if ok {
-                        st2.lock().unwrap().pair_approved.insert(id2, Instant::now() + Duration::from_secs(300));
+                        st2.lock()
+                            .unwrap()
+                            .pair_approved
+                            .insert(id2, Instant::now() + Duration::from_secs(300));
                     }
                     PAIRING_IN_PROGRESS.store(false, Ordering::SeqCst);
                     let _ = tx.send(ok);
@@ -829,7 +876,11 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
                         return;
                     }
                     Err(_) => {
-                        send_json(&mut stream, 403, "{\"ok\":false,\"error\":\"pending_confirmation\"}");
+                        send_json(
+                            &mut stream,
+                            403,
+                            "{\"ok\":false,\"error\":\"pending_confirmation\"}",
+                        );
                         return;
                     }
                 }
@@ -842,7 +893,11 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
                 send_json(&mut stream, 500, "{\"ok\":false,\"error\":\"store\"}");
                 return;
             }
-            state.lock().unwrap().trusted.insert(peer, Instant::now() + TRUST_TTL);
+            state
+                .lock()
+                .unwrap()
+                .trusted
+                .insert(peer, Instant::now() + TRUST_TTL);
             let body = format!(
                 "{{\"ok\":true,\"pc\":{},\"ip\":{},\"port\":{HTTP_PORT},\"pair_key\":{}}}",
                 json_escape(&cfg.device_name),
@@ -875,7 +930,11 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
                 }
                 thread::sleep(Duration::from_millis(120));
             }
-            send_json(&mut stream, 200, &format!("{{\"ok\":true,\"transfer_now\":{now_flag}}}"));
+            send_json(
+                &mut stream,
+                200,
+                &format!("{{\"ok\":true,\"transfer_now\":{now_flag}}}"),
+            );
         }
         ("GET", "/api/ping") | ("GET", "/api/status") => {
             let st = state.lock().unwrap();
@@ -885,8 +944,16 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
                 .filter_map(|p| p.file_name().and_then(|n| n.to_str()))
                 .map(json_escape)
                 .collect();
-            let kind_json = st.pending_kind.as_deref().map(json_escape).unwrap_or_else(|| "null".into());
-            let url_json = st.pending_url.as_deref().map(json_escape).unwrap_or_else(|| "null".into());
+            let kind_json = st
+                .pending_kind
+                .as_deref()
+                .map(json_escape)
+                .unwrap_or_else(|| "null".into());
+            let url_json = st
+                .pending_url
+                .as_deref()
+                .map(json_escape)
+                .unwrap_or_else(|| "null".into());
             let body = format!(
                 "{{\"ok\":true,\"service\":\"AirDrop ByHand\",\"pc\":{},\"ip\":{},\"mode\":{},\"enabled\":{},\"pending_kind\":{},\"pending_files\":[{}],\"pending_url\":{},\"transfer_now\":{}}}",
                 json_escape(&cfg.device_name),
@@ -963,7 +1030,11 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
             if !cam {
                 st.mode = "idle".into();
             }
-            send_json(&mut stream, 200, &format!("{{\"ok\":true,\"camera\":{cam}}}"));
+            send_json(
+                &mut stream,
+                200,
+                &format!("{{\"ok\":true,\"camera\":{cam}}}"),
+            );
         }
         ("POST", "/api/pc-start-send") => {
             if !cfg.enabled {
@@ -980,7 +1051,11 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
             if !cam {
                 st.mode = "idle".into();
             }
-            send_json(&mut stream, 200, &format!("{{\"ok\":true,\"camera\":{cam}}}"));
+            send_json(
+                &mut stream,
+                200,
+                &format!("{{\"ok\":true,\"camera\":{cam}}}"),
+            );
         }
         ("POST", "/api/pc-stop-cam") => {
             let mut st = state.lock().unwrap();
@@ -1032,7 +1107,9 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
                 }
                 "off" => {
                     let mut st = state.lock().unwrap();
-                    if st.mode != "sending" || (st.pending_files.is_empty() && st.pending_url.is_none()) {
+                    if st.mode != "sending"
+                        || (st.pending_files.is_empty() && st.pending_url.is_none())
+                    {
                         st.mode = "idle".into();
                     }
                     // Bug fix: do NOT wipe out fresh done/fist animations on Dynamic Island!
@@ -1065,7 +1142,11 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
                 st.preserve_fx_until = Instant::now() + Duration::from_millis(1800);
                 stop_cam_locked(&mut st);
                 set_island_fx("done:AirDrop ByHand đã nhận");
-                send_json(&mut stream, 200, &format!("{{\"ok\":true,\"url\":{}}}", json_escape(&url)));
+                send_json(
+                    &mut stream,
+                    200,
+                    &format!("{{\"ok\":true,\"url\":{}}}", json_escape(&url)),
+                );
             } else {
                 send_json(&mut stream, 400, "{\"ok\":false}");
             }
@@ -1085,7 +1166,11 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
             let (dest, mut out) = match create_unique(&pc_inbox(&cfg), &safe_name) {
                 Ok(v) => v,
                 Err(_) => {
-                    send_json(&mut stream, 500, "{\"ok\":false,\"error\":\"cannot_create\"}");
+                    send_json(
+                        &mut stream,
+                        500,
+                        "{\"ok\":false,\"error\":\"cannot_create\"}",
+                    );
                     return;
                 }
             };
@@ -1100,7 +1185,11 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
                     "length_required" => 411,
                     _ => 400,
                 };
-                send_json(&mut stream, http, &format!("{{\"ok\":false,\"error\":\"{code}\"}}"));
+                send_json(
+                    &mut stream,
+                    http,
+                    &format!("{{\"ok\":false,\"error\":\"{code}\"}}"),
+                );
                 return;
             }
             {
@@ -1128,7 +1217,10 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
             send_json(
                 &mut stream,
                 200,
-                &format!("{{\"ok\":true,\"file\":{}}}", json_escape(&dest.file_name().unwrap_or_default().to_string_lossy())),
+                &format!(
+                    "{{\"ok\":true,\"file\":{}}}",
+                    json_escape(&dest.file_name().unwrap_or_default().to_string_lossy())
+                ),
             );
         }
         _ => {
@@ -1179,7 +1271,13 @@ fn main() {
     thread::spawn(|| loop {
         if let Some(dev) = get_adb_device() {
             let _ = Command::new("adb")
-                .args(["-s", &dev, "reverse", &format!("tcp:{HTTP_PORT}"), &format!("tcp:{HTTP_PORT}")])
+                .args([
+                    "-s",
+                    &dev,
+                    "reverse",
+                    &format!("tcp:{HTTP_PORT}"),
+                    &format!("tcp:{HTTP_PORT}"),
+                ])
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .status();
@@ -1222,7 +1320,11 @@ fn main() {
         }
     });
 
-    let bind_ip = if start_cfg.lan_enabled { "0.0.0.0" } else { "127.0.0.1" };
+    let bind_ip = if start_cfg.lan_enabled {
+        "0.0.0.0"
+    } else {
+        "127.0.0.1"
+    };
     let listener = match TcpListener::bind((bind_ip, HTTP_PORT)) {
         Ok(l) => l,
         Err(e) => {
