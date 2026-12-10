@@ -66,6 +66,10 @@ DISTRIB_DESCRIPTION="Typhon 1.0.0"
 EOF
 if [ -f "$ROOTFS/etc/default/grub" ]; then
   sed -i 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR="Typhon"/' "$ROOTFS/etc/default/grub"
+  # Installed Typhon lists every OS on the PC (Windows, other Linux) in its boot menu,
+  # and always shows the menu so the user can switch.
+  sed -i '/^#\?GRUB_DISABLE_OS_PROBER=/d; /^GRUB_TIMEOUT_STYLE=/d; /^GRUB_TIMEOUT=/d' "$ROOTFS/etc/default/grub"
+  printf 'GRUB_DISABLE_OS_PROBER=false\nGRUB_TIMEOUT_STYLE=menu\nGRUB_TIMEOUT=5\n' >> "$ROOTFS/etc/default/grub"
 fi
 # Ubuntu's message-of-the-day news and ads have no place on Typhon.
 rm -f "$ROOTFS/etc/update-motd.d/10-help-text" "$ROOTFS/etc/update-motd.d/50-motd-news" \
@@ -351,9 +355,39 @@ menuentry "Typhon 1.0.0 (Chẩn đoán khởi động, hiện log)" {
     initrd /casper/initrd
 }
 
-menuentry "Typhon 1.0.0 — TyHelp Recovery Console (Root Repair)" {
+menuentry "Typhon 1.0.0 - TyHelp Recovery Console (Root Repair)" {
     linux /casper/vmlinuz boot=casper systemd.unit=rescue.target ---
     initrd /casper/initrd
+}
+
+# Other systems on this PC: each entry appears only if its boot loader is found.
+if [ "$grub_platform" = "efi" ]; then
+  insmod part_gpt
+  insmod fat
+  insmod chain
+  if search --no-floppy --set=winroot --file /EFI/Microsoft/Boot/bootmgfw.efi; then
+    menuentry "Windows Boot Manager" {
+      search --no-floppy --set=root --file /EFI/Microsoft/Boot/bootmgfw.efi
+      chainloader /EFI/Microsoft/Boot/bootmgfw.efi
+    }
+  fi
+  if search --no-floppy --set=lnxroot --file /EFI/ubuntu/shimx64.efi; then
+    menuentry "Typhon / Linux installed on this PC" {
+      search --no-floppy --set=root --file /EFI/ubuntu/shimx64.efi
+      chainloader /EFI/ubuntu/shimx64.efi
+    }
+  fi
+  menuentry "UEFI Firmware Settings (BIOS)" {
+    fwsetup
+  }
+fi
+
+menuentry "Restart" {
+    reboot
+}
+
+menuentry "Power off" {
+    halt
 }
 EOF
 
