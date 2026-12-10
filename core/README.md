@@ -24,3 +24,7 @@ sh window-frames/build.sh
 ## Licenses
 
 `window-frames/upstream/`, `window-frames/patched/` and the `meta-*.c` files are derived from GNOME Mutter and stay under **GPL-2.0-or-later**. The rest of this folder follows the repository's MIT license.
+
+## ISO build (`build/`)
+
+`build/scripts/build-typhon-iso.sh` builds the live ISO from the running system (run with sudo from inside `core/build`). `build/rust-core` holds tyhelp-core, typhon-bootgen, typhon-pkg-engine and typhon-airdrop-byhand. The Plymouth theme images (about 300 MB) are not in git; put them in `build/plymouth/typhon-boot/` before building.

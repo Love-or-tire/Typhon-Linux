@@ -1,0 +1,14 @@
+[org.gnome.desktop.background]
+picture-uri='file:///usr/share/backgrounds/typhon/typhon-wallpaper.png'
+picture-uri-dark='file:///usr/share/backgrounds/typhon/typhon-wallpaper.png'
+picture-options='zoom'
+
+[org.gnome.desktop.screensaver]
+picture-uri='file:///usr/share/backgrounds/typhon/typhon-wallpaper.png'
+
+[org.gnome.desktop.interface]
+color-scheme='prefer-dark'
+icon-theme='WhiteSur-macOS'
+
+[org.gnome.shell]
+favorite-apps=['org.gnome.Nautilus.desktop', 'google-chrome.desktop', 'typhon-center.desktop', 'typhon-facebook.desktop', 'tyhelp.desktop']
