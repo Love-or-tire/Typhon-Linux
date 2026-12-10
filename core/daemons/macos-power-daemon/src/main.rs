@@ -111,15 +111,60 @@ fn write_timerslack(pid: i32, val: &[u8]) {
     let _ = fs::write(format!("/proc/{pid}/timerslack_ns"), val);
 }
 
-fn set_affinity(pid: i32, start_core: usize, end_core: usize) -> bool {
+fn set_affinity(pid: i32, cpus: &[usize]) -> bool {
+    if cpus.is_empty() {
+        return false;
+    }
     unsafe {
         let mut set: libc::cpu_set_t = std::mem::zeroed();
         libc::CPU_ZERO(&mut set);
-        for cpu in start_core..end_core {
+        for &cpu in cpus {
             libc::CPU_SET(cpu, &mut set);
         }
         libc::sched_setaffinity(pid, std::mem::size_of::<libc::cpu_set_t>(), &set) == 0
     }
+}
+
+/// Parses a kernel CPU list such as "4-11" or "0,2,4-7".
+fn parse_cpu_list(text: &str) -> Vec<usize> {
+    let mut cpus = Vec::new();
+    for part in text.trim().split(',').filter(|p| !p.is_empty()) {
+        match part.split_once('-') {
+            Some((a, b)) => {
+                if let (Ok(a), Ok(b)) = (a.trim().parse::<usize>(), b.trim().parse::<usize>()) {
+                    cpus.extend(a..=b);
+                }
+            }
+            None => {
+                if let Ok(c) = part.trim().parse::<usize>() {
+                    cpus.push(c);
+                }
+            }
+        }
+    }
+    cpus
+}
+
+/// Efficiency cores as the kernel reports them on Intel hybrid CPUs (Alder Lake and later).
+/// Empty on every other CPU: then the daemon never narrows affinity, it only adds timer slack.
+/// (The old code assumed CPUs 4.. were E-cores on any machine with 8+ threads, which on an
+/// AMD or non-hybrid Intel CPU just halved the cores every background app could use.)
+fn detect_e_cores() -> Vec<usize> {
+    fs::read_to_string("/sys/devices/cpu_atom/cpus")
+        .map(|t| parse_cpu_list(&t))
+        .unwrap_or_default()
+}
+
+fn gsettings_get(schema: &str, key: &str) -> Option<String> {
+    let out = Command::new("gsettings")
+        .args(["get", schema, key])
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
 fn set_nice_if_lower(pid: i32, target_nice: i32) {
@@ -145,8 +190,11 @@ struct PowerEngine {
     ses_bus: Connection,
     schema_vitals: String,
     total_threads: usize,
-    e_core_start: usize,
+    e_cores: Vec<usize>,
     my_uid: u32,
+    // True only while the daemon itself turned animations off (low battery), so it never
+    // turns them back on for a user who disabled them in Settings.
+    animations_forced_off: bool,
 
     on_battery: bool,
     pct: f64,
@@ -175,7 +223,7 @@ impl PowerEngine {
         let total_threads = std::thread::available_parallelism()
             .map(|n| n.get())
             .unwrap_or(12);
-        let e_core_start = if total_threads >= 8 { 4 } else { 0 };
+        let e_cores = detect_e_cores();
         let my_uid = unsafe { libc::geteuid() };
 
         let mut engine = Self {
@@ -183,8 +231,9 @@ impl PowerEngine {
             ses_bus,
             schema_vitals,
             total_threads,
-            e_core_start,
+            e_cores,
             my_uid,
+            animations_forced_off: false,
             on_battery: false,
             pct: 100.0,
             ultra_saver: false,
@@ -201,6 +250,43 @@ impl PowerEngine {
         engine.register_idle_watches().await;
         engine.refresh_power_source(true).await;
         Ok(engine)
+    }
+
+    /// Moves a process to the E-cores. Returns true when the process may be tagged as pinned:
+    /// on CPUs without E-cores nothing is narrowed and only timer slack/nice are applied.
+    fn pin_to_e_cores(&self, pid: i32) -> bool {
+        if self.e_cores.is_empty() {
+            return true;
+        }
+        set_affinity(pid, &self.e_cores)
+    }
+
+    fn unpin(&self, pid: i32) {
+        if !self.e_cores.is_empty() {
+            // Use the kernel's online list: available_parallelism() follows this daemon's own
+            // affinity/cgroup and CPU ids need not be contiguous.
+            let mut all = fs::read_to_string("/sys/devices/system/cpu/online")
+                .map(|t| parse_cpu_list(&t))
+                .unwrap_or_default();
+            if all.is_empty() {
+                all = (0..self.total_threads).collect();
+            }
+            set_affinity(pid, &all);
+        }
+    }
+
+    fn force_animations_off(&mut self) {
+        if gsettings_get("org.gnome.desktop.interface", "enable-animations").as_deref() == Some("true") {
+            gsettings_set("org.gnome.desktop.interface", "enable-animations", "false");
+            self.animations_forced_off = true;
+        }
+    }
+
+    fn restore_animations(&mut self) {
+        if self.animations_forced_off {
+            gsettings_set("org.gnome.desktop.interface", "enable-animations", "true");
+            self.animations_forced_off = false;
+        }
     }
 
     async fn register_idle_watches(&mut self) {
@@ -351,6 +437,11 @@ impl PowerEngine {
             }
         }
 
+        // The focused window comes from an optional helper service. Without it the daemon
+        // cannot tell the foreground app apart, so it must not slow any GUI app down
+        // (before, every GUI app, the one in use included, was moved to the E-cores).
+        let focus_known = focused_pid > 0 || !focused_cls.is_empty();
+
         let mut alive_pids = HashSet::with_capacity(256);
         let Ok(entries) = fs::read_dir("/proc") else {
             return;
@@ -384,7 +475,7 @@ impl PowerEngine {
                     PinTag::Agent
                 };
                 if self.pinned_pids.get(&pid) != Some(&target_tag) {
-                    if set_affinity(pid, self.e_core_start, self.total_threads) {
+                    if self.pin_to_e_cores(pid) {
                         write_timerslack(pid, if ultra { ULTRA_SLACK_NS } else { AGENT_SLACK_NS });
                         set_nice_if_lower(pid, if ultra { 10 } else { 5 });
                         self.pinned_pids.insert(pid, target_tag);
@@ -394,6 +485,14 @@ impl PowerEngine {
             }
 
             if !GUI_APP_COMMS.contains(&comm) {
+                continue;
+            }
+
+            if !focus_known {
+                if self.pinned_pids.remove(&pid).is_some() {
+                    self.unpin(pid);
+                    write_timerslack(pid, DEFAULT_SLACK_NS);
+                }
                 continue;
             }
 
@@ -407,7 +506,7 @@ impl PowerEngine {
                     (ULTRA_SLACK_NS, PinTag::UltraBg)
                 };
                 if self.pinned_pids.get(&pid) != Some(&tag) {
-                    if set_affinity(pid, self.e_core_start, self.total_threads) {
+                    if self.pin_to_e_cores(pid) {
                         write_timerslack(pid, slack);
                         self.pinned_pids.insert(pid, tag);
                     }
@@ -415,13 +514,13 @@ impl PowerEngine {
             } else if is_focused_app && !self.user_idle {
                 if cmdline_is_utility(pid) {
                     if self.pinned_pids.get(&pid) != Some(&PinTag::App) {
-                        if set_affinity(pid, self.e_core_start, self.total_threads) {
+                        if self.pin_to_e_cores(pid) {
                             write_timerslack(pid, APP_NAP_SLACK_NS);
                             self.pinned_pids.insert(pid, PinTag::App);
                         }
                     }
                 } else if self.pinned_pids.contains_key(&pid) {
-                    set_affinity(pid, 0, self.total_threads);
+                    self.unpin(pid);
                     write_timerslack(pid, DEFAULT_SLACK_NS);
                     self.pinned_pids.remove(&pid);
                 }
@@ -432,7 +531,7 @@ impl PowerEngine {
                     (AGENT_SLACK_NS, PinTag::AppAc)
                 };
                 if self.pinned_pids.get(&pid) != Some(&tag) {
-                    if set_affinity(pid, self.e_core_start, self.total_threads) {
+                    if self.pin_to_e_cores(pid) {
                         write_timerslack(pid, slack);
                         self.pinned_pids.insert(pid, tag);
                     }
@@ -533,7 +632,7 @@ impl PowerEngine {
         if changed_mode {
             if !on_bat {
                 set_vitals_interval(&self.schema_vitals, 3);
-                gsettings_set("org.gnome.desktop.interface", "enable-animations", "true");
+                self.restore_animations();
                 self.set_screen_dimming(false).await;
                 if let Some(saved) = self.saved_kbd_brightness.take() {
                     self.set_kbd_backlight(saved).await;
@@ -549,7 +648,7 @@ impl PowerEngine {
                 self.qos_interval_sec = 6;
             } else if pct > 25.0 {
                 set_vitals_interval(&self.schema_vitals, 6);
-                gsettings_set("org.gnome.desktop.interface", "enable-animations", "true");
+                self.restore_animations();
                 self.set_screen_dimming(false).await;
                 if let Some(saved) = self.saved_kbd_brightness.take() {
                     self.set_kbd_backlight(saved).await;
@@ -571,7 +670,7 @@ impl PowerEngine {
                 self.qos_interval_sec = 5;
             } else {
                 set_vitals_interval(&self.schema_vitals, 10);
-                gsettings_set("org.gnome.desktop.interface", "enable-animations", "false");
+                self.force_animations_off();
                 self.set_screen_dimming(true).await;
                 let cur_kbd = self.get_kbd_backlight().await;
                 if cur_kbd > 0 {
