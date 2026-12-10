@@ -1,4 +1,6 @@
 [Unit]
+# GUI daemon: start with the graphical session (it needs DISPLAY/WAYLAND_DISPLAY), stop with it.
+PartOf=graphical-session.target
 Description=Typhon PowerGuard (Rust) - Chống sleep khi AI chạy hoặc Chrome phát nhạc
 After=graphical-session.target pipewire.service
 
@@ -9,4 +11,4 @@ Restart=on-failure
 RestartSec=3
 
 [Install]
-WantedBy=default.target
+WantedBy=graphical-session.target

@@ -55,7 +55,12 @@ def main() -> None:
         min_hand_presence_confidence=0.55,
         min_tracking_confidence=0.55,
     )
-    landmarker = vision.HandLandmarker.create_from_options(options)
+    try:
+        landmarker = vision.HandLandmarker.create_from_options(options)
+    except Exception as exc:  # model file missing or broken
+        print(f"airdrop-cam: cannot load {MODEL_PATH}: {exc}", file=sys.stderr)
+        post_event("off")
+        sys.exit(1)
 
     cap = cv2.VideoCapture(0)
     cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
@@ -63,7 +68,9 @@ def main() -> None:
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 240)
     cap.set(cv2.CAP_PROP_FPS, 30)
     if not cap.isOpened():
+        # Tell the daemon the camera is off, or its UI keeps showing "camera on".
         landmarker.close()
+        post_event("off")
         return
 
     deadline = time.monotonic() + timeout_sec
