@@ -1,0 +1,24 @@
+#!/bin/sh
+# Turn TyHelp automatic error reports on or off. Run as root (TyHelp calls it through pkexec).
+# Usage: telemetry-toggle on|off
+set -eu
+CONF=/etc/typhon/telemetry.conf
+
+case "${1:-}" in
+  on)  VALUE=true ;;
+  off) VALUE=false ;;
+  *)   echo "usage: $0 on|off" >&2; exit 2 ;;
+esac
+
+mkdir -p /etc/typhon
+if [ -f "$CONF" ] && grep -q '^[[:space:]]*enabled[[:space:]]*=' "$CONF"; then
+  sed -i "s/^[[:space:]]*enabled[[:space:]]*=.*/enabled = $VALUE/" "$CONF"
+else
+  printf '[telemetry]\nenabled = %s\n' "$VALUE" >> "$CONF"
+fi
+
+if [ "$VALUE" = true ]; then
+  systemctl enable --now tyhelp-telemetry.timer
+else
+  systemctl disable --now tyhelp-telemetry.timer
+fi

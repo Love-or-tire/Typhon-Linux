@@ -99,6 +99,10 @@ EOF
 mkdir -p "$ROOTFS/usr/libexec/typhon"
 install -Dm755 "$BUILD_SRC/rust-core/target/release/tyhelp-core" "$ROOTFS/usr/libexec/typhon/tyhelp-core"
 install -Dm755 "$BUILD_SRC/tyhelp/tyhelp.py" "$ROOTFS/usr/libexec/typhon/tyhelp.py"
+# Error reports stay on by default; TyHelp has a switch that turns them off through this helper.
+install -Dm755 "$BUILD_SRC/tyhelp/telemetry-toggle" "$ROOTFS/usr/libexec/typhon/telemetry-toggle"
+install -Dm644 "$BUILD_SRC/tyhelp/org.typhon.telemetry-toggle.policy" \
+  "$ROOTFS/usr/share/polkit-1/actions/org.typhon.telemetry-toggle.policy"
 cat > "$ROOTFS/usr/share/applications/tyhelp.desktop" <<'EOF'
 [Desktop Entry]
 Version=1.0
@@ -262,7 +266,29 @@ trap - EXIT
 
 echo "=== [5/7] Đóng gói kernel, initrd và nén SquashFS (ZSTD) ==="
 KERNEL=$(ls -1 "$ROOTFS"/boot/vmlinuz-* | sort -V | tail -n 1)
-INITRD=$(ls -1 "$ROOTFS"/boot/initrd.img-* | sort -V | tail -n 1)
+# The initrd must belong to the same kernel version, not just sort last on its own.
+KVER="${KERNEL##*/vmlinuz-}"
+INITRD="$ROOTFS/boot/initrd.img-$KVER"
+[ -f "$INITRD" ] || { echo "Thiếu initrd cho kernel $KVER" >&2; exit 1; }
+
+# Secure Boot: sign the kernel with the Typhon MOK key (created once in $BUILD_SRC/keys, keep it
+# private and out of git). Users enroll keys/typhon-mok.der once with mokutil; the ISO ships it.
+KEY_DIR="${TYPHON_KEY_DIR:-$BUILD_SRC/keys}"
+if [ ! -f "$KEY_DIR/typhon-mok.key" ]; then
+  mkdir -p "$KEY_DIR" && chmod 700 "$KEY_DIR"
+  openssl req -new -x509 -newkey rsa:2048 -nodes -days 3650 -sha256 \
+    -subj "/CN=Typhon Kernel Signing/" \
+    -keyout "$KEY_DIR/typhon-mok.key" -out "$KEY_DIR/typhon-mok.crt"
+  openssl x509 -in "$KEY_DIR/typhon-mok.crt" -outform DER -out "$KEY_DIR/typhon-mok.der"
+  chmod 600 "$KEY_DIR/typhon-mok.key"
+fi
+command -v sbsign >/dev/null || apt-get install -y --no-install-recommends sbsigntool
+sbsign --key "$KEY_DIR/typhon-mok.key" --cert "$KEY_DIR/typhon-mok.crt" \
+  --output "$KERNEL.signed" "$KERNEL"
+mv "$KERNEL.signed" "$KERNEL"
+install -Dm644 "$KEY_DIR/typhon-mok.der" "$ISO_DIR/typhon-mok.der"
+install -Dm644 "$KEY_DIR/typhon-mok.der" "$ROOTFS/usr/share/typhon/typhon-mok.der"
+
 cp "$KERNEL" "$ISO_DIR/casper/vmlinuz"
 cp "$INITRD" "$ISO_DIR/casper/initrd"
 
@@ -292,11 +318,17 @@ echo "=== [7/7] Tạo SHA256SUMS & Ký số GPG bản phát hành Typhon 1.0.0 =
 cd "$OUT_DIR"
 sha256sum "$ISO_NAME" > SHA256SUMS
 
+# The release key is protected by a passphrase. Put it in a file readable only by the signer
+# (chmod 600) and pass its path in TYPHON_GPG_PASSPHRASE_FILE; without it gpg asks for it.
+GPG_PASS_ARGS=()
+if [ -n "${TYPHON_GPG_PASSPHRASE_FILE:-}" ]; then
+  GPG_PASS_ARGS=(--batch --pinentry-mode loopback --passphrase-file "$TYPHON_GPG_PASSPHRASE_FILE")
+fi
 # Ensure Typhon Release Signing GPG Key exists
 if ! sudo -u "$SIGN_USER" gpg --list-secret-keys "Typhon Release Signing" >/dev/null 2>&1; then
-  sudo -u "$SIGN_USER" gpg --batch --passphrase '' --quick-generate-key "Typhon Release Signing (v1.0.0) <release@typhon.local>" ed25519 sign 2y
+  sudo -u "$SIGN_USER" gpg "${GPG_PASS_ARGS[@]}" --quick-generate-key "Typhon Release Signing (v1.0.0) <release@typhon.local>" ed25519 sign 2y
 fi
-sudo -u "$SIGN_USER" gpg --armor --detach-sign --yes -u "Typhon Release Signing" "$ISO_NAME"
+sudo -u "$SIGN_USER" gpg "${GPG_PASS_ARGS[@]}" --armor --detach-sign --yes -u "Typhon Release Signing" "$ISO_NAME"
 sudo -u "$SIGN_USER" gpg --armor --export "Typhon Release Signing" > "$OUT_DIR/typhon-release-key.gpg"
 chown -R "$SIGN_USER": "$OUT_DIR"
 

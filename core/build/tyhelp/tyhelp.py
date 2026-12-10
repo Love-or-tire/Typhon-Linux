@@ -38,6 +38,22 @@ button.sub-btn:hover { background-color: #2e2e3b; }
 """
 
 
+TELEMETRY_CONF = "/etc/typhon/telemetry.conf"
+TELEMETRY_TOGGLE = "/usr/libexec/typhon/telemetry-toggle"
+
+
+def _telemetry_enabled() -> bool:
+    try:
+        with open(TELEMETRY_CONF, encoding="utf-8") as f:
+            for line in f:
+                key, _, val = line.partition("=")
+                if key.strip() == "enabled":
+                    return val.strip().lower() == "true"
+    except OSError:
+        pass
+    return False
+
+
 def _core_bin() -> str:
     for p in CORE_CANDIDATES:
         if os.path.isfile(p) and os.access(p, os.X_OK):
@@ -134,6 +150,28 @@ class TyHelpWindow(Adw.ApplicationWindow):
         tools_card.append(grid)
         body.append(tools_card)
 
+        # Privacy: automatic error reports are on by default, the user can turn them off here.
+        priv_card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        priv_card.add_css_class("card")
+        priv_text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        priv_text.set_hexpand(True)
+        pt = Gtk.Label(label="Gửi báo cáo lỗi tự động", xalign=0)
+        pt.add_css_class("metric-val")
+        pd = Gtk.Label(
+            label="Mỗi 6 giờ gửi các dòng log lỗi hệ thống (đã che tên người dùng) để nhóm Typhon sửa lỗi. Tắt để không gửi gì.",
+            xalign=0,
+        )
+        pd.add_css_class("muted")
+        pd.set_wrap(True)
+        priv_text.append(pt)
+        priv_text.append(pd)
+        self.telemetry_switch = Gtk.Switch(valign=Gtk.Align.CENTER)
+        self.telemetry_switch.set_active(_telemetry_enabled())
+        self.telemetry_switch.connect("state-set", self._on_telemetry_toggled)
+        priv_card.append(priv_text)
+        priv_card.append(self.telemetry_switch)
+        body.append(priv_card)
+
         # Action feedback
         self.feedback_lbl = Gtk.Label(label="", xalign=0)
         self.feedback_lbl.add_css_class("muted")
@@ -141,6 +179,27 @@ class TyHelpWindow(Adw.ApplicationWindow):
         body.append(self.feedback_lbl)
 
         self._diagnose()
+
+    def _on_telemetry_toggled(self, switch: Gtk.Switch, state: bool) -> bool:
+        def worker() -> None:
+            # pkexec asks for the admin password; the helper edits the config and the timer.
+            res = subprocess.run(["pkexec", TELEMETRY_TOGGLE, "on" if state else "off"])
+            GLib.idle_add(done, res.returncode == 0)
+
+        def done(ok: bool) -> bool:
+            if ok:
+                switch.set_state(state)
+                self.feedback_lbl.set_text(
+                    "Đã bật gửi báo cáo lỗi tự động." if state else "Đã tắt gửi báo cáo lỗi tự động."
+                )
+            else:
+                switch.set_active(_telemetry_enabled())
+                switch.set_state(_telemetry_enabled())
+                self.feedback_lbl.set_text("Không đổi được cài đặt báo cáo lỗi (cần quyền quản trị).")
+            return False
+
+        threading.Thread(target=worker, daemon=True).start()
+        return True  # the state is applied in done() once the change succeeded
 
     def _diagnose(self) -> None:
         self.spinner.start()
