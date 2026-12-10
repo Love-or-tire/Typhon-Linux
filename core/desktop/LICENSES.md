@@ -1,0 +1,92 @@
+# Giao diện desktop Typhon: nguồn gốc và giấy phép
+
+Thư mục này chứa phần giao diện lấy ra từ `casper/filesystem.squashfs` của ISO
+`typhon-1.0.0-amd64.iso`. Mọi file được chép nguyên byte, không sửa gì thêm.
+
+## Cấu trúc
+
+| Đường dẫn | Lấy từ (trong ISO) | Ghi chú |
+|---|---|---|
+| `extensions/<uuid>/` | `/usr/share/typhon/core/<module>/` | Tên thư mục là `uuid` trong `metadata.json` |
+| `legacy/typhonCore.js` | `/usr/share/typhon/shell-overlay/org/gnome/shell/ui/typhonCore.js` | Chỉ để tham khảo, **không cài**. Đây là bộ nạp cũ qua `G_RESOURCE_OVERLAYS` |
+| `themes/icons/Typhon-Crimson/` | `/usr/share/icons/Typhon-Crimson/` | Con trỏ chuột, `cursor-theme` trong `99-typhon-defaults.gschema.override` |
+| `themes/themes/WhiteSur-Dark-red/` | `/usr/share/themes/WhiteSur-Dark-red/` | Theme shell, `user-theme name` trong `/etc/dconf/db/local.d/00-typhon-defaults` |
+| `patches/ubuntu-dock-typhon.diff` | So bản trong `typhon-dock` với gói `gnome-shell-ubuntu-extensions 51.26.10.6ubuntu` | Thay đổi của Typhon trên Ubuntu Dock |
+| `patches/user-theme-typhon.diff` | So `extension.js.orig` với `extension.js` trong `typhon-theme` | Thay đổi của Typhon trên User Themes |
+
+Bảng ánh xạ module cũ sang uuid:
+
+| Module trong ISO | uuid |
+|---|---|
+| `airdrop` | `isle@zickrian.github.io` |
+| `typhon-blur` | `blur-my-shell@aunetx` |
+| `typhon-desktop` | `ding@rastersoft.com` |
+| `typhon-dock` | `ubuntu-dock@ubuntu.com` |
+| `typhon-lamp` | `compiz-alike-magic-lamp-effect@hermes83.github.com` |
+| `typhon-theme` | `user-theme@gnome-shell-extensions.gcampax.github.com` |
+| `typhon-tiling` | `tiling-assistant@ubuntu.com` |
+| `typhon-tray` | `ubuntu-appindicators@ubuntu.com` |
+| `typhon-vitals` | `Vitals@CoreCoding.com` |
+
+Những gì đã bỏ khi chép:
+
+- `schemas/gschemas.compiled` của 5 extension (isle, blur-my-shell, magic lamp, user-theme,
+  Vitals). File này sinh lại được từ `schemas/*.gschema.xml`. Khi cài phải chạy
+  `glib-compile-schemas <extension>/schemas`.
+- Không có file nào lớn hơn 1 MB trong các thư mục đã chép, nên không bỏ file nào vì kích thước.
+- Các file `.mo` (bản dịch) và `resources.gresource` của blur-my-shell được giữ, vì ISO không
+  kèm file nguồn `.po` hay `.xml` để sinh lại.
+
+## Extension
+
+| uuid | Dự án gốc | Phiên bản | Giấy phép | Typhon đã sửa gì |
+|---|---|---|---|---|
+| `isle@zickrian.github.io` | [zickrian/isle](https://github.com/zickrian/isle) (Dynamic Island) | 1.7.2 | GPL-3.0-or-later (SPDX trong 72 file JS). Phần mặt trợ lý lấy từ [bloub](https://github.com/jeremy-prt/bloub), MIT (`NOTICE-bloub.txt`). Icon lịch theo Lucide, ISC (`NOTICE-lucide.txt`) | Sửa nhiều: mô tả đổi thành "Typhon Dynamic Island & Share ByHand Core", gọi `/usr/local/bin/typhon-dynamic-settings` (`src/controller.js`), lưu thông báo (`src/notifications.js`), viên thuốc màu đỏ Typhon (`stylesheet.css`). Chưa so từng dòng với upstream |
+| `blur-my-shell@aunetx` | [aunetx/blur-my-shell](https://github.com/aunetx/blur-my-shell) | 78 | GPL-3.0 (`LICENSE`) | Không thấy dấu vết sửa của Typhon. Chưa so với bản phát hành 78 của upstream |
+| `ding@rastersoft.com` | [Desktop Icons NG](https://gitlab.com/rastersoft/desktop-icons-ng) | theo gói Ubuntu | GPL-3.0-or-later (header trong mã) | Không sửa. Giống từng byte với gói `gnome-shell-ubuntu-extensions` (kiểm bằng `md5sums` của dpkg) |
+| `ubuntu-dock@ubuntu.com` | [Dash to Dock](https://micheleg.github.io/dash-to-dock/), bản Ubuntu Dock | 109 | GPL-2.0-or-later (`COPYING`) | Có sửa: `dash.js` (+3 dòng `clip_to_allocation: false`), `docking.js` (+4 dòng), `stylesheet.css` (6 dòng). Xem `patches/ubuntu-dock-typhon.diff` |
+| `compiz-alike-magic-lamp-effect@hermes83.github.com` | [hermes83/compiz-alike-magic-lamp-effect](https://github.com/hermes83/compiz-alike-magic-lamp-effect) | 25 | GPL-3.0 (`LICENSE`) | Không thấy dấu vết sửa. Chưa so với upstream |
+| `user-theme@gnome-shell-extensions.gcampax.github.com` | [GNOME Shell Extensions](https://gitlab.gnome.org/GNOME/gnome-shell-extensions), User Themes | 78 (51.0) | GPL-2.0-or-later (`COPYING`) | Có sửa: thêm `macos_unifier.js` (phóng to icon dock, bo góc cửa sổ, kiểu kính) và nạp nó trong `extension.js`. Xem `patches/user-theme-typhon.diff`. `extension.js.orig` là bản gốc |
+| `tiling-assistant@ubuntu.com` | [Ubuntu Tiling Assistant](https://launchpad.net/ubuntu/+source/gnome-shell-extension-tiling-assistant) | 56 | GPL-2.0-or-later (header trong mã) | Không sửa. Giống từng byte với gói `gnome-shell-ubuntu-extensions` |
+| `ubuntu-appindicators@ubuntu.com` | [ubuntu/gnome-shell-extension-appindicator](https://github.com/ubuntu/gnome-shell-extension-appindicator) | theo gói Ubuntu | GPL-2.0-or-later (header trong mã) | Không sửa. Giống từng byte với gói `gnome-shell-ubuntu-extensions` |
+| `Vitals@CoreCoding.com` | [corecoding/Vitals](https://github.com/corecoding/Vitals) | 86 | GPL-2.0 (`LICENSE`). Cờ quốc gia trong `icons/flags/`: MIT (`flag-icons.LICENSE`) | Không thấy dấu vết sửa. Chưa so với upstream |
+
+## Theme
+
+| Theme | Dự án gốc | Giấy phép | Typhon đã sửa gì |
+|---|---|---|---|
+| `Typhon-Crimson` (con trỏ) | Typhon tự làm. `index.theme` ghi "Con trỏ đỏ độc quyền Typhon (bỏ vòng xoay Ubuntu)", `Inherits=Adwaita` | **Chưa có giấy phép** | Toàn bộ là của Typhon. Không file con trỏ nào trùng với WhiteSur-cursors, DMZ, Adwaita, Yaru, redglass hay whiteglass trong ISO, nhưng chưa rõ hình vẽ gốc lấy từ đâu |
+| `WhiteSur-Dark-red` (GTK và Shell) | [vinceliuice/WhiteSur-gtk-theme](https://github.com/vinceliuice/WhiteSur-gtk-theme) | MIT theo upstream. Bản trong ISO **không kèm file LICENSE** | Có vẻ là bản dựng sẵn từ script cài của upstream (biến thể `-Dark`, màu `red`). Chưa so với upstream |
+
+Không chép (dpkg ghi nhận là file của gói, theo `/var/lib/dpkg/info/*.list`):
+
+- `Yaru-red-dark` (`gtk-theme`): gói `yaru-theme-gtk 26.10.3ubuntu`. Cài bằng apt.
+
+Không chép, dù được tham chiếu:
+
+- `WhiteSur-macOS` (`icon-theme`): không thuộc gói nào, 8.471 mục (1.028 file thật, khoảng 14 MB).
+  Đây không phải WhiteSur gốc. Nó là bộ ảnh PNG icon ứng dụng bo góc kiểu macOS, có logo
+  thương hiệu của bên thứ ba (Google Chrome, Zoom, Facebook, VLC, LibreOffice, Zalo, Claude...)
+  và các icon `um-*` lấy từ ứng dụng trên máy người dựng (`um-zalo`, `um-hunchly-2`,
+  `um-antigravity`, `um-com.anthropic.claude`). Xem phần cảnh báo bên dưới.
+
+## Cảnh báo về giấy phép
+
+1. **`WhiteSur-macOS` không nên phân phối như hiện tại.** Logo ứng dụng là nhãn hiệu của chủ sở
+   hữu và không có giấy phép đi kèm. Nên dựng lại từ
+   [WhiteSur-icon-theme](https://github.com/vinceliuice/WhiteSur-icon-theme) (GPL-3.0) lúc build,
+   và bỏ các icon `um-*`.
+2. **`Typhon-Crimson` chưa có giấy phép.** Chủ dự án cần chọn một giấy phép (ví dụ CC BY-SA 4.0
+   hoặc GPL-3.0) và xác nhận hình vẽ là tự làm.
+3. **`WhiteSur-Dark-red` thiếu file giấy phép.** MIT yêu cầu giữ thông báo bản quyền, cần thêm
+   file `LICENSE` của upstream vào thư mục theme.
+4. **Thiếu file giấy phép GPL** trong `isle@zickrian.github.io`, `ding@rastersoft.com`,
+   `tiling-assistant@ubuntu.com` và `ubuntu-appindicators@ubuntu.com`. Header trong mã có ghi
+   giấy phép, nhưng khi phân phối nên kèm toàn văn GPL.
+5. **`user-theme`: Typhon đã xoá dòng bản quyền** (`SPDX-FileCopyrightText`,
+   `SPDX-License-Identifier: GPL-2.0-or-later`) ở đầu `extension.js`. GPL yêu cầu giữ thông báo
+   này, cần chép lại từ `extension.js.orig`. `macos_unifier.js` không có header giấy phép. Vì nó
+   nằm trong một extension GPL-2.0-or-later nên nên ghi rõ giấy phép cho file này.
+6. Không thấy giấy phép nào cấm phân phối lại trong các extension đã chép. Mọi extension đều là
+   GPL, nên phần Typhon sửa cũng phải công bố mã nguồn theo cùng giấy phép (thư mục này đáp ứng
+   điều đó).
