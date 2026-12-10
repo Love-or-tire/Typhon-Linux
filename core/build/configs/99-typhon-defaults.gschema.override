@@ -1,4 +1,11 @@
+# Typhon system defaults. The build script checks that every favorite-apps entry
+# and every enabled extension is present in the image.
 [org.gnome.desktop.background]
+picture-uri='file:///usr/share/backgrounds/typhon/typhon-wallpaper.png'
+picture-uri-dark='file:///usr/share/backgrounds/typhon/typhon-wallpaper.png'
+picture-options='zoom'
+
+[org.gnome.desktop.background:ubuntu]
 picture-uri='file:///usr/share/backgrounds/typhon/typhon-wallpaper.png'
 picture-uri-dark='file:///usr/share/backgrounds/typhon/typhon-wallpaper.png'
 picture-options='zoom'
@@ -6,9 +13,116 @@ picture-options='zoom'
 [org.gnome.desktop.screensaver]
 picture-uri='file:///usr/share/backgrounds/typhon/typhon-wallpaper.png'
 
+[org.gnome.desktop.screensaver:ubuntu]
+picture-uri='file:///usr/share/backgrounds/typhon/typhon-wallpaper.png'
+
 [org.gnome.desktop.interface]
 color-scheme='prefer-dark'
+accent-color='red'
+gtk-theme='Yaru-red-dark'
 icon-theme='WhiteSur-macOS'
+cursor-theme='Typhon-Crimson'
+cursor-size=28
+show-battery-percentage=true
+clock-show-weekday=true
+# macOS has no top-left hot corner.
+enable-hot-corners=false
+
+[org.gnome.desktop.interface:ubuntu]
+color-scheme='prefer-dark'
+accent-color='red'
+gtk-theme='Yaru-red-dark'
+icon-theme='WhiteSur-macOS'
+cursor-theme='Typhon-Crimson'
+cursor-size=28
+show-battery-percentage=true
+clock-show-weekday=true
+enable-hot-corners=false
+
+# Traffic lights on the left, macOS order: close, minimize, maximize.
+[org.gnome.desktop.wm.preferences]
+button-layout='close,minimize,maximize:'
+
+[org.gnome.desktop.wm.preferences:ubuntu]
+button-layout='close,minimize,maximize:'
+
+# New windows open centered, as on macOS.
+[org.gnome.mutter]
+center-new-windows=true
+
+[org.gnome.mutter:ubuntu]
+center-new-windows=true
+
+[org.gnome.desktop.peripherals.touchpad]
+tap-to-click=true
+natural-scroll=true
+
+[org.gnome.desktop.sound]
+allow-volume-above-100-percent=true
+
+[org.gtk.gtk4.Settings.FileChooser]
+sort-directories-first=true
+
+[org.gnome.nautilus.preferences]
+default-folder-viewer='icon-view'
+show-delete-permanently=true
+show-create-link=true
+
+[org.gnome.Ptyxis.Profile]
+palette='Typhon Jade-Amethyst'
+
+[org.gnome.settings-daemon.plugins.media-keys]
+control-center=['<Super>i']
 
 [org.gnome.shell]
-favorite-apps=['org.gnome.Nautilus.desktop', 'google-chrome.desktop', 'typhon-center.desktop', 'typhon-facebook.desktop', 'tyhelp.desktop']
+favorite-apps=['org.gnome.Nautilus.desktop', 'google-chrome.desktop', 'typhon-center.desktop', 'typhon-facebook.desktop', 'org.gnome.Settings.desktop', 'tyhelp.desktop']
+enabled-extensions=['isle@zickrian.github.io', 'user-theme@gnome-shell-extensions.gcampax.github.com', 'blur-my-shell@aunetx', 'compiz-alike-magic-lamp-effect@hermes83.github.com', 'ubuntu-dock@ubuntu.com', 'Vitals@CoreCoding.com']
+# WARNING: 1.0.0 also loads these same four (from /usr/share/typhon/core) through
+# typhonCore.js in the G_RESOURCE_OVERLAYS shell overlay (/etc/environment.d/90-typhon-core.conf).
+# Keep only ONE loader, or every one of them runs twice. See docs/UI-ADBLOCK-NOTES.md.
+
+[org.gnome.shell:ubuntu]
+favorite-apps=['org.gnome.Nautilus.desktop', 'google-chrome.desktop', 'typhon-center.desktop', 'typhon-facebook.desktop', 'org.gnome.Settings.desktop', 'tyhelp.desktop']
+enabled-extensions=['isle@zickrian.github.io', 'user-theme@gnome-shell-extensions.gcampax.github.com', 'blur-my-shell@aunetx', 'compiz-alike-magic-lamp-effect@hermes83.github.com', 'ubuntu-dock@ubuntu.com', 'Vitals@CoreCoding.com']
+
+[org.gnome.shell.extensions.dash-to-dock]
+dock-position='BOTTOM'
+extend-height=false
+dock-fixed=false
+autohide=true
+intellihide=false
+dash-max-icon-size=48
+always-center-icons=true
+show-show-apps-button=false
+show-mounts=false
+show-trash=true
+running-indicator-style='DOTS'
+apply-glossy-effect=true
+transparency-mode='FIXED'
+background-opacity=0.0
+animation-time=0.22
+hide-delay=0.12
+show-delay=0.02
+require-pressure-to-show=false
+click-action='focus-minimize-or-previews'
+
+[org.gnome.shell.extensions.dash-to-dock:ubuntu]
+dock-position='BOTTOM'
+extend-height=false
+dock-fixed=false
+autohide=true
+intellihide=false
+dash-max-icon-size=48
+always-center-icons=true
+show-show-apps-button=false
+show-mounts=false
+show-trash=true
+running-indicator-style='DOTS'
+apply-glossy-effect=true
+transparency-mode='FIXED'
+background-opacity=0.0
+animation-time=0.22
+hide-delay=0.12
+show-delay=0.02
+require-pressure-to-show=false
+click-action='focus-minimize-or-previews'

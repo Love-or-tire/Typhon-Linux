@@ -141,11 +141,18 @@ mkdir -p "$ROOTFS/usr/share/typhon/airdrop-byhand"
 install -Dm755 "$BUILD_SRC/rust-core/target/release/typhon-airdrop-byhand" "$ROOTFS/usr/local/bin/typhon-airdrop-byhand"
 install -Dm755 "$BUILD_SRC/settings/typhon_island_settings.py" "$ROOTFS/usr/share/typhon/airdrop-byhand/typhon_island_settings.py"
 ISLE_SRC="${ISLE_SRC:-$BUILD_SRC/../isle-airshare}"
-if [ -d "$ISLE_SRC" ]; then
-  cp "$ISLE_SRC/airdrop-cam.py" \
-     "$ISLE_SRC/hand_landmarker.task" \
-     "$ROOTFS/usr/share/typhon/airdrop-byhand/"
+# The camera worker lives in git (core/share); the model file (~7.8 MB) is not
+# in git and still comes from ISLE_SRC. Prefer the git copy of the worker.
+CAM_SRC="$BUILD_SRC/../share/typhon/airdrop-byhand/airdrop-cam.py"
+[ -f "$CAM_SRC" ] || CAM_SRC="$ISLE_SRC/airdrop-cam.py"
+[ -f "$CAM_SRC" ] && install -Dm644 "$CAM_SRC" "$ROOTFS/usr/share/typhon/airdrop-byhand/airdrop-cam.py"
+if [ -f "$ISLE_SRC/hand_landmarker.task" ]; then
+  install -Dm644 "$ISLE_SRC/hand_landmarker.task" "$ROOTFS/usr/share/typhon/airdrop-byhand/hand_landmarker.task"
+else
+  echo "WARN: hand_landmarker.task not found in $ISLE_SRC; ShareByHand gestures will not work" >&2
 fi
+# NOTE: no .venv with mediapipe/opencv is created here; the daemon falls back to
+# /usr/bin/python3, which only works if those modules are installed system-wide.
 cat > "$ROOTFS/usr/share/applications/typhon-island-settings.desktop" <<'EOF'
 [Desktop Entry]
 Version=1.0
@@ -185,6 +192,63 @@ fi
 # System-wide default GNOME schema override (wallpaper, dark theme, dock favorites)
 install -Dm644 "$BUILD_SRC/configs/99-typhon-defaults.gschema.override" \
   "$ROOTFS/usr/share/glib-2.0/schemas/99-typhon-defaults.gschema.override"
+
+# GNOME Shell loads extensions only from /usr/share/gnome-shell/extensions/<uuid> or from the
+# user's own home. 1.0.0 kept the Typhon look (Dynamic Island, User Themes, Blur my Shell, magic
+# lamp) in /usr/share/typhon/core and in the builder's home, which the rsync above leaves out,
+# so the live user got none of them. Install them system-wide; the builder's home copy wins
+# because it carries the latest patches (dot3b Isle files, macos_unifier.js).
+ext_uuid() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["uuid"])' "$1/metadata.json" 2>/dev/null; }
+# Typhon's own builds go to /usr/local/share: GNOME searches it before /usr/share, so they win
+# over a same-uuid Ubuntu package (typhon-dock uses ubuntu-dock's uuid) and survive apt upgrades.
+SYS_EXT="$ROOTFS/usr/local/share/gnome-shell/extensions"
+PKG_EXT="$ROOTFS/usr/share/gnome-shell/extensions"
+mkdir -p "$SYS_EXT"
+BUILDER_HOME="$(getent passwd "$SIGN_USER" | cut -d: -f6)"
+HOME_EXT="${TYPHON_EXT_SRC:-$BUILDER_HOME/.local/share/gnome-shell/extensions}"
+OVERRIDE="$BUILD_SRC/configs/99-typhon-defaults.gschema.override"
+ENABLED_EXT=" $(sed -n "s/^enabled-extensions=\[\(.*\)\]\$/\1/p" "$OVERRIDE" | head -n 1 | tr -d "' " | tr ',' ' ') "
+for src in "$HOME_EXT"/*/ "$ROOTFS"/usr/share/typhon/core/*/; do
+  src="${src%/}"
+  [ -f "$src/metadata.json" ] || continue
+  uuid="$(ext_uuid "$src")" || continue
+  [ -n "$uuid" ] || continue
+  # From the builder's home take only the extensions Typhon enables, never personal ones.
+  case "$src" in "$HOME_EXT"/*) [[ "$ENABLED_EXT" == *" $uuid "* ]] || continue ;; esac
+  [ -e "$SYS_EXT/$uuid" ] && continue  # first source wins (builder's home before core/)
+  # -L: a symlinked extension in the builder's home must ship as real files, not a dead link.
+  cp -aL "$src" "$SYS_EXT/$uuid"
+  chown -R root:root "$SYS_EXT/$uuid"
+  chmod -R u+rwX,go+rX,go-w "$SYS_EXT/$uuid"
+  echo "Extension hệ thống: $uuid"
+done
+
+# TyphonCore used G_RESOURCE_OVERLAYS to swap GNOME Shell's whole main.js. With the modules
+# installed as real extensions it would load them a second time, and after any gnome-shell
+# upgrade the stale main.js can keep the shell from starting. Remove it.
+rm -f "$ROOTFS/etc/environment.d/90-typhon-core.conf"       "$ROOTFS/etc/systemd/user/org.gnome.Shell@.service.d/typhon.conf"       "$ROOTFS/etc/systemd/user/org.gnome.Shell@wayland.service.d/typhon.conf"
+rm -rf "$ROOTFS/usr/share/typhon/shell-overlay"
+# ydotoold needs /dev/uinput, which a normal user cannot open: it crash-looped at every login.
+rm -f "$ROOTFS/etc/systemd/user/default.target.wants/ydotool.service"
+# Let the Light/Dark switch in Settings decide; skel forced GTK3 apps dark forever.
+sed -i '/^gtk-application-prefer-dark-theme=/d' "$ROOTFS/etc/skel/.config/gtk-3.0/settings.ini"     "$ROOTFS/etc/skel/.config/gtk-4.0/settings.ini" 2>/dev/null || true
+
+# Every dock favorite must be an app the image really has, or the dock comes up short.
+MISSING=()
+for app in $(sed -n "s/^favorite-apps=\[\(.*\)\]\$/\1/p" "$OVERRIDE" | head -n 1 | tr -d "' " | tr ',' ' '); do
+  found=
+  for d in usr/share/applications usr/local/share/applications var/lib/flatpak/exports/share/applications; do
+    [ -f "$ROOTFS/$d/$app" ] && found=1
+  done
+  [ -n "$found" ] || MISSING+=("$app")
+done
+if [ "${#MISSING[@]}" -gt 0 ]; then
+  echo "LỖI: app trong dock không có trong image: ${MISSING[*]}" >&2
+  exit 1
+fi
+for uuid in $ENABLED_EXT; do
+  [ -f "$SYS_EXT/$uuid/metadata.json" ] || [ -f "$PKG_EXT/$uuid/metadata.json" ] || { echo "LỖI: extension $uuid chưa có trong image" >&2; exit 1; }
+done
 
 # Default user skeleton: auto-enable AirDrop ByHand user service
 cat > "$ROOTFS/etc/skel/.config/systemd/user/airdrop-byhand.service" <<'EOF'
@@ -239,8 +303,80 @@ fi
 apt-get autoremove -y || true
 apt-get clean
 
-# Compile GNOME gsettings overrides
-glib-compile-schemas /usr/share/glib-2.0/schemas/ || true
+# Compile GNOME gsettings overrides. A failure here silently drops the Typhon defaults
+# (dock favorites, theme, extensions), so it must stop the build.
+glib-compile-schemas /usr/share/glib-2.0/schemas/
+if command -v dconf >/dev/null && [ -d /etc/dconf/db/local.d ]; then
+  dconf update
+fi
+
+# The build machine's own accounts (1.0.0 shipped "typhon", uid 1002, with no home) must not
+# ship. casper's adduser skips a user that already exists, so the live user never got a home
+# from /etc/skel: no Desktop, no GTK theme files, no per-user services.
+for u in $(awk -F: '$3 >= 1000 && $3 < 60000 {print $1}' /etc/passwd); do
+  userdel -f "$u" || true
+done
+rm -f /var/lib/AccountsService/users/* /var/lib/AccountsService/icons/*
+# casper's 15autologin only fills in the commented defaults; installs must not log in a deleted user.
+if [ -f /etc/gdm3/custom.conf ]; then
+  sed -i -E 's/^AutomaticLoginEnable *=.*/#  AutomaticLoginEnable = true/; s/^AutomaticLogin *=.*/#  AutomaticLogin = user1/' /etc/gdm3/custom.conf
+fi
+
+# The live session runs from a RAM overlay. Indexers, updaters, telemetry, tuning made for the
+# build laptop and VPN/VM daemons only slow it down, so they wait until Typhon is installed.
+LIVE_OFF_SYSTEM=(
+  kdump-tools.service grub-initrd-fallback.service apport.service
+  tyhelp-telemetry.timer typhon-adshield-update.timer
+  apt-daily.timer apt-daily-upgrade.timer unattended-upgrades.service fwupd-refresh.timer
+  man-db.timer update-notifier-download.timer update-notifier-motd.timer motd-news.timer ua-timer.timer
+  anacron.service anacron.timer dpkg-db-backup.timer sysstat.service
+  tor.service openvpn.service qemu-kvm.service
+  typhon-power-boot.service typhon-sleep-wakeups.service dell-ac-bypass-charge.service typhon-share-ble.service
+)
+LIVE_OFF_USER=(localsearch-3.service ubuntu-insights-collect.timer ubuntu-insights-upload.timer)
+live_off() {
+  mkdir -p "$1/$2.d"
+  printf '[Unit]\n# Typhon live session: start only on an installed system.\nConditionKernelCommandLine=!boot=casper\n' \
+    > "$1/$2.d/typhon-live.conf"
+}
+for u in "${LIVE_OFF_SYSTEM[@]}"; do live_off /etc/systemd/system "$u"; done
+for u in "${LIVE_OFF_USER[@]}"; do live_off /etc/systemd/user "$u"; done
+
+# sssd with no sssd.conf only fails, with its sockets, at every boot.
+if [ ! -f /etc/sssd/sssd.conf ]; then
+  systemctl disable sssd.service 2>/dev/null || true
+  rm -rf /etc/systemd/system/sssd.service.wants
+  rm -f /etc/systemd/system/multi-user.target.wants/sssd.service
+fi
+# Units that start snaps (/snap is not shipped) fail at every boot and every login.
+rm -f /etc/systemd/system/snap.* /etc/systemd/system/*.wants/snap.* \
+      /etc/systemd/user/snap.* /etc/systemd/user/*.wants/snap.*
+
+# Plymouth must never hold the screen forever: if nothing has taken it over 120 s after the
+# animation started (GDM failed, a unit hangs), close it so the text console shows why.
+cat > /etc/systemd/system/typhon-plymouth-watchdog.service <<'UNIT'
+[Unit]
+Description=Close the boot animation if the desktop has not taken over the screen
+DefaultDependencies=no
+After=plymouth-start.service
+# Stop with the boot it watches, so it never closes the shutdown splash.
+Conflicts=shutdown.target
+Before=shutdown.target
+ConditionPathExists=/usr/bin/plymouth
+
+[Service]
+Type=simple
+ExecStart=/bin/sh -c 'sleep 120; if /usr/bin/plymouth --ping; then /usr/bin/plymouth quit; fi'
+
+[Install]
+WantedBy=sysinit.target
+UNIT
+mkdir -p /etc/systemd/system/sysinit.target.wants
+ln -sf ../typhon-plymouth-watchdog.service /etc/systemd/system/sysinit.target.wants/typhon-plymouth-watchdog.service
+# The finale only plays an animation before GDM; never let it delay the login screen for long.
+mkdir -p /etc/systemd/system/typhon-boot-finale.service.d /etc/systemd/system/plymouth-quit-wait.service.d
+printf '[Service]\nTimeoutStartSec=10s\n' > /etc/systemd/system/typhon-boot-finale.service.d/timeout.conf
+printf '[Service]\nTimeoutStartSec=60s\n' > /etc/systemd/system/plymouth-quit-wait.service.d/timeout.conf
 
 # Activate Typhon Plymouth boot animation as default
 update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth \
@@ -345,7 +481,7 @@ menuentry "Khởi động Typhon 1.0.0" {
 }
 
 menuentry "Typhon 1.0.0 (Chế độ đồ họa an toàn)" {
-    linux /casper/vmlinuz boot=casper nomodeset quiet splash ---
+    linux /casper/vmlinuz boot=casper nomodeset quiet plymouth.enable=0 ---
     initrd /casper/initrd
 }
 
