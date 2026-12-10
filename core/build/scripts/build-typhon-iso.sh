@@ -55,6 +55,21 @@ echo "=== [3/7] Nạp nhận diện Typhon 1.0.0, Plymouth Boot, Typhon Center, 
 install -Dm644 "$BUILD_SRC/configs/os-release" "$ROOTFS/etc/os-release"
 install -Dm644 "$BUILD_SRC/configs/os-release" "$ROOTFS/usr/lib/os-release"
 echo "typhon" > "$ROOTFS/etc/hostname"
+# Everything the user reads says Typhon: login banner, lsb_release, the GRUB menu.
+printf 'Typhon 1.0.0 \\n \\l\n\n' > "$ROOTFS/etc/issue"
+printf 'Typhon 1.0.0\n' > "$ROOTFS/etc/issue.net"
+cat > "$ROOTFS/etc/lsb-release" <<'EOF'
+DISTRIB_ID=Typhon
+DISTRIB_RELEASE=1.0.0
+DISTRIB_CODENAME=stonking
+DISTRIB_DESCRIPTION="Typhon 1.0.0"
+EOF
+if [ -f "$ROOTFS/etc/default/grub" ]; then
+  sed -i 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR="Typhon"/' "$ROOTFS/etc/default/grub"
+fi
+# Ubuntu's message-of-the-day news and ads have no place on Typhon.
+rm -f "$ROOTFS/etc/update-motd.d/10-help-text" "$ROOTFS/etc/update-motd.d/50-motd-news" \
+      "$ROOTFS/etc/update-motd.d/91-contract-ua-esm-status"
 
 # Logo & default embossed wallpaper
 install -Dm644 "$BUILD_SRC/assets/typhon-logo.png" "$ROOTFS/usr/share/pixmaps/typhon-logo.png"
