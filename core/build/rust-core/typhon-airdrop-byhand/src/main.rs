@@ -1,15 +1,34 @@
+use std::collections::HashMap;
 use std::env;
-use std::fs::{self, File};
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream, UdpSocket};
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const HTTP_PORT: u16 = 5890;
 const UDP_PORT: u16 = 5891;
+
+// Hardening limits.
+const MAX_CONNECTIONS: usize = 48;
+const MAX_HEADER_LINE: usize = 8192;
+const MAX_HEADERS: usize = 64;
+// A peer that presented a valid pair key stays trusted (by IP) for this long.
+// The current Android app only sends `key=` on /api/phone-fist and /api/pair,
+// so later calls (upload, download, ack, wait-release) are matched by IP.
+const TRUST_TTL: Duration = Duration::from_secs(30 * 60);
+// Android component that actually exists in ShareByHand.apk (package
+// vn.typhon.airdrop, classes in vn.isle.connect). The old ".AirDropCamService"
+// short form resolved to vn.typhon.airdrop.AirDropCamService, which does not exist.
+const PHONE_CAM_SERVICE: &str = "vn.typhon.airdrop/vn.isle.connect.AirDropCamService";
+
+static ACTIVE_CONNS: AtomicUsize = AtomicUsize::new(0);
+static PAIRING_IN_PROGRESS: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone)]
 struct Config {
@@ -19,6 +38,12 @@ struct Config {
     inbox_dir: PathBuf,
     auto_open_images: bool,
     device_name: String,
+    // false = listen on 127.0.0.1 only (USB/ADB still works). Read at startup.
+    lan_enabled: bool,
+    // true = LAN peers must pair (with on-screen confirmation) before they can
+    // upload, download, open URLs or trigger the camera.
+    require_pairing: bool,
+    max_upload_mb: u64,
 }
 
 impl Default for Config {
@@ -30,6 +55,9 @@ impl Default for Config {
             inbox_dir: home_dir().join("Downloads/AirDrop ByHand"),
             auto_open_images: true,
             device_name: get_hostname(),
+            lan_enabled: true,
+            require_pairing: true,
+            max_upload_mb: 4096,
         }
     }
 }
@@ -97,6 +125,15 @@ fn load_config() -> Config {
             cfg.device_name = v;
         }
     }
+    if let Some(v) = get_bool("lan_enabled") {
+        cfg.lan_enabled = v;
+    }
+    if let Some(v) = get_bool("require_pairing") {
+        cfg.require_pairing = v;
+    }
+    if let Some(v) = get_u64("max_upload_mb") {
+        cfg.max_upload_mb = v.clamp(1, 65536);
+    }
     cfg
 }
 
@@ -110,6 +147,12 @@ struct AppState {
     preserve_fx_until: Instant,
     cam_child: Option<Child>,
     cam_seq: u64,
+    // LAN peers that recently proved a valid pair key -> trust expiry.
+    trusted: HashMap<IpAddr, Instant>,
+    // (peer, phone key) the local user approved in the dialog -> approval expiry.
+    // Needed because the Android app gives up on /api/pair after ~2 s, long
+    // before a human answers; its next /api/pair call collects the key.
+    pair_approved: HashMap<(IpAddr, String), Instant>,
 }
 
 impl AppState {
@@ -124,8 +167,116 @@ impl AppState {
             preserve_fx_until: Instant::now(),
             cam_child: None,
             cam_seq: 0,
+            trusted: HashMap::new(),
+            pair_approved: HashMap::new(),
         }
     }
+}
+
+// ---------- Peer classification and pairing ----------
+
+fn is_loopback(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => v4.is_loopback(),
+        IpAddr::V6(v6) => v6.is_loopback() || v6.to_ipv4_mapped().is_some_and(|m| m.is_loopback()),
+    }
+}
+
+/// Only answer peers on a local network (RFC1918, link-local, loopback, ULA).
+fn is_lan_source(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => v4.is_private() || v4.is_link_local() || v4.is_loopback(),
+        IpAddr::V6(v6) => {
+            if let Some(m) = v6.to_ipv4_mapped() {
+                return m.is_private() || m.is_link_local() || m.is_loopback();
+            }
+            let s0 = v6.segments()[0];
+            v6.is_loopback() || (s0 & 0xfe00) == 0xfc00 || (s0 & 0xffc0) == 0xfe80
+        }
+    }
+}
+
+fn pairs_path() -> PathBuf {
+    home_dir().join(".config/typhon/airdrop-pairs.txt")
+}
+
+/// Pair keys issued by this PC. One record per line; the first
+/// whitespace-separated token is the key, the rest is informational.
+fn load_pair_keys() -> Vec<String> {
+    let Ok(text) = fs::read_to_string(pairs_path()) else {
+        return Vec::new();
+    };
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .filter_map(|l| l.split_whitespace().next())
+        .filter(|k| k.len() >= 16)
+        .map(str::to_string)
+        .collect()
+}
+
+fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+fn is_valid_pair_key(key: &str) -> bool {
+    !key.is_empty() && load_pair_keys().iter().any(|k| ct_eq(k.as_bytes(), key.as_bytes()))
+}
+
+fn random_hex(nbytes: usize) -> Option<String> {
+    let mut buf = vec![0u8; nbytes];
+    File::open("/dev/urandom").ok()?.read_exact(&mut buf).ok()?;
+    Some(buf.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+fn store_pair_key(key: &str, phone_key: &str, ip: IpAddr) -> io::Result<()> {
+    let path = pairs_path();
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let mut f = OpenOptions::new().create(true).append(true).mode(0o600).open(&path)?;
+    writeln!(f, "{key}\t{phone_key}\t{ip}\t{now}")
+}
+
+/// Keep only characters that are safe to show in a dialog / store in a file.
+fn sanitize_token(s: &str, max: usize) -> String {
+    s.chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        .take(max)
+        .collect()
+}
+
+/// Ask the local user to approve a pairing request. Without a working
+/// dialog the request is refused (fail closed).
+fn confirm_pairing(ip: IpAddr, phone_key: &str) -> bool {
+    let text = format!(
+        "Thiết bị {ip} (mã {phone_key}) muốn ghép đôi Share ByHand với máy này.\n\n\
+         Chỉ cho phép nếu đó là điện thoại của bạn. Sau khi ghép, thiết bị này có thể gửi tệp/liên kết sang máy."
+    );
+    Command::new("zenity")
+        .args([
+            "--question",
+            "--no-markup",
+            "--title=Share ByHand",
+            "--ok-label=Cho phép",
+            "--cancel-label=Từ chối",
+            "--timeout=30",
+        ])
+        .arg(format!("--text={text}"))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+fn query_param(query: &str, name: &str) -> Option<String> {
+    let prefix = format!("{name}=");
+    query.split('&').find_map(|kv| kv.strip_prefix(prefix.as_str())).map(url_decode)
 }
 
 fn home_dir() -> PathBuf {
@@ -137,27 +288,121 @@ fn pc_inbox(cfg: &Config) -> PathBuf {
     cfg.inbox_dir.clone()
 }
 
-fn unique_dest_path(dir: &Path, filename: &str) -> PathBuf {
-    let candidate = dir.join(filename);
-    if !candidate.exists() {
-        return candidate;
+/// Turn a peer-supplied file name into a single safe path component:
+/// no directory separators, no control characters, no leading dots
+/// (no hidden files, no ".."), bounded length.
+fn sanitize_filename(raw: &str) -> String {
+    let last = raw.rsplit(['/', '\\']).next().unwrap_or("");
+    let cleaned: String = last.chars().filter(|c| !c.is_control()).collect();
+    let trimmed = cleaned.trim().trim_start_matches('.').trim();
+    let mut out = String::new();
+    for ch in trimmed.chars() {
+        if out.len() + ch.len_utf8() > 180 {
+            break;
+        }
+        out.push(ch);
     }
+    if out.is_empty() {
+        "airdrop_file".into()
+    } else {
+        out
+    }
+}
+
+/// Atomically create a new file in `dir` (never overwrites, never follows an
+/// existing symlink), adding " (n)" before the extension on collision.
+fn create_unique(dir: &Path, filename: &str) -> io::Result<(PathBuf, File)> {
     let stem = Path::new(filename)
         .file_stem()
         .and_then(|s| s.to_str())
-        .unwrap_or("file");
+        .unwrap_or("file")
+        .to_string();
     let ext = Path::new(filename)
         .extension()
         .and_then(|e| e.to_str())
         .map(|e| format!(".{e}"))
         .unwrap_or_default();
-    for i in 1..9999 {
-        let p = dir.join(format!("{stem} ({i}){ext}"));
-        if !p.exists() {
-            return p;
+    for i in 0..10000 {
+        let p = if i == 0 {
+            dir.join(filename)
+        } else {
+            dir.join(format!("{stem} ({i}){ext}"))
+        };
+        match OpenOptions::new().write(true).create_new(true).mode(0o644).open(&p) {
+            Ok(f) => return Ok((p, f)),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
         }
     }
-    candidate
+    Err(io::Error::new(io::ErrorKind::AlreadyExists, "no free file name"))
+}
+
+fn read_line_limited<R: BufRead>(r: &mut R, buf: &mut String, max: usize) -> io::Result<usize> {
+    r.take(max as u64).read_line(buf)
+}
+
+/// Read a request body into `out`, enforcing `max` bytes.
+/// Returns the number of bytes written or a short error code.
+fn receive_body<R: BufRead>(
+    reader: &mut R,
+    out: &mut File,
+    is_chunked: bool,
+    content_length: Option<u64>,
+    max: u64,
+) -> Result<u64, &'static str> {
+    let mut buf = [0u8; 65536];
+    let mut total: u64 = 0;
+    let mut copy_exact = |reader: &mut R, mut n: u64, total: &mut u64| -> Result<(), &'static str> {
+        while n > 0 {
+            let want = n.min(buf.len() as u64) as usize;
+            match reader.read(&mut buf[..want]) {
+                Ok(0) | Err(_) => return Err("incomplete"),
+                Ok(got) => {
+                    out.write_all(&buf[..got]).map_err(|_| "write_failed")?;
+                    n -= got as u64;
+                    *total += got as u64;
+                }
+            }
+        }
+        Ok(())
+    };
+    if is_chunked {
+        loop {
+            let mut line = String::new();
+            if read_line_limited(reader, &mut line, 128).unwrap_or(0) == 0 {
+                return Err("incomplete");
+            }
+            let hex = line.trim().split(';').next().unwrap_or("");
+            let size = u64::from_str_radix(hex, 16).map_err(|_| "bad_chunk")?;
+            if size == 0 {
+                // Skip optional trailers up to the terminating empty line.
+                for _ in 0..MAX_HEADERS {
+                    let mut t = String::new();
+                    if read_line_limited(reader, &mut t, MAX_HEADER_LINE).unwrap_or(0) == 0
+                        || t == "\r\n"
+                        || t == "\n"
+                    {
+                        break;
+                    }
+                }
+                return Ok(total);
+            }
+            if total.saturating_add(size) > max {
+                return Err("too_large");
+            }
+            copy_exact(reader, size, &mut total)?;
+            let mut crlf = String::new();
+            let _ = read_line_limited(reader, &mut crlf, 4);
+        }
+    }
+    match content_length {
+        Some(len) if len > max => Err("too_large"),
+        Some(len) => {
+            copy_exact(reader, len, &mut total)?;
+            Ok(total)
+        }
+        None => Err("length_required"),
+    }
 }
 
 fn fx_path() -> PathBuf {
@@ -218,6 +463,24 @@ fn get_local_ip() -> String {
         }
     }
     "127.0.0.1".into()
+}
+
+/// Local address of the interface that routes to `peer`. Unlike
+/// get_local_ip() this also works on networks without a default route
+/// (phone hotspot without internet), where 8.8.8.8 is unreachable.
+fn local_ip_for(peer: IpAddr) -> String {
+    let bind: SocketAddr = match peer {
+        IpAddr::V4(_) => (Ipv4Addr::UNSPECIFIED, 0).into(),
+        IpAddr::V6(_) => (std::net::Ipv6Addr::UNSPECIFIED, 0).into(),
+    };
+    if let Ok(sock) = UdpSocket::bind(bind) {
+        if sock.connect((peer, 9)).is_ok() {
+            if let Ok(addr) = sock.local_addr() {
+                return addr.ip().to_string();
+            }
+        }
+    }
+    get_local_ip()
 }
 
 fn get_hostname() -> String {
@@ -287,6 +550,11 @@ fn get_clipboard_payload() -> (Option<String>, Vec<PathBuf>, Option<String>) {
             return (Some("files".into()), files, None);
         }
     }
+    // Fallback: newest file in ~/Downloads, but only if it is fresh. Offering
+    // an arbitrary old download would silently send a file the user never chose.
+    let fresh_after = SystemTime::now()
+        .checked_sub(Duration::from_secs(10 * 60))
+        .unwrap_or(UNIX_EPOCH);
     let dl = home_dir().join("Downloads");
     if let Ok(entries) = fs::read_dir(dl) {
         let mut newest: Option<(SystemTime, PathBuf)> = None;
@@ -299,6 +567,9 @@ fn get_clipboard_payload() -> (Option<String>, Vec<PathBuf>, Option<String>) {
                     }
                 }
                 if let Ok(mt) = entry.metadata().and_then(|m| m.modified()) {
+                    if mt < fresh_after {
+                        continue;
+                    }
                     if newest.as_ref().map_or(true, |(t, _)| mt > *t) {
                         newest = Some((mt, p));
                     }
@@ -326,6 +597,13 @@ fn resolve_cam_worker() -> Option<(PathBuf, PathBuf)> {
             home_dir().join(".gemini/antigravity/scratch/isle-airshare/.venv/bin/python"),
             home_dir().join(".gemini/antigravity/scratch/isle-airshare/airdrop-cam.py"),
         ),
+        // The 1.0.0 ISO ships the script but no .venv; fall back to the system
+        // interpreter. The worker reports "off" and exits if mediapipe/cv2 are
+        // missing, so this never leaves the UI stuck.
+        (
+            PathBuf::from("/usr/bin/python3"),
+            PathBuf::from("/usr/share/typhon/airdrop-byhand/airdrop-cam.py"),
+        ),
     ];
     candidates.into_iter().find(|(py, sc)| py.exists() && sc.exists())
 }
@@ -337,22 +615,38 @@ fn stop_cam_locked(st: &mut AppState) {
     }
 }
 
-fn spawn_cam_locked(st: &mut AppState, mode: &str, timeout_secs: u64) {
+/// Returns false when no camera worker could be started.
+fn spawn_cam_locked(st: &mut AppState, mode: &str, timeout_secs: u64) -> bool {
     stop_cam_locked(st);
     st.cam_seq += 1;
-    let Some((venv_py, cam_script)) = resolve_cam_worker() else {
-        return;
+    let Some((py, cam_script)) = resolve_cam_worker() else {
+        eprintln!("airdrop-byhand: no camera worker (airdrop-cam.py + python) found");
+        return false;
     };
-    if let Ok(child) = Command::new(venv_py)
+    match Command::new(py)
         .arg(cam_script)
         .arg(mode)
         .arg(timeout_secs.to_string())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(Stdio::inherit())
         .spawn()
     {
-        st.cam_child = Some(child);
+        Ok(child) => {
+            st.cam_child = Some(child);
+            true
+        }
+        Err(e) => {
+            eprintln!("airdrop-byhand: cannot start camera worker: {e}");
+            false
+        }
     }
+}
+
+/// Quote a string for the remote `sh` that `adb shell` runs. adb joins its
+/// arguments with spaces, so an unquoted URL such as `https://x/$(id)` or
+/// `https://x/a;reboot` would be executed on the phone.
+fn sh_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "'\\''"))
 }
 
 fn wake_phone_hidden_cam(kind: Option<&str>, url: Option<&str>) {
@@ -365,14 +659,14 @@ fn wake_phone_hidden_cam(kind: Option<&str>, url: Option<&str>) {
         "am",
         "start-foreground-service",
         "-n",
-        "vn.typhon.airdrop/.AirDropCamService",
+        PHONE_CAM_SERVICE,
         "--ez",
         "receive_mode",
         "true",
     ]);
     if kind == Some("url") {
         if let Some(u) = url {
-            cmd.args(["--es", "pending_url", u]);
+            cmd.args(["--es".to_string(), "pending_url".to_string(), sh_quote(u)]);
         }
     }
     let _ = cmd.stdout(Stdio::null()).stderr(Stdio::null()).spawn();
@@ -387,7 +681,16 @@ fn open_url_on_pc(target: &str) {
 }
 
 fn send_json(stream: &mut TcpStream, code: u16, body: &str) {
-    let status = if code == 200 { "200 OK" } else { "400 Bad Request" };
+    let status = match code {
+        200 => "200 OK",
+        403 => "403 Forbidden",
+        404 => "404 Not Found",
+        411 => "411 Length Required",
+        413 => "413 Payload Too Large",
+        429 => "429 Too Many Requests",
+        500 => "500 Internal Server Error",
+        _ => "400 Bad Request",
+    };
     let resp = format!(
         "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
@@ -399,12 +702,24 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
 
+    let Ok(peer) = stream.peer_addr().map(|a| a.ip()) else { return };
+    if !is_lan_source(peer) {
+        // Never serve hosts outside the local network.
+        return;
+    }
+    let served_ip = stream
+        .local_addr()
+        .map(|a| a.ip().to_string())
+        .unwrap_or_else(|_| get_local_ip());
+
     let mut reader = BufReader::new(match stream.try_clone() {
         Ok(s) => s,
         Err(_) => return,
     });
     let mut req_line = String::new();
-    if reader.read_line(&mut req_line).unwrap_or(0) == 0 {
+    if read_line_limited(&mut reader, &mut req_line, MAX_HEADER_LINE).unwrap_or(0) == 0
+        || !req_line.ends_with('\n')
+    {
         return;
     }
     let parts: Vec<&str> = req_line.split_whitespace().collect();
@@ -415,24 +730,153 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
     let target = parts[1];
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
 
-    let mut content_length: usize = 0;
+    let mut content_length: Option<u64> = None;
     let mut is_chunked = false;
-    loop {
+    let mut headers_ok = false;
+    for _ in 0..MAX_HEADERS {
         let mut h = String::new();
-        if reader.read_line(&mut h).unwrap_or(0) == 0 || h == "\r\n" || h == "\n" {
+        let n = read_line_limited(&mut reader, &mut h, MAX_HEADER_LINE).unwrap_or(0);
+        if n == 0 || !h.ends_with('\n') {
+            break;
+        }
+        if h == "\r\n" || h == "\n" {
+            headers_ok = true;
             break;
         }
         let low = h.to_ascii_lowercase();
         if let Some(v) = low.strip_prefix("content-length:") {
-            content_length = v.trim().parse().unwrap_or(0);
+            content_length = v.trim().parse().ok();
         } else if low.starts_with("transfer-encoding:") && low.contains("chunked") {
             is_chunked = true;
         }
     }
+    if !headers_ok {
+        send_json(&mut stream, 400, "{\"ok\":false,\"error\":\"bad_headers\"}");
+        return;
+    }
 
     let cfg = load_config();
 
+    // ---- Authorization ----
+    // loopback: local tools, the camera worker and the phone over USB (adb reverse).
+    // LAN: must present / have recently presented a pair key (unless disabled).
+    let local = is_loopback(peer);
+    let key = query_param(query, "key").unwrap_or_default();
+    if !local && !key.is_empty() && path != "/api/pair" {
+        if is_valid_pair_key(&key) {
+            state.lock().unwrap().trusted.insert(peer, Instant::now() + TRUST_TTL);
+        } else {
+            send_json(&mut stream, 403, "{\"ok\":false,\"error\":\"unpaired\"}");
+            return;
+        }
+    }
+    let trusted = local || !cfg.require_pairing || {
+        let mut st = state.lock().unwrap();
+        let now = Instant::now();
+        st.trusted.retain(|_, exp| *exp > now);
+        st.trusted.contains_key(&peer)
+    };
+    let public_path = matches!((method, path), ("GET", "/api/ping") | ("GET", "/api/status") | ("POST", "/api/pair"));
+    let local_only_path = matches!(path, "/api/pc-start-send" | "/api/pc-stop-cam" | "/api/cam-event");
+    if (local_only_path && !local) || (!public_path && !trusted) {
+        send_json(&mut stream, 403, "{\"ok\":false,\"error\":\"unpaired\"}");
+        return;
+    }
+
     match (method, path) {
+        ("POST", "/api/pair") => {
+            if !cfg.enabled {
+                send_json(&mut stream, 200, "{\"ok\":false,\"disabled\":true}");
+                return;
+            }
+            let phone_key = sanitize_token(&key, 64);
+            if phone_key.is_empty() {
+                send_json(&mut stream, 400, "{\"ok\":false,\"error\":\"missing_key\"}");
+                return;
+            }
+            let id = (peer, phone_key.clone());
+            let pre_approved = {
+                let mut st = state.lock().unwrap();
+                let now = Instant::now();
+                st.pair_approved.retain(|_, exp| *exp > now);
+                st.pair_approved.remove(&id).is_some()
+            };
+            if !pre_approved {
+                // One confirmation dialog at a time; stops a LAN host from flooding dialogs.
+                if PAIRING_IN_PROGRESS.swap(true, Ordering::SeqCst) {
+                    send_json(&mut stream, 429, "{\"ok\":false,\"error\":\"busy\"}");
+                    return;
+                }
+                // The dialog runs on its own thread: the phone's request times out
+                // after ~2 s, so an approval is remembered for its next attempt.
+                let (tx, rx) = std::sync::mpsc::channel();
+                let st2 = Arc::clone(&state);
+                let id2 = id.clone();
+                thread::spawn(move || {
+                    let ok = confirm_pairing(id2.0, &id2.1);
+                    if ok {
+                        st2.lock().unwrap().pair_approved.insert(id2, Instant::now() + Duration::from_secs(300));
+                    }
+                    PAIRING_IN_PROGRESS.store(false, Ordering::SeqCst);
+                    let _ = tx.send(ok);
+                });
+                match rx.recv_timeout(Duration::from_millis(1500)) {
+                    Ok(true) => {
+                        state.lock().unwrap().pair_approved.remove(&id);
+                    }
+                    Ok(false) => {
+                        send_json(&mut stream, 403, "{\"ok\":false,\"error\":\"rejected\"}");
+                        return;
+                    }
+                    Err(_) => {
+                        send_json(&mut stream, 403, "{\"ok\":false,\"error\":\"pending_confirmation\"}");
+                        return;
+                    }
+                }
+            }
+            let Some(pair_key) = random_hex(16) else {
+                send_json(&mut stream, 500, "{\"ok\":false,\"error\":\"rng\"}");
+                return;
+            };
+            if store_pair_key(&pair_key, &phone_key, peer).is_err() {
+                send_json(&mut stream, 500, "{\"ok\":false,\"error\":\"store\"}");
+                return;
+            }
+            state.lock().unwrap().trusted.insert(peer, Instant::now() + TRUST_TTL);
+            let body = format!(
+                "{{\"ok\":true,\"pc\":{},\"ip\":{},\"port\":{HTTP_PORT},\"pair_key\":{}}}",
+                json_escape(&cfg.device_name),
+                json_escape(&served_ip),
+                json_escape(&pair_key)
+            );
+            send_json(&mut stream, 200, &body);
+        }
+        ("GET", "/api/ping") | ("GET", "/api/status") if !trusted => {
+            // Unpaired peers only learn that the service exists (enough for discovery).
+            let st = state.lock().unwrap();
+            let body = format!(
+                "{{\"ok\":true,\"service\":\"AirDrop ByHand\",\"pc\":{},\"ip\":{},\"mode\":{},\"enabled\":{},\"paired\":false,\"pending_kind\":null,\"pending_files\":[],\"pending_url\":null,\"transfer_now\":false}}",
+                json_escape(&cfg.device_name),
+                json_escape(&served_ip),
+                json_escape(&st.mode),
+                cfg.enabled
+            );
+            send_json(&mut stream, 200, &body);
+        }
+        ("GET", "/api/wait-release") => {
+            // Long poll used by the Android AirDropCamService after /api/phone-fist:
+            // returns as soon as the PC user shows an open hand (five_receive).
+            let deadline = Instant::now() + Duration::from_secs(15);
+            let mut now_flag = false;
+            while Instant::now() < deadline {
+                if state.lock().unwrap().transfer_now {
+                    now_flag = true;
+                    break;
+                }
+                thread::sleep(Duration::from_millis(120));
+            }
+            send_json(&mut stream, 200, &format!("{{\"ok\":true,\"transfer_now\":{now_flag}}}"));
+        }
         ("GET", "/api/ping") | ("GET", "/api/status") => {
             let st = state.lock().unwrap();
             let files_json: Vec<String> = st
@@ -446,7 +890,7 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
             let body = format!(
                 "{{\"ok\":true,\"service\":\"AirDrop ByHand\",\"pc\":{},\"ip\":{},\"mode\":{},\"enabled\":{},\"pending_kind\":{},\"pending_files\":[{}],\"pending_url\":{},\"transfer_now\":{}}}",
                 json_escape(&cfg.device_name),
-                json_escape(&get_local_ip()),
+                json_escape(&served_ip),
                 json_escape(&st.mode),
                 cfg.enabled,
                 kind_json,
@@ -515,8 +959,11 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
             let mut st = state.lock().unwrap();
             st.mode = "waiting_receive".into();
             st.transfer_now = false;
-            spawn_cam_locked(&mut st, "waiting_receive", cfg.cam_timeout_secs);
-            send_json(&mut stream, 200, "{\"ok\":true}");
+            let cam = spawn_cam_locked(&mut st, "waiting_receive", cfg.cam_timeout_secs);
+            if !cam {
+                st.mode = "idle".into();
+            }
+            send_json(&mut stream, 200, &format!("{{\"ok\":true,\"camera\":{cam}}}"));
         }
         ("POST", "/api/pc-start-send") => {
             if !cfg.enabled {
@@ -529,8 +976,11 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
             st.pending_files.clear();
             st.pending_url = None;
             st.transfer_now = false;
-            spawn_cam_locked(&mut st, "sending", cfg.cam_timeout_secs);
-            send_json(&mut stream, 200, "{\"ok\":true}");
+            let cam = spawn_cam_locked(&mut st, "sending", cfg.cam_timeout_secs);
+            if !cam {
+                st.mode = "idle".into();
+            }
+            send_json(&mut stream, 200, &format!("{{\"ok\":true,\"camera\":{cam}}}"));
         }
         ("POST", "/api/pc-stop-cam") => {
             let mut st = state.lock().unwrap();
@@ -600,8 +1050,9 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
                 .find_map(|kv| kv.strip_prefix("url="))
                 .map(url_decode)
                 .unwrap_or_default();
-            if url.is_empty() && content_length > 0 && content_length < 8192 {
-                let mut buf = vec![0u8; content_length];
+            let body_len = content_length.unwrap_or(0) as usize;
+            if url.is_empty() && body_len > 0 && body_len < 8192 {
+                let mut buf = vec![0u8; body_len];
                 if reader.read_exact(&mut buf).is_ok() {
                     url = String::from_utf8_lossy(&buf).trim().to_string();
                 }
@@ -620,53 +1071,37 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
             }
         }
         ("POST", "/api/upload") => {
-            let raw_name = query
-                .split('&')
-                .find_map(|kv| kv.strip_prefix("name="))
-                .map(url_decode)
-                .unwrap_or_else(|| "airdrop_file".into());
-            let safe_name = Path::new(&raw_name)
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("airdrop_file")
-                .to_string();
-            let dest = unique_dest_path(&pc_inbox(&cfg), &safe_name);
-            if let Ok(mut out) = File::create(&dest) {
-                if is_chunked {
-                    loop {
-                        let mut line = String::new();
-                        if reader.read_line(&mut line).unwrap_or(0) == 0 {
-                            break;
-                        }
-                        let hex = line.trim().split(';').next().unwrap_or("0");
-                        let chunk_size = usize::from_str_radix(hex, 16).unwrap_or(0);
-                        if chunk_size == 0 {
-                            let mut crlf = String::new();
-                            let _ = reader.read_line(&mut crlf);
-                            break;
-                        }
-                        let mut buf = vec![0u8; chunk_size];
-                        if reader.read_exact(&mut buf).is_err() {
-                            break;
-                        }
-                        let _ = out.write_all(&buf);
-                        let mut crlf = String::new();
-                        let _ = reader.read_line(&mut crlf);
-                    }
-                } else if content_length > 0 {
-                    let mut rem = content_length;
-                    let mut buf = [0u8; 65536];
-                    while rem > 0 {
-                        let to_read = rem.min(buf.len());
-                        match reader.read(&mut buf[..to_read]) {
-                            Ok(0) | Err(_) => break,
-                            Ok(n) => {
-                                let _ = out.write_all(&buf[..n]);
-                                rem -= n;
-                            }
-                        }
-                    }
+            if !cfg.enabled {
+                send_json(&mut stream, 200, "{\"ok\":false,\"disabled\":true}");
+                return;
+            }
+            let raw_name = query_param(query, "name").unwrap_or_else(|| "airdrop_file".into());
+            let safe_name = sanitize_filename(&raw_name);
+            let max = cfg.max_upload_mb.saturating_mul(1024 * 1024);
+            if !is_chunked && content_length.is_some_and(|l| l > max) {
+                send_json(&mut stream, 413, "{\"ok\":false,\"error\":\"too_large\"}");
+                return;
+            }
+            let (dest, mut out) = match create_unique(&pc_inbox(&cfg), &safe_name) {
+                Ok(v) => v,
+                Err(_) => {
+                    send_json(&mut stream, 500, "{\"ok\":false,\"error\":\"cannot_create\"}");
+                    return;
                 }
+            };
+            let received = receive_body(&mut reader, &mut out, is_chunked, content_length, max)
+                .and_then(|n| out.sync_all().map(|_| n).map_err(|_| "write_failed"));
+            drop(out);
+            if let Err(code) = received {
+                // Never leave a truncated file behind or report success for it.
+                let _ = fs::remove_file(&dest);
+                let http = match code {
+                    "too_large" => 413,
+                    "length_required" => 411,
+                    _ => 400,
+                };
+                send_json(&mut stream, http, &format!("{{\"ok\":false,\"error\":\"{code}\"}}"));
+                return;
             }
             {
                 let mut st = state.lock().unwrap();
@@ -704,33 +1139,41 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
 
 fn main() {
     let state = Arc::new(Mutex::new(AppState::new()));
+    let start_cfg = load_config();
 
     // UDP LAN Discovery responder (supports AirDrop ByHand + legacy Typhon/Isle clients)
-    thread::spawn(|| {
-        if let Ok(sock) = UdpSocket::bind(("0.0.0.0", UDP_PORT)) {
-            let mut buf = [0u8; 256];
-            loop {
-                if let Ok((n, addr)) = sock.recv_from(&mut buf) {
-                    let data = &buf[..n];
-                    if data.windows(22).any(|w| w == b"AIRDROP_BYHAND_DISCOVE")
-                        || data.windows(23).any(|w| w == b"TYPHON_AIRDROP_DISCOVER")
-                        || data.windows(22).any(|w| w == b"ISLE_AIRSHARE_DISCOVER")
-                    {
-                        let cfg = load_config();
-                        if !cfg.enabled {
+    if start_cfg.lan_enabled {
+        thread::spawn(|| {
+            if let Ok(sock) = UdpSocket::bind(("0.0.0.0", UDP_PORT)) {
+                let mut buf = [0u8; 256];
+                loop {
+                    if let Ok((n, addr)) = sock.recv_from(&mut buf) {
+                        if !is_lan_source(addr.ip()) {
                             continue;
                         }
-                        let resp = format!(
-                            "{{\"host\":{},\"port\":{HTTP_PORT},\"name\":{},\"service\":\"AirDrop ByHand\"}}",
-                            json_escape(&get_local_ip()),
-                            json_escape(&cfg.device_name)
-                        );
-                        let _ = sock.send_to(resp.as_bytes(), addr);
+                        let data = &buf[..n];
+                        if data.windows(22).any(|w| w == b"AIRDROP_BYHAND_DISCOVE")
+                            || data.windows(23).any(|w| w == b"TYPHON_AIRDROP_DISCOVER")
+                            || data.windows(22).any(|w| w == b"ISLE_AIRSHARE_DISCOVER")
+                        {
+                            let cfg = load_config();
+                            if !cfg.enabled {
+                                continue;
+                            }
+                            // Answer with the address on the requester's network,
+                            // not the default-route address.
+                            let resp = format!(
+                                "{{\"host\":{},\"port\":{HTTP_PORT},\"name\":{},\"service\":\"AirDrop ByHand\"}}",
+                                json_escape(&local_ip_for(addr.ip())),
+                                json_escape(&cfg.device_name)
+                            );
+                            let _ = sock.send_to(resp.as_bytes(), addr);
+                        }
                     }
                 }
             }
-        }
-    });
+        });
+    }
 
     // ADB reverse loop
     thread::spawn(|| loop {
@@ -773,13 +1216,39 @@ fn main() {
             st.pending_files.clear();
             st.pending_url = None;
             st.transfer_now = false;
-            spawn_cam_locked(&mut st, "sending", cfg.cam_timeout_secs);
+            if !spawn_cam_locked(&mut st, "sending", cfg.cam_timeout_secs) {
+                st.mode = "idle".into();
+            }
         }
     });
 
-    let listener = TcpListener::bind(("0.0.0.0", HTTP_PORT)).expect("bind 5890");
+    let bind_ip = if start_cfg.lan_enabled { "0.0.0.0" } else { "127.0.0.1" };
+    let listener = match TcpListener::bind((bind_ip, HTTP_PORT)) {
+        Ok(l) => l,
+        Err(e) => {
+            // Exit non-zero so systemd's Restart=on-failure retries (port busy at login).
+            eprintln!("airdrop-byhand: cannot bind {bind_ip}:{HTTP_PORT}: {e}");
+            std::process::exit(1);
+        }
+    };
     for stream in listener.incoming().flatten() {
+        // Bounded concurrency: each connection is a thread; refuse floods.
+        if ACTIVE_CONNS.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS {
+            ACTIVE_CONNS.fetch_sub(1, Ordering::SeqCst);
+            drop(stream);
+            continue;
+        }
         let st = Arc::clone(&state);
-        thread::spawn(move || handle_client(stream, st));
+        thread::spawn(move || {
+            // Decrement even if the handler panics.
+            struct Guard;
+            impl Drop for Guard {
+                fn drop(&mut self) {
+                    ACTIVE_CONNS.fetch_sub(1, Ordering::SeqCst);
+                }
+            }
+            let _g = Guard;
+            handle_client(stream, st);
+        });
     }
 }

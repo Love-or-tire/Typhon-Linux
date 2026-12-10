@@ -39,6 +39,10 @@ def load_airdrop_cfg() -> dict:
         "inbox_dir": os.path.expanduser("~/Downloads/AirDrop ByHand"),
         "auto_open_images": True,
         "device_name": open("/etc/hostname").read().strip() if os.path.exists("/etc/hostname") else "Typhon",
+        # Must match the daemon defaults (typhon-airdrop-byhand Config::default).
+        "lan_enabled": True,
+        "require_pairing": True,
+        "max_upload_mb": 4096,
     }
     if os.path.exists(CFG_PATH):
         try:
@@ -168,6 +172,22 @@ class TyphonIslandSettingsWindow(Adw.ApplicationWindow):
                 "Cho phép điện thoại tìm thấy máy Typhon qua Wi-Fi LAN (cổng 5890/5891) & USB ADB",
                 self.cfg["enabled"],
                 lambda v: self._update_cfg("enabled", v),
+            )
+        )
+        cfg_card.append(
+            self._row_switch(
+                "Cho phép qua Wi-Fi LAN",
+                "Tắt để chỉ nhận qua cáp USB (ADB). Cần khởi động lại dịch vụ để áp dụng.",
+                self.cfg["lan_enabled"],
+                lambda v: self._update_cfg("lan_enabled", v),
+            )
+        )
+        cfg_card.append(
+            self._row_switch(
+                "Bắt buộc ghép đôi thiết bị",
+                "Điện thoại lạ trong mạng phải được bạn bấm Cho phép trước khi gửi/nhận. Không nên tắt.",
+                self.cfg["require_pairing"],
+                lambda v: self._update_cfg("require_pairing", v),
             )
         )
         cfg_card.append(

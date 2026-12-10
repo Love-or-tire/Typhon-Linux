@@ -5,24 +5,49 @@ Only runs while camera is needed (~25-30s), freeing 100% of OpenCV/MediaPipe RAM
 import math
 import sys
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
-import cv2
-import mediapipe as mp
-from mediapipe.tasks import python as mp_python
-from mediapipe.tasks.python import vision
-
 MODEL_PATH = Path(__file__).resolve().parent / "hand_landmarker.task"
 API_BASE = "http://127.0.0.1:5890"
+VALID_MODES = ("sending", "waiting_receive")
 
 
 def post_event(ev: str) -> None:
     try:
-        req = urllib.request.Request(f"{API_BASE}/api/cam-event?ev={ev}", method="POST", data=b"")
+        q = urllib.parse.quote(ev, safe="")
+        req = urllib.request.Request(f"{API_BASE}/api/cam-event?ev={q}", method="POST", data=b"")
         urllib.request.urlopen(req, timeout=1.5).read()
     except Exception:
         pass
+
+
+# Heavy deps are imported after post_event exists, so a missing package
+# (the 1.0.0 ISO ships no .venv) resets the daemon/UI instead of leaving
+# the island stuck in "camera on".
+try:
+    import cv2
+    import mediapipe as mp
+    from mediapipe.tasks import python as mp_python
+    from mediapipe.tasks.python import vision
+except Exception as exc:  # ImportError or a broken binary wheel
+    print(f"airdrop-cam: missing dependency: {exc}", file=sys.stderr)
+    post_event("off")
+    sys.exit(2)
+
+
+def open_camera():
+    """Try the first few V4L2 indices; laptops with IR cameras often expose
+    the RGB sensor at index 1 or 2."""
+    for idx in (0, 1, 2):
+        cap = cv2.VideoCapture(idx)
+        if cap.isOpened():
+            ok, _ = cap.read()
+            if ok:
+                return cap
+        cap.release()
+    return None
 
 
 def classify_hand(landmarks) -> str:
@@ -44,7 +69,15 @@ def classify_hand(landmarks) -> str:
 
 def main() -> None:
     mode = sys.argv[1] if len(sys.argv) > 1 else "sending"
-    timeout_sec = float(sys.argv[2]) if len(sys.argv) > 2 else 30.0
+    if mode not in VALID_MODES:
+        print(f"airdrop-cam: unknown mode {mode!r}", file=sys.stderr)
+        post_event("off")
+        sys.exit(2)
+    try:
+        timeout_sec = float(sys.argv[2]) if len(sys.argv) > 2 else 30.0
+    except ValueError:
+        timeout_sec = 30.0
+    timeout_sec = min(max(timeout_sec, 5.0), 120.0)
 
     base_options = mp_python.BaseOptions(model_asset_path=str(MODEL_PATH))
     options = vision.HandLandmarkerOptions(
@@ -62,32 +95,43 @@ def main() -> None:
         post_event("off")
         sys.exit(1)
 
-    cap = cv2.VideoCapture(0)
+    cap = open_camera()
+    if cap is None:
+        # Tell the daemon the camera is off, or its UI keeps showing "camera on".
+        print("airdrop-cam: no usable camera", file=sys.stderr)
+        landmarker.close()
+        post_event("off")
+        return
     cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, 320)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 240)
     cap.set(cv2.CAP_PROP_FPS, 30)
-    if not cap.isOpened():
-        # Tell the daemon the camera is off, or its UI keeps showing "camera on".
-        landmarker.close()
-        post_event("off")
-        return
 
     deadline = time.monotonic() + timeout_sec
     armed_five_at = 0.0
     last_g = "NEUTRAL"
     consec = 0
+    last_ts = -1
+    read_failures = 0
 
     try:
         while time.monotonic() < deadline:
             ok, frame = cap.read()
             if not ok:
+                read_failures += 1
+                if read_failures > 150:  # ~5 s without frames: camera gone
+                    print("airdrop-cam: camera stopped delivering frames", file=sys.stderr)
+                    break
                 time.sleep(0.03)
                 continue
+            read_failures = 0
 
             rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             mp_img = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
-            res = landmarker.detect_for_video(mp_img, int(time.monotonic() * 1000))
+            # detect_for_video() raises if timestamps are not strictly increasing.
+            ts = max(int(time.monotonic() * 1000), last_ts + 1)
+            last_ts = ts
+            res = landmarker.detect_for_video(mp_img, ts)
             now = time.monotonic()
 
             if res.hand_landmarks:
