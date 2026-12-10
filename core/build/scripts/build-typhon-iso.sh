@@ -304,14 +304,34 @@ mv "$KERNEL.signed" "$KERNEL"
 install -Dm644 "$KEY_DIR/typhon-mok.der" "$ISO_DIR/typhon-mok.der"
 install -Dm644 "$KEY_DIR/typhon-mok.der" "$ROOTFS/usr/share/typhon/typhon-mok.der"
 
-cp "$KERNEL" "$ISO_DIR/casper/vmlinuz"
-cp "$INITRD" "$ISO_DIR/casper/initrd"
+# With Secure Boot on, firmware trusts only Microsoft-signed shim -> Canonical-signed GRUB ->
+# a kernel signed by Canonical or an enrolled MOK. A fresh PC has no Typhon MOK yet, so the
+# live ISO boots Ubuntu's signed generic kernel when one is installed; the installed system
+# keeps the MOK-signed Typhon kernel above.
+LIVE_KERNEL="$KERNEL"; LIVE_INITRD="$INITRD"
+if [ "${TYPHON_SECUREBOOT:-0}" = 1 ]; then
+  GENERIC=$(ls -1 "$ROOTFS"/boot/vmlinuz-*-generic 2>/dev/null | sort -V | tail -n 1 || true)
+  if [ -n "$GENERIC" ] && [ -f "$ROOTFS/boot/initrd.img-${GENERIC##*/vmlinuz-}" ]; then
+    LIVE_KERNEL="$GENERIC"; LIVE_INITRD="$ROOTFS/boot/initrd.img-${GENERIC##*/vmlinuz-}"
+  else
+    echo "CẢNH BÁO: không có kernel generic đã ký; ISO chỉ boot Secure Boot khi đã enroll typhon-mok.der" >&2
+  fi
+fi
+cp "$LIVE_KERNEL" "$ISO_DIR/casper/vmlinuz"
+cp "$LIVE_INITRD" "$ISO_DIR/casper/initrd"
+
+# Signed GRUB finds the ISO by this file; the 1.0.0 ISO had it, the script did not.
+mkdir -p "$ISO_DIR/.disk"
+echo "Typhon 1.0.0 amd64" > "$ISO_DIR/.disk/info"
 
 mksquashfs "$ROOTFS" "$ISO_DIR/casper/filesystem.squashfs" \
   -comp zstd -Xcompression-level 12 -b 1M -noappend -processors "$(nproc)"
 printf "%s" "$(du -sx --block-size=1 "$ROOTFS" | cut -f1)" > "$ISO_DIR/casper/filesystem.size"
 
 cat > "$ISO_DIR/boot/grub/grub.cfg" <<'EOF'
+insmod all_video
+set gfxpayload=keep
+search --no-floppy --set=root --file /.disk/info
 set timeout=3
 set default=0
 
@@ -324,10 +344,56 @@ menuentry "Typhon 1.0.0 (Chế độ đồ họa an toàn)" {
     linux /casper/vmlinuz boot=casper nomodeset quiet splash ---
     initrd /casper/initrd
 }
+
+# No boot animation, every boot message on screen: use this when boot hangs on the logo.
+menuentry "Typhon 1.0.0 (Chẩn đoán khởi động, hiện log)" {
+    linux /casper/vmlinuz boot=casper plymouth.enable=0 systemd.show_status=1 ---
+    initrd /casper/initrd
+}
+
+menuentry "Typhon 1.0.0 — TyHelp Recovery Console (Root Repair)" {
+    linux /casper/vmlinuz boot=casper systemd.unit=rescue.target ---
+    initrd /casper/initrd
+}
 EOF
 
 echo "=== [6/7] Tạo file ISO boot UEFI + BIOS ($ISO_NAME) ==="
-grub-mkrescue -o "$OUT_DIR/$ISO_NAME" "$ISO_DIR" -- -volid "TYPHON_1_0_0"
+if [ "${TYPHON_SECUREBOOT:-0}" != 1 ]; then
+  grub-mkrescue -o "$OUT_DIR/$ISO_NAME" "$ISO_DIR" -- -volid "TYPHON_1_0_0"
+else
+  # Secure Boot ISO: shim (Microsoft-signed) + Canonical-signed GRUB in the EFI image,
+  # GRUB BIOS core for legacy boot, hybrid so it also works written to a USB stick.
+  apt-get install -y --no-install-recommends shim-signed grub-efi-amd64-signed grub-pc-bin dosfstools mtools xorriso
+  pick() { for f in "$@"; do [ -f "$f" ] && { echo "$f"; return; }; done; echo "Thiếu: $*" >&2; exit 1; }
+  SHIM=$(pick /usr/lib/shim/shimx64.efi.signed.latest /usr/lib/shim/shimx64.efi.signed)
+  MOKMGR=$(pick /usr/lib/shim/mmx64.efi.signed /usr/lib/shim/mmx64.efi)
+  SGRUB=$(pick /usr/lib/grub/x86_64-efi-signed/gcdx64.efi.signed)
+
+  EFI_IMG="$WORK_DIR/efiboot.img"
+  rm -f "$EFI_IMG"
+  mkfs.vfat -C "$EFI_IMG" 10240 >/dev/null
+  mmd -i "$EFI_IMG" ::/EFI ::/EFI/BOOT ::/EFI/ubuntu
+  mcopy -i "$EFI_IMG" "$SHIM" ::/EFI/BOOT/BOOTX64.EFI
+  mcopy -i "$EFI_IMG" "$SGRUB" ::/EFI/BOOT/grubx64.efi
+  mcopy -i "$EFI_IMG" "$MOKMGR" ::/EFI/BOOT/mmx64.efi
+  # Fallback in case the signed GRUB looks under /EFI/ubuntu for its first config.
+  printf 'search --no-floppy --set=root --file /.disk/info\nset prefix=($root)/boot/grub\nconfigfile $prefix/grub.cfg\n' > "$WORK_DIR/efi-grub.cfg"
+  mcopy -i "$EFI_IMG" "$WORK_DIR/efi-grub.cfg" ::/EFI/ubuntu/grub.cfg
+  mcopy -i "$EFI_IMG" "$WORK_DIR/efi-grub.cfg" ::/EFI/BOOT/grub.cfg
+
+  grub-mkstandalone -O i386-pc --format=i386-pc --install-modules="linux normal iso9660 biosdisk search part_msdos part_gpt all_video" \
+    --modules="linux normal iso9660 biosdisk search" --locales="" --fonts="" \
+    -o "$WORK_DIR/core.img" "boot/grub/grub.cfg=$ISO_DIR/boot/grub/grub.cfg"
+  cat /usr/lib/grub/i386-pc/cdboot.img "$WORK_DIR/core.img" > "$WORK_DIR/bios.img"
+
+  xorriso -as mkisofs -iso-level 3 -full-iso9660-filenames -volid "TYPHON_1_0_0" \
+    -eltorito-boot boot/grub/bios.img -no-emul-boot -boot-load-size 4 -boot-info-table \
+    --eltorito-catalog boot/grub/boot.cat --grub2-boot-info --grub2-mbr /usr/lib/grub/i386-pc/boot_hybrid.img \
+    -eltorito-alt-boot -e EFI/efiboot.img -no-emul-boot \
+    -append_partition 2 0xef "$EFI_IMG" \
+    -output "$OUT_DIR/$ISO_NAME" \
+    -graft-points "$ISO_DIR" /boot/grub/bios.img="$WORK_DIR/bios.img" /EFI/efiboot.img="$EFI_IMG"
+fi
 
 echo "=== [7/7] Tạo SHA256SUMS & Ký số GPG bản phát hành Typhon 1.0.0 ==="
 cd "$OUT_DIR"
