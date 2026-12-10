@@ -366,7 +366,7 @@ vì nút thắt là kiểm thử trên phần cứng và review, không phải t
 
 | Tháng | Nội dung | Tiêu chí ra (phải đạt hết mới sang tháng sau) |
 |---|---|---|
-| **M1** (01/2027) | G1 (workspace chung, CI lint + test), B2 (gói `typhon-desktop`), SEC1, SEC2, SEC4, SEC6, gỡ snapd khỏi ảnh, sửa Plymouth trong VM | Bản **1.0.1** được dựng bằng script đã sửa. VM test 1–3 đạt. ShareByHand tắt mặc định, có token. Telemetry tắt mặc định |
+| **M1** (01/2027) | G1 (workspace chung, CI lint + test), B2 (gói `typhon-desktop`), SEC1, SEC2, SEC4, SEC6, gỡ snapd khỏi ảnh, sửa Plymouth trong VM | Bản **1.0.1** được dựng bằng script đã sửa. VM test 1–3 đạt. ShareByHand có khóa ghép đôi. Telemetry bật mặc định, tắt được trong TyHelp (quyết định của chủ dự án) |
 | **M2** | B1 `typhon-build` (vẫn trên nền Ubuntu, từ danh sách gói), T1 `typhon-vmtest` chạy hằng đêm | Hai lần build từ cùng một commit cho cùng danh sách gói. Có báo cáo VM test hằng đêm |
 | **M3** | P1 `typhon-pkgd` (backend flatpak + PackageKit), P2 CLI `typhon` | VM test 4 đạt. Không còn `pkexec bash -c` trong mã gói |
 | **M4** | P3 `typhon-center` (gtk4-rs), H1 + H2 TyHelp bằng Rust, xóa toàn bộ Python trong `app-center/` và `tyhelp/` | Bản **1.1.0**: Center và TyHelp đủ tính năng như bản Python. Đạt checklist phần cứng thật |
