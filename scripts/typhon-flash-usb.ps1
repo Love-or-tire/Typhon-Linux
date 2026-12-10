@@ -3,6 +3,9 @@
 # Recommended: save this file, then run:  powershell -ExecutionPolicy Bypass -File .\typhon-flash-usb.ps1
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $ErrorActionPreference = "Stop"
+# Windows PowerShell 5.1 redraws the progress bar per chunk, which makes a 1.9 GB
+# Invoke-WebRequest many times slower; hide it.
+$ProgressPreference = "SilentlyContinue"
 
 $Repo           = "Love-or-tire/Typhon-Linux"
 $Tag            = "v1.0.0"
@@ -22,6 +25,11 @@ Write-Host ""
 # Writing a raw disk image needs Administrator; ask once, forwarding the same arguments.
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) {
+    if (-not $PSCommandPath) {
+        # Run through "irm | iex" there is no file to relaunch elevated.
+        Write-Host "Save this script to a file and run it from an Administrator PowerShell." -ForegroundColor Red
+        exit 1
+    }
     Write-Host "Requesting Administrator rights..." -ForegroundColor Yellow
     $argList = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ('"' + $PSCommandPath + '"'))
     if ($args.Count -gt 0) { $argList += $args }
@@ -47,7 +55,10 @@ if (-not $iso) {
             # Retry loop: one dropped connection must not leave a truncated part behind.
             for ($attempt = 1; ; $attempt++) {
                 try {
-                    Invoke-WebRequest -Uri "$Base/typhon-1.0.0-amd64.iso.$p" -OutFile $dest -UseBasicParsing
+                    # Download to .tmp first: a part only gets its final name once complete,
+                    # so a re-run never skips a truncated file.
+                    Invoke-WebRequest -Uri "$Base/typhon-1.0.0-amd64.iso.$p" -OutFile "$dest.tmp" -UseBasicParsing
+                    Move-Item -Force "$dest.tmp" $dest
                     break
                 } catch {
                     if ($attempt -ge 5) { throw }

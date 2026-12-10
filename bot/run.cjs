@@ -68,7 +68,13 @@ async function handleIssue(ev) {
   if (author.toLowerCase() === OWNER) return 'skip: maintainer';
   if (/\[bot\]$/i.test(author)) return 'skip: bot';
 
-  const text = [ev.comment && ev.comment.body, issue.title, issue.body].filter(Boolean).join('\n');
+  // issue_comment also fires on pull requests; the bot only serves issues.
+  if (issue.pull_request) return 'skip: pull request';
+
+  // A new comment is judged on its own text, not the whole thread again.
+  const text = ev.comment
+    ? String(ev.comment.body || '')
+    : [issue.title, issue.body].filter(Boolean).join('\n');
   const lang = replyLang(text);
   const key = lang === 'vi' ? 'vi' : 'en';
 
@@ -76,6 +82,9 @@ async function handleIssue(ev) {
     await commentIssue(issue.number, SECRET_WARNING[key]);
     return 'warned: secret';
   }
+
+  // An edited issue was answered when it was opened: only re-check it for secrets.
+  if (ev.action === 'edited') return 'skip: edit (no secret)';
 
   const hit = match(text);
   if (hit) {
@@ -99,7 +108,8 @@ async function handleIssue(ev) {
 
 async function handleDiscussion(ev) {
   const d = ev.discussion;
-  const author = (ev.comment && ev.comment.user && ev.comment.user.login) || 'unknown';
+  const author = (ev.comment && ev.comment.user && ev.comment.user.login) || (d.user && d.user.login) || '';
+  if (!author) return 'skip: unknown author';
   if (author.toLowerCase() === OWNER || /\[bot\]$/i.test(author)) return 'skip: ' + author;
 
   const text = [ev.comment && ev.comment.body, d.title, d.body].filter(Boolean).join('\n');
@@ -109,7 +119,7 @@ async function handleDiscussion(ev) {
   const body = hit ? (hit[key] || hit.en) : FALLBACK[key];
 
   const query = 'mutation($id: ID!, $body: String!) { addDiscussionComment(input: {discussionId: $id, body: $body}) { comment { id } } }';
-  const res = await gh('/graphql', { method: 'POST', body: JSON.stringify({ query: query, variables: { discussionId: d.node_id, body: body } }) });
+  const res = await gh('/graphql', { method: 'POST', body: JSON.stringify({ query: query, variables: { id: d.node_id, body: body } }) });
   if (res.status >= 300 || (res.data && res.data.errors)) console.log('discussion reply failed: ' + JSON.stringify(res.data).slice(0, 300));
 
   if (!hit) {
