@@ -27,7 +27,9 @@ Không cài:
 - `ding`, `tiling-assistant`, `ubuntu-appindicators`: giống từng byte với gói Ubuntu, nên dùng luôn gói Ubuntu.
 - `isled`, `typhon-airdropd`, `typhon-power-guard` và unit của chúng (`isled`, `isle-airshare`,
   `power-guard`): repo chưa có mã nguồn của ba chương trình này.
-- Icon theme `WhiteSur-macOS`: xem cảnh báo trong `core/desktop/LICENSES.md`.
+- Icon theme `WhiteSur-dark` (`icon-theme` trong override): gói Debian không được tải gì lúc build, nên
+  `core/build/scripts/build-typhon-iso.sh` dựng nó từ WhiteSur-icon-theme (commit cố định, kiểm SHA-256).
+  Cài gói lên máy không có theme này thì GNOME dùng icon mặc định.
 
 ## Vì sao đổi uuid của dock và User Themes
 

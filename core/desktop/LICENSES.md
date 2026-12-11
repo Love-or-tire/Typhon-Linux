@@ -80,7 +80,8 @@ Không chép (dpkg ghi nhận là file của gói, theo `/var/lib/dpkg/info/*.li
 
 Không chép, dù được tham chiếu:
 
-- `WhiteSur-macOS` (`icon-theme`): không thuộc gói nào, 8.471 mục (1.028 file thật, khoảng 14 MB).
+- `WhiteSur-macOS` (`icon-theme` của 1.0.0): không thuộc gói nào, 8.471 mục (1.028 file thật, khoảng 14 MB).
+  Từ 1.0.1 được thay bằng `WhiteSur-dark` dựng từ mã nguồn lúc build ISO (cảnh báo 1).
   Đây không phải WhiteSur gốc. Nó là bộ ảnh PNG icon ứng dụng bo góc kiểu macOS, có logo
   thương hiệu của bên thứ ba (Google Chrome, Zoom, Facebook, VLC, LibreOffice, Zalo, Claude...)
   và các icon `um-*` lấy từ ứng dụng trên máy người dựng (`um-zalo`, `um-hunchly-2`,
@@ -88,10 +89,12 @@ Không chép, dù được tham chiếu:
 
 ## Cảnh báo về giấy phép
 
-1. **`WhiteSur-macOS` không nên phân phối như hiện tại.** Logo ứng dụng là nhãn hiệu của chủ sở
-   hữu và không có giấy phép đi kèm. Nên dựng lại từ
-   [WhiteSur-icon-theme](https://github.com/vinceliuice/WhiteSur-icon-theme) (GPL-3.0) lúc build,
-   và bỏ các icon `um-*`.
+1. **`WhiteSur-macOS`: đã xử lý.** Không phân phối bộ PNG này nữa. `build-typhon-iso.sh` xoá
+   nó khỏi image và dựng icon từ mã nguồn
+   [WhiteSur-icon-theme](https://github.com/vinceliuice/WhiteSur-icon-theme) (GPL-3.0), commit
+   cố định, kiểm SHA-256, cài bằng `install.sh` của upstream. Theme dùng là `WhiteSur-dark`
+   (`icon-theme` trong `99-typhon-defaults.gschema.override`). Toàn văn GPL-3.0 được cài vào
+   `/usr/share/doc/whitesur-icon-theme/copyright`.
 2. **`Typhon-Crimson`: đã xử lý.** Chủ dự án là tác giả hình vẽ và phát hành theo MIT
    (© 2026 Love-or-tire).
 3. **`WhiteSur-Dark-red`: đã xử lý.** Đã thêm `COPYING` (MIT) của

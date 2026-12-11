@@ -322,6 +322,41 @@ EOF
   ln -sf ../airdrop-byhand.service "$ROOTFS/etc/skel/.config/systemd/user/graphical-session.target.wants/airdrop-byhand.service"
 fi
 
+# Icon theme: WhiteSur from upstream source, never the builder's /usr/share/icons/WhiteSur-macOS
+# (1.0.0 shipped that: PNG app logos of third parties and um-* icons from the builder's apps, see
+# core/desktop/LICENSES.md). Pinned to a commit and checked by SHA-256; GitHub keeps commit
+# archives byte-stable. The Debian package cannot do this, since a package build must not download.
+# install.sh makes WhiteSur, WhiteSur-light and WhiteSur-dark (the default macOS style, Apple
+# logo); icon-theme in 99-typhon-defaults.gschema.override must name one of them.
+WHITESUR_ICONS_COMMIT="${WHITESUR_ICONS_COMMIT:-73d8040da51a9ed74e47c7366e7e9ff437601a5c}" # tag 2026-09-10
+WHITESUR_ICONS_SHA256="${WHITESUR_ICONS_SHA256:-96661649071d8a9664b40d42abea75286175234473106156e9a4b25f54e6cb0c}"
+ICON_THEME="$(sed -n "s/^icon-theme='\(.*\)'\$/\1/p" "$OVERRIDE" | head -n 1)"
+case "$ICON_THEME" in
+  WhiteSur|WhiteSur-light|WhiteSur-dark) ;;
+  *) echo "LỖI: icon-theme='$ICON_THEME' trong $OVERRIDE không phải tên install.sh của WhiteSur tạo ra" >&2; exit 1 ;;
+esac
+command -v curl >/dev/null || apt-get install -y --no-install-recommends curl ca-certificates
+command -v gtk-update-icon-cache >/dev/null || apt-get install -y --no-install-recommends gtk-update-icon-cache
+ICONS_TMP="${WORK_DIR:?}/whitesur-icons"
+rm -rf "$ICONS_TMP"
+mkdir -p "$ICONS_TMP"
+curl -fsSL --retry 3 -o "$ICONS_TMP/src.tar.gz" \
+  "https://github.com/vinceliuice/WhiteSur-icon-theme/archive/$WHITESUR_ICONS_COMMIT.tar.gz"
+echo "$WHITESUR_ICONS_SHA256  $ICONS_TMP/src.tar.gz" | sha256sum -c - || \
+  { echo "LỖI: SHA-256 của WhiteSur-icon-theme không khớp" >&2; exit 1; }
+tar -xzf "$ICONS_TMP/src.tar.gz" -C "$ICONS_TMP" --strip-components=1
+ICONS_DIR="${ROOTFS:?}/usr/share/icons"
+rm -rf "$ICONS_DIR/WhiteSur-macOS" "$ICONS_DIR/WhiteSur" "$ICONS_DIR/WhiteSur-light" "$ICONS_DIR/WhiteSur-dark"
+bash "$ICONS_TMP/install.sh" -d "$ICONS_DIR"
+install -Dm644 "$ICONS_TMP/COPYING" "$ROOTFS/usr/share/doc/whitesur-icon-theme/copyright"
+rm -rf "$ICONS_TMP"
+[ -f "$ICONS_DIR/$ICON_THEME/index.theme" ] || { echo "LỖI: install.sh không tạo $ICON_THEME" >&2; exit 1; }
+# dconf defaults copied from the host win over the schema override; point them at the new theme.
+for f in "$ROOTFS"/etc/dconf/db/local.d/*; do
+  if [ -f "$f" ]; then sed -i "s/^icon-theme=.*/icon-theme='$ICON_THEME'/" "$f"; fi
+done
+echo "Icon theme: $ICON_THEME (WhiteSur-icon-theme $WHITESUR_ICONS_COMMIT)"
+
 echo "=== [4/7] Chroot: Gỡ toàn bộ app bảo mật & chỉnh sửa chuyên nghiệp, cập nhật Plymouth & initramfs ==="
 
 chroot "$ROOTFS" /bin/bash -e <<'CHROOT_EOF'
