@@ -6,7 +6,7 @@ After=graphical-session.target pipewire.service
 
 [Service]
 Type=simple
-ExecStart=%h/.local/bin/typhon-power-guard
+ExecStart=/usr/libexec/typhon/typhon-power-guard
 Restart=on-failure
 RestartSec=3
 

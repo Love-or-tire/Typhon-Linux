@@ -5,7 +5,7 @@ After=graphical-session.target
 
 [Service]
 Environment=GDK_BACKEND=x11
-ExecStart=%h/Projects/macos-window-system/mutter-x11-frames-macos
+ExecStart=/usr/libexec/typhon/mutter-x11-frames-macos
 Restart=on-failure
 RestartSec=2
 

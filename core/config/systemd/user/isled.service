@@ -1,6 +1,6 @@
 [Unit]
 Description=Isle background service
-Documentation=file://%h/.local/share/doc/isle/README.md
+Documentation=https://github.com/zickrian/isle
 PartOf=graphical-session.target
 After=graphical-session.target
 # Never given up on for good: no start limit; a crash loop slows down instead (RestartSteps).
@@ -9,7 +9,7 @@ StartLimitIntervalSec=0
 [Service]
 Type=dbus
 BusName=io.github.zickrian.isle.Daemon
-ExecStart=%h/.local/bin/isled
+ExecStart=/usr/libexec/typhon/isled
 Restart=on-failure
 # 2 s after a crash at first, growing to one try a minute while it keeps crashing.
 RestartSec=2

@@ -4,9 +4,11 @@ System pieces that run on top of the Ubuntu 26.10 / GNOME base of Typhon Linux.
 
 | Folder | What it is | Installed to |
 |---|---|---|
-| `daemons/` | Rust workspace: `macos-power-daemon` (event-driven power and battery tuning over D-Bus) and `mac-titlebars-guard` (turns on native X11 frames) | `~/.local/bin/` |
-| `window-frames/` | GTK4 X11 frame helper with macOS-style window controls, patched from GNOME Mutter 51.0 `src/frames` | `~/Projects/macos-window-system/` |
-| `config/systemd/user/` | systemd user units that start the services above | `~/.config/systemd/user/` |
+| `daemons/` | Rust workspace: `macos-power-daemon` (event-driven power and battery tuning over D-Bus) and `mac-titlebars-guard` (turns on native X11 frames) | `/usr/libexec/typhon/` (package `typhon-desktop`) |
+| `window-frames/` | GTK4 X11 frame helper with macOS-style window controls, patched from GNOME Mutter 51.0 `src/frames` | `/usr/libexec/typhon/mutter-x11-frames-macos` |
+| `config/systemd/user/` | systemd user units that start the services above | `/usr/lib/systemd/user/` |
+| `desktop/` | GNOME Shell extensions, cursor and shell themes (see `desktop/LICENSES.md`) | `/usr/share/gnome-shell/extensions/`, `/usr/share/icons/`, `/usr/share/themes/` |
+| `packaging/typhon-desktop/` | Debian packaging that builds and installs all of the above | `typhon-desktop_*.deb` |
 | `config/environment.d/` | Shell overlay environment | `~/.config/environment.d/` |
 | `share/typhon/airdrop-byhand/` | Hand-gesture camera script for ShareByHand | `~/.local/share/typhon/` |
 | `build-info/` | Kernel, boot and package lists of the 1.0.0 build | reference only |

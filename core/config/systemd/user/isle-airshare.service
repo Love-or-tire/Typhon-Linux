@@ -6,7 +6,7 @@ After=graphical-session.target
 
 [Service]
 Type=simple
-ExecStart=%h/.local/bin/typhon-airdropd
+ExecStart=/usr/libexec/typhon/typhon-airdropd
 Restart=on-failure
 RestartSec=3
 
