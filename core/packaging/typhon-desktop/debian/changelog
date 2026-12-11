@@ -1,0 +1,10 @@
+typhon-desktop (1.0.1) stonking; urgency=medium
+
+  * First package of the Typhon desktop layer: GNOME Shell extensions, cursor
+    and shell themes, schema defaults, Rust session daemons and systemd user
+    units, installed under /usr instead of the builder's home.
+  * Ubuntu Dock and User Themes ship as typhon-dock@typhon.os and
+    typhon-user-theme@typhon.os so they do not clash with Ubuntu's packages.
+  * ShareByHand (airdrop-byhand.service) is installed but not enabled.
+
+ -- Typhon Linux maintainers <maintainers@typhon.invalid>  Fri, 11 Dec 2026 12:00:00 +0000

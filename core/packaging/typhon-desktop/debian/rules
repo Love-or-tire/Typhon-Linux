@@ -1,0 +1,101 @@
+#!/usr/bin/make -f
+# typhon-desktop: Typhon's desktop layer, built from the repository tree this directory lives in
+# (core/packaging/typhon-desktop/debian; the repository root is three levels up). Only binary
+# builds are supported (dpkg-buildpackage -b): a source package of this directory alone would
+# not contain the sources.
+#
+# Build profile pkg.typhon-desktop.noframes skips the GTK4 X11 frame helper (no libgtk-4-dev).
+
+DPKG_EXPORT_BUILDFLAGS = 1
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+include /usr/share/dpkg/default.mk
+
+REPO := $(abspath $(CURDIR)/../../..)
+CORE := $(REPO)/core
+PKGDIR := $(CURDIR)/debian/typhon-desktop
+LIBEXEC := $(PKGDIR)/usr/libexec/typhon
+TARGET := $(CURDIR)/debian/cargo-target
+CARGO ?= cargo
+
+# Extensions installed to /usr/share/gnome-shell/extensions. ding, tiling-assistant and
+# ubuntu-appindicators in core/desktop are byte-identical to Ubuntu's and are not shipped.
+EXTENSIONS := isle@zickrian.github.io \
+	blur-my-shell@aunetx \
+	compiz-alike-magic-lamp-effect@hermes83.github.com \
+	typhon-dock@typhon.os \
+	typhon-user-theme@typhon.os \
+	Vitals@CoreCoding.com
+
+DAEMONS_BINS := macos-power-daemon mac-titlebars-guard
+RUSTCORE_BINS := typhon-airdrop-byhand tyhelp-core typhon-pkg-engine
+
+# User units enabled for every user. airdrop-byhand.service is installed but not enabled: it
+# accepts files from the LAN (docs/RUST-PLAN.md, SEC1), so the user turns it on.
+UNITS_ENABLED := mac-power-optimizer.service mac-titlebars.service
+UNITS_DISABLED := airdrop-byhand.service
+
+ifeq (,$(filter pkg.typhon-desktop.noframes,$(DEB_BUILD_PROFILES)))
+FRAMES := 1
+UNITS_ENABLED += mac-titlebars-frame.service
+FRAMES_SRC := $(CORE)/window-frames/patched
+FRAMES_C := main.c meta-frame.c meta-frame-content.c meta-frame-header.c meta-window-tracker.c
+FRAMES_PKGS := gtk4 gmodule-no-export-2.0 gsettings-desktop-schemas x11 xfixes xi
+endif
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+
+override_dh_auto_build:
+	cd $(CORE)/daemons && $(CARGO) build --release --locked --target-dir $(TARGET)/daemons
+	cd $(CORE)/build/rust-core && $(CARGO) build --release --locked --target-dir $(TARGET)/rust-core \
+		$(addprefix -p ,$(RUSTCORE_BINS))
+ifdef FRAMES
+	mkdir -p debian/frames
+	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(FRAMES_SRC) $(addprefix $(FRAMES_SRC)/,$(FRAMES_C)) \
+		-o debian/frames/mutter-x11-frames-macos $(LDFLAGS) \
+		$$(pkg-config --cflags --libs $(FRAMES_PKGS))
+endif
+
+# The Rust tests run in .github/workflows/rust.yml.
+override_dh_auto_test:
+
+override_dh_auto_install:
+	install -d $(LIBEXEC)
+	install -m 0755 $(addprefix $(TARGET)/daemons/release/,$(DAEMONS_BINS)) $(LIBEXEC)/
+	install -m 0755 $(addprefix $(TARGET)/rust-core/release/,$(RUSTCORE_BINS)) $(LIBEXEC)/
+ifdef FRAMES
+	install -m 0755 debian/frames/mutter-x11-frames-macos $(LIBEXEC)/
+endif
+	# GNOME Shell extensions. Schemas are compiled next to each extension. typhon-dock has none:
+	# it uses Ubuntu's dash-to-dock schema, so the Typhon defaults in the override apply to it.
+	install -d $(PKGDIR)/usr/share/gnome-shell/extensions
+	set -e; for uuid in $(EXTENSIONS); do \
+		src=$(CORE)/desktop/extensions/$$uuid; dst=$(PKGDIR)/usr/share/gnome-shell/extensions/$$uuid; \
+		meta=$$(sed -n 's/^ *"uuid": *"\([^"]*\)".*/\1/p' $$src/metadata.json); \
+		[ "$$meta" = "$$uuid" ] || { echo "$$src: metadata.json uuid is '$$meta'" >&2; exit 1; }; \
+		cp -R --no-preserve=ownership $$src $$dst; \
+		find $$dst -name '*.orig' -delete; \
+		if [ -d $$dst/schemas ]; then glib-compile-schemas $$dst/schemas; fi; \
+	done
+	# Cursor and shell themes; cp -a keeps the cursor aliases as symlinks.
+	install -d $(PKGDIR)/usr/share/icons $(PKGDIR)/usr/share/themes
+	cp -a --no-preserve=ownership $(CORE)/desktop/themes/icons/Typhon-Crimson $(PKGDIR)/usr/share/icons/
+	cp -a --no-preserve=ownership $(CORE)/desktop/themes/themes/WhiteSur-Dark-red $(PKGDIR)/usr/share/themes/
+	install -D -m 0644 $(CORE)/build/configs/99-typhon-defaults.gschema.override \
+		$(PKGDIR)/usr/share/glib-2.0/schemas/99-typhon-defaults.gschema.override
+	# systemd user units. Each one must start a binary this package ships.
+	set -e; for u in $(UNITS_ENABLED) $(UNITS_DISABLED); do \
+		install -D -m 0644 $(CORE)/config/systemd/user/$$u $(PKGDIR)/usr/lib/systemd/user/$$u; \
+		exe=$$(sed -n 's/^ExecStart=\([^ ]*\).*/\1/p' $(PKGDIR)/usr/lib/systemd/user/$$u); \
+		case "$$exe" in /usr/libexec/typhon/*) ;; *) echo "$$u: ExecStart $$exe is outside /usr/libexec/typhon" >&2; exit 1 ;; esac; \
+		[ -x "$(PKGDIR)$$exe" ] || { echo "$$u: $$exe is not in the package" >&2; exit 1; }; \
+	done
+
+override_dh_installsystemduser:
+	dh_installsystemduser $(UNITS_ENABLED)
+	dh_installsystemduser --no-enable $(UNITS_DISABLED)
+
+# The Rust release profiles already strip their binaries (strip = true), so dwz finds no DWARF.
+override_dh_dwz:

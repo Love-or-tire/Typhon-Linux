@@ -1,0 +1,11 @@
+# dpkg-buildpackage output
+/typhon-desktop_*
+typhon-desktop/debian/typhon-desktop/
+typhon-desktop/debian/.debhelper/
+typhon-desktop/debian/cargo-target/
+typhon-desktop/debian/frames/
+typhon-desktop/debian/files
+typhon-desktop/debian/*.substvars
+typhon-desktop/debian/*.debhelper
+typhon-desktop/debian/*.debhelper.log
+typhon-desktop/debian/debhelper-build-stamp
