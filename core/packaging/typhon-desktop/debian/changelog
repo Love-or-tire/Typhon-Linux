@@ -5,6 +5,7 @@ typhon-desktop (1.0.1) stonking; urgency=medium
     units, installed under /usr instead of the builder's home.
   * Ubuntu Dock and User Themes ship as typhon-dock@typhon.os and
     typhon-user-theme@typhon.os so they do not clash with Ubuntu's packages.
-  * ShareByHand (airdrop-byhand.service) is installed but not enabled.
+  * ShareByHand (airdrop-byhand.service) is enabled for every user; LAN peers
+    must pair with an on-screen confirmation before it accepts files.
 
  -- Typhon Linux maintainers <maintainers@typhon.invalid>  Fri, 11 Dec 2026 12:00:00 +0000

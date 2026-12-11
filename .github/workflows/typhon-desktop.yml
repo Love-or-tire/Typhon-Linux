@@ -84,10 +84,9 @@ jobs:
             grep -q '^ExecStart=/usr/libexec/typhon/' "$f" || fail "$f does not start from /usr/libexec/typhon"
           done
           wants=/etc/systemd/user/graphical-session.target.wants
-          for u in mac-power-optimizer mac-titlebars mac-titlebars-frame; do
+          for u in mac-power-optimizer mac-titlebars mac-titlebars-frame airdrop-byhand; do
             [ -L "$wants/$u.service" ] || fail "$u.service is not enabled"
           done
-          [ ! -e "$wants/airdrop-byhand.service" ] || fail "airdrop-byhand.service must not be enabled (SEC1)"
           for uuid in isle@zickrian.github.io blur-my-shell@aunetx \
                       compiz-alike-magic-lamp-effect@hermes83.github.com typhon-dock@typhon.os \
                       typhon-user-theme@typhon.os Vitals@CoreCoding.com; do

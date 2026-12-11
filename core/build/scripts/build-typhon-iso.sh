@@ -232,8 +232,9 @@ if [ -n "$TYPHON_DESKTOP_DEB" ]; then
       rm -r "${SYS_EXT:?}/${uuid:?}"
     fi
   done
-  # The package ships airdrop-byhand.service switched off (SEC1). The host's skeleton may still
-  # switch it on for every new account, so drop that.
+  # The package enables airdrop-byhand.service for every user through
+  # /etc/systemd/user/graphical-session.target.wants. Drop the host skeleton's own copies so the
+  # unit is not started twice from default.target and the packaged one under /usr is used.
   rm -f "$ROOTFS/etc/skel/.config/systemd/user/airdrop-byhand.service" \
         "$ROOTFS/etc/skel/.config/systemd/user/default.target.wants/airdrop-byhand.service" \
         "$ROOTFS/etc/skel/.config/systemd/user/graphical-session.target.wants/airdrop-byhand.service"

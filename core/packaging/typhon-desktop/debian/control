@@ -41,4 +41,4 @@ Description: Giao diện desktop của Typhon Linux
   * Theme con trỏ Typhon-Crimson và theme shell WhiteSur-Dark-red.
   * Giá trị mặc định cho GNOME (hình nền, dock, nút cửa sổ bên trái).
   * Dịch vụ phiên viết bằng Rust: tối ưu pin, thanh tiêu đề X11 kiểu macOS,
-    ShareByHand (không tự bật), TyHelp và bộ cài ứng dụng.
+    ShareByHand (bật sẵn, cần ghép đôi), TyHelp và bộ cài ứng dụng.

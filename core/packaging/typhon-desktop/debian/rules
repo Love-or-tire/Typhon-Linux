@@ -29,10 +29,10 @@ EXTENSIONS := isle@zickrian.github.io \
 DAEMONS_BINS := macos-power-daemon mac-titlebars-guard
 RUSTCORE_BINS := typhon-airdrop-byhand tyhelp-core typhon-pkg-engine
 
-# User units enabled for every user. airdrop-byhand.service is installed but not enabled: it
-# accepts files from the LAN (docs/RUST-PLAN.md, SEC1), so the user turns it on.
-UNITS_ENABLED := mac-power-optimizer.service mac-titlebars.service
-UNITS_DISABLED := airdrop-byhand.service
+# User units enabled for every user. airdrop-byhand.service (ShareByHand) is on by default by the
+# owner's decision; LAN peers must still pair with an on-screen confirmation and present the pair
+# key (require_pairing, typhon-airdrop-byhand) before it accepts files (docs/RUST-PLAN.md, SEC1).
+UNITS_ENABLED := mac-power-optimizer.service mac-titlebars.service airdrop-byhand.service
 
 ifeq (,$(filter pkg.typhon-desktop.noframes,$(DEB_BUILD_PROFILES)))
 FRAMES := 1
@@ -86,7 +86,7 @@ endif
 	install -D -m 0644 $(CORE)/build/configs/99-typhon-defaults.gschema.override \
 		$(PKGDIR)/usr/share/glib-2.0/schemas/99-typhon-defaults.gschema.override
 	# systemd user units. Each one must start a binary this package ships.
-	set -e; for u in $(UNITS_ENABLED) $(UNITS_DISABLED); do \
+	set -e; for u in $(UNITS_ENABLED); do \
 		install -D -m 0644 $(CORE)/config/systemd/user/$$u $(PKGDIR)/usr/lib/systemd/user/$$u; \
 		exe=$$(sed -n 's/^ExecStart=\([^ ]*\).*/\1/p' $(PKGDIR)/usr/lib/systemd/user/$$u); \
 		case "$$exe" in /usr/libexec/typhon/*) ;; *) echo "$$u: ExecStart $$exe is outside /usr/libexec/typhon" >&2; exit 1 ;; esac; \
@@ -95,7 +95,6 @@ endif
 
 override_dh_installsystemduser:
 	dh_installsystemduser $(UNITS_ENABLED)
-	dh_installsystemduser --no-enable $(UNITS_DISABLED)
 
 # The Rust release profiles already strip their binaries (strip = true), so dwz finds no DWARF.
 override_dh_dwz:

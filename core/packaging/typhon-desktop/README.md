@@ -16,9 +16,11 @@ thư mục home của máy dựng ISO.
 | `core/window-frames/patched/` (C, GTK4) | `/usr/libexec/typhon/mutter-x11-frames-macos` |
 | `core/config/systemd/user/`: `mac-power-optimizer`, `mac-titlebars`, `mac-titlebars-frame`, `airdrop-byhand` | `/usr/lib/systemd/user/` |
 
-Ba unit đầu được bật cho mọi người dùng (`graphical-session.target`). `airdrop-byhand.service`
-được cài nhưng **không bật**, vì ShareByHand nhận file từ mạng LAN (mục SEC1 trong
-`docs/RUST-PLAN.md`). Người dùng tự bật bằng `systemctl --user enable --now airdrop-byhand`.
+Cả bốn unit được bật cho mọi người dùng (`graphical-session.target`). ShareByHand
+(`airdrop-byhand.service`) bật sẵn theo quyết định của chủ dự án. Máy khác trong mạng LAN phải
+ghép đôi (người dùng xác nhận trên màn hình) và gửi pair key thì mới gửi được file
+(`require_pairing` trong `typhon-airdrop-byhand`, mục SEC1 trong `docs/RUST-PLAN.md`). Người dùng
+tắt bằng `systemctl --user disable --now airdrop-byhand`.
 
 Không cài:
 
