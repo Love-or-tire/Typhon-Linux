@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Typhon 1.0.0 ISO Builder + GPG Release Signer
 # Builds a clean, bootable UEFI/BIOS Live ISO from the running system without modifying the host OS.
+# TYPHON_DESKTOP_DEB=<path to typhon-desktop_*.deb> installs the desktop layer (extensions, themes,
+# daemons, user units) from that package (core/packaging/typhon-desktop) instead of copying files.
 set -euo pipefail
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -189,39 +191,87 @@ if [ -f "$ROOTFS/etc/systemd/system/ubuntu-macos-sleep-wakeups.service" ]; then
   mv "$ROOTFS/etc/systemd/system/ubuntu-macos-sleep-wakeups.service" "$ROOTFS/etc/systemd/system/typhon-sleep-wakeups.service"
 fi
 
-# System-wide default GNOME schema override (wallpaper, dark theme, dock favorites)
-install -Dm644 "$BUILD_SRC/configs/99-typhon-defaults.gschema.override" \
-  "$ROOTFS/usr/share/glib-2.0/schemas/99-typhon-defaults.gschema.override"
+# Pseudo filesystems for the chroot. Mounted here already because installing the typhon-desktop
+# package below runs its maintainer scripts inside the chroot.
+mount --bind /dev "$ROOTFS/dev"
+mount --bind /dev/pts "$ROOTFS/dev/pts"
+mount -t proc proc "$ROOTFS/proc"
+mount -t sysfs sysfs "$ROOTFS/sys"
+cleanup_mounts() {
+  umount -lf "$ROOTFS/dev/pts" 2>/dev/null || true
+  umount -lf "$ROOTFS/dev" 2>/dev/null || true
+  umount -lf "$ROOTFS/proc" 2>/dev/null || true
+  umount -lf "$ROOTFS/sys" 2>/dev/null || true
+}
+trap cleanup_mounts EXIT
 
-# GNOME Shell loads extensions only from /usr/share/gnome-shell/extensions/<uuid> or from the
-# user's own home. 1.0.0 kept the Typhon look (Dynamic Island, User Themes, Blur my Shell, magic
-# lamp) in /usr/share/typhon/core and in the builder's home, which the rsync above leaves out,
-# so the live user got none of them. Install them system-wide; the builder's home copy wins
-# because it carries the latest patches (dot3b Isle files, macos_unifier.js).
 ext_uuid() { python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["uuid"])' "$1/metadata.json" 2>/dev/null; }
-# Typhon's own builds go to /usr/local/share: GNOME searches it before /usr/share, so they win
-# over a same-uuid Ubuntu package (typhon-dock uses ubuntu-dock's uuid) and survive apt upgrades.
 SYS_EXT="$ROOTFS/usr/local/share/gnome-shell/extensions"
 PKG_EXT="$ROOTFS/usr/share/gnome-shell/extensions"
-mkdir -p "$SYS_EXT"
-BUILDER_HOME="$(getent passwd "$SIGN_USER" | cut -d: -f6)"
-HOME_EXT="${TYPHON_EXT_SRC:-$BUILDER_HOME/.local/share/gnome-shell/extensions}"
 OVERRIDE="$BUILD_SRC/configs/99-typhon-defaults.gschema.override"
 ENABLED_EXT=" $(sed -n "s/^enabled-extensions=\[\(.*\)\]\$/\1/p" "$OVERRIDE" | head -n 1 | tr -d "' " | tr ',' ' ') "
-for src in "$HOME_EXT"/*/ "$ROOTFS"/usr/share/typhon/core/*/; do
-  src="${src%/}"
-  [ -f "$src/metadata.json" ] || continue
-  uuid="$(ext_uuid "$src")" || continue
-  [ -n "$uuid" ] || continue
-  # From the builder's home take only the extensions Typhon enables, never personal ones.
-  case "$src" in "$HOME_EXT"/*) [[ "$ENABLED_EXT" == *" $uuid "* ]] || continue ;; esac
-  [ -e "$SYS_EXT/$uuid" ] && continue  # first source wins (builder's home before core/)
-  # -L: a symlinked extension in the builder's home must ship as real files, not a dead link.
-  cp -aL "$src" "$SYS_EXT/$uuid"
-  chown -R root:root "$SYS_EXT/$uuid"
-  chmod -R u+rwX,go+rX,go-w "$SYS_EXT/$uuid"
-  echo "Extension hệ thống: $uuid"
-done
+TYPHON_DESKTOP_DEB="${TYPHON_DESKTOP_DEB:-}"
+
+if [ -n "$TYPHON_DESKTOP_DEB" ]; then
+  # The typhon-desktop package (core/packaging/typhon-desktop) carries the extensions, themes,
+  # schema override, session daemons and systemd user units, all owned by dpkg.
+  [ -f "$TYPHON_DESKTOP_DEB" ] || { echo "LỖI: không thấy gói TYPHON_DESKTOP_DEB=$TYPHON_DESKTOP_DEB" >&2; exit 1; }
+  echo "Cài gói giao diện: $TYPHON_DESKTOP_DEB"
+  cp "$TYPHON_DESKTOP_DEB" "$ROOTFS/tmp/typhon-desktop.deb"
+  # dpkg -i fails only on missing dependencies; apt-get -f then pulls them and configures the package.
+  chroot "$ROOTFS" dpkg -i /tmp/typhon-desktop.deb || \
+    chroot "$ROOTFS" env DEBIAN_FRONTEND=noninteractive apt-get install -f -y --no-install-recommends
+  rm -f "$ROOTFS/tmp/typhon-desktop.deb"
+  chroot "$ROOTFS" dpkg-query -W -f='${Status}\n' typhon-desktop | grep -q "install ok installed" || \
+    { echo "LỖI: gói typhon-desktop chưa cài xong" >&2; exit 1; }
+  # GNOME searches /usr/local/share before /usr/share, so a stale copy the host left there would
+  # hide the packaged extension.
+  for uuid in $ENABLED_EXT; do
+    if [ -d "$SYS_EXT/$uuid" ]; then
+      echo "Bỏ bản cũ $SYS_EXT/$uuid (gói typhon-desktop đã có extension này)"
+      rm -r "${SYS_EXT:?}/${uuid:?}"
+    fi
+  done
+  # The package ships airdrop-byhand.service switched off (SEC1). The host's skeleton may still
+  # switch it on for every new account, so drop that.
+  rm -f "$ROOTFS/etc/skel/.config/systemd/user/airdrop-byhand.service" \
+        "$ROOTFS/etc/skel/.config/systemd/user/default.target.wants/airdrop-byhand.service" \
+        "$ROOTFS/etc/skel/.config/systemd/user/graphical-session.target.wants/airdrop-byhand.service"
+else
+  # Fallback without the package: copy the files the old way.
+  # System-wide default GNOME schema override (wallpaper, dark theme, dock favorites)
+  install -Dm644 "$OVERRIDE" "$ROOTFS/usr/share/glib-2.0/schemas/99-typhon-defaults.gschema.override"
+
+  # GNOME Shell loads extensions only from /usr/share/gnome-shell/extensions/<uuid> or from the
+  # user's own home. 1.0.0 kept the Typhon look (Dynamic Island, User Themes, Blur my Shell, magic
+  # lamp) in /usr/share/typhon/core and in the builder's home, which the rsync above leaves out,
+  # so the live user got none of them. Install them system-wide. The repository copy
+  # (core/desktop/extensions) wins, then the builder's home, then /usr/share/typhon/core.
+  # They go to /usr/local/share, which GNOME searches before /usr/share and apt never touches.
+  mkdir -p "$SYS_EXT"
+  BUILDER_HOME="$(getent passwd "$SIGN_USER" | cut -d: -f6)"
+  HOME_EXT="${TYPHON_EXT_SRC:-$BUILDER_HOME/.local/share/gnome-shell/extensions}"
+  REPO_EXT="$BUILD_SRC/../desktop/extensions"
+  for src in "$REPO_EXT"/*/ "$HOME_EXT"/*/ "$ROOTFS"/usr/share/typhon/core/*/; do
+    src="${src%/}"
+    [ -f "$src/metadata.json" ] || continue
+    uuid="$(ext_uuid "$src")" || continue
+    [ -n "$uuid" ] || continue
+    # Take only the extensions Typhon enables, never the builder's personal ones.
+    [[ "$ENABLED_EXT" == *" $uuid "* ]] || continue
+    [ -e "$SYS_EXT/$uuid" ] && continue  # first source wins
+    # -L: a symlinked extension in the builder's home must ship as real files, not a dead link.
+    cp -aL "$src" "$SYS_EXT/$uuid"
+    find "$SYS_EXT/$uuid" -name '*.orig' -delete
+    chown -R root:root "$SYS_EXT/$uuid"
+    chmod -R u+rwX,go+rX,go-w "$SYS_EXT/$uuid"
+    # The repository keeps only the schema sources, not gschemas.compiled.
+    if [ -d "$SYS_EXT/$uuid/schemas" ]; then
+      chroot "$ROOTFS" glib-compile-schemas "/usr/local/share/gnome-shell/extensions/$uuid/schemas"
+    fi
+    echo "Extension hệ thống: $uuid"
+  done
+fi
 
 # TyphonCore used G_RESOURCE_OVERLAYS to swap GNOME Shell's whole main.js. With the modules
 # installed as real extensions it would load them a second time, and after any gnome-shell
@@ -250,8 +300,9 @@ for uuid in $ENABLED_EXT; do
   [ -f "$SYS_EXT/$uuid/metadata.json" ] || [ -f "$PKG_EXT/$uuid/metadata.json" ] || { echo "LỖI: extension $uuid chưa có trong image" >&2; exit 1; }
 done
 
-# Default user skeleton: auto-enable AirDrop ByHand user service
-cat > "$ROOTFS/etc/skel/.config/systemd/user/airdrop-byhand.service" <<'EOF'
+# Without the package: default user skeleton auto-enables the AirDrop ByHand user service (1.0.0).
+if [ -z "$TYPHON_DESKTOP_DEB" ]; then
+  cat > "$ROOTFS/etc/skel/.config/systemd/user/airdrop-byhand.service" <<'EOF'
 [Unit]
 Description=Typhon AirDrop ByHand Daemon (Rust)
 PartOf=graphical-session.target
@@ -266,21 +317,11 @@ RestartSec=3
 [Install]
 WantedBy=graphical-session.target
 EOF
-mkdir -p "$ROOTFS/etc/skel/.config/systemd/user/graphical-session.target.wants"
-ln -sf ../airdrop-byhand.service "$ROOTFS/etc/skel/.config/systemd/user/graphical-session.target.wants/airdrop-byhand.service"
+  mkdir -p "$ROOTFS/etc/skel/.config/systemd/user/graphical-session.target.wants"
+  ln -sf ../airdrop-byhand.service "$ROOTFS/etc/skel/.config/systemd/user/graphical-session.target.wants/airdrop-byhand.service"
+fi
 
 echo "=== [4/7] Chroot: Gỡ toàn bộ app bảo mật & chỉnh sửa chuyên nghiệp, cập nhật Plymouth & initramfs ==="
-mount --bind /dev "$ROOTFS/dev"
-mount --bind /dev/pts "$ROOTFS/dev/pts"
-mount -t proc proc "$ROOTFS/proc"
-mount -t sysfs sysfs "$ROOTFS/sys"
-cleanup_mounts() {
-  umount -lf "$ROOTFS/dev/pts" 2>/dev/null || true
-  umount -lf "$ROOTFS/dev" 2>/dev/null || true
-  umount -lf "$ROOTFS/proc" 2>/dev/null || true
-  umount -lf "$ROOTFS/sys" 2>/dev/null || true
-}
-trap cleanup_mounts EXIT
 
 chroot "$ROOTFS" /bin/bash -e <<'CHROOT_EOF'
 export DEBIAN_FRONTEND=noninteractive
