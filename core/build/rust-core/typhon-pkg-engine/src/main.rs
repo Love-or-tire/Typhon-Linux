@@ -588,8 +588,6 @@ fn install_publisher_icon(app_id: &str) -> Option<String> {
     let exe_dir = env::current_exe().ok()?.parent()?.to_path_buf();
     let candidates = [
         exe_dir.join("icons").join(format!("{app_id}.png")),
-        PathBuf::from("/home/phuc/.gemini/antigravity/scratch/typhon-build/app-center/icons")
-            .join(format!("{app_id}.png")),
         PathBuf::from("/usr/share/typhon/center/icons").join(format!("{app_id}.png")),
     ];
     let src = candidates.into_iter().find(|p| p.exists())?;

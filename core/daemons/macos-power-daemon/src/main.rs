@@ -213,12 +213,22 @@ impl PowerEngine {
     async fn new() -> Result<Self, Box<dyn std::error::Error>> {
         let sys_bus = Connection::system().await?;
         let ses_bus = Connection::session().await?;
-        // No hard-coded user: the daemon ships to every Typhon user.
+        // Vitals' schemas live next to the extension: the user's own copy wins, then the
+        // system-wide ones (typhon-desktop installs it under /usr/share).
         let home = std::env::var("HOME").unwrap_or_default();
-        let schema_vitals = PathBuf::from(home)
-            .join(".local/share/gnome-shell/extensions/Vitals@CoreCoding.com/schemas")
-            .to_string_lossy()
-            .into_owned();
+        const VITALS_SCHEMAS: &str = "gnome-shell/extensions/Vitals@CoreCoding.com/schemas";
+        let schema_vitals = [
+            PathBuf::from(home)
+                .join(".local/share")
+                .join(VITALS_SCHEMAS),
+            PathBuf::from("/usr/local/share").join(VITALS_SCHEMAS),
+            PathBuf::from("/usr/share").join(VITALS_SCHEMAS),
+        ]
+        .into_iter()
+        .find(|p| p.is_dir())
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
 
         let total_threads = std::thread::available_parallelism()
             .map(|n| n.get())
