@@ -1,14 +1,78 @@
 # Dựng ISO Typhon 1.0.1
 
-`core/build/scripts/build-typhon-iso.sh` chép **chính hệ thống đang chạy** (rsync `/`) vào một
-chroot rồi đóng thành ISO live. Vì vậy ISO chỉ dựng được trên một máy Typhon đã cài, không dựng
-được trên GitHub Actions. Workflow `.github/workflows/build-iso.yml` (chạy tay) chỉ chuẩn bị và
-kiểm tra: dựng gói `typhon-desktop` (tải về ở mục Artifacts), kiểm cú pháp script, kiểm mã SHA-256
-của WhiteSur-icon-theme và tên `icon-theme`.
+Có hai cách dựng ISO:
+
+| Cách | Script | Nguồn hệ thống | Chạy ở đâu |
+|---|---|---|---|
+| CI (khuyên dùng) | `core/build/scripts/typhon-build.sh` | `debootstrap` Ubuntu `stonking` + danh sách gói `core/build/packages/typhon-1.0.1.list` | GitHub Actions (workflow **Build ISO**) hoặc bất kỳ máy Ubuntu nào có `sudo` |
+| Máy dựng | `core/build/scripts/build-typhon-iso.sh` | chép **chính hệ thống đang chạy** (rsync `/`) | chỉ trên máy Typhon đã cài |
+
+Hai script dùng chung `core/build/scripts/lib-typhon-rootfs.sh` (nhận diện Typhon, gói
+`typhon-desktop`, icon WhiteSur, dọn hệ thống cho phiên live, squashfs, menu GRUB).
+
+## Lấy ISO từ CI
+
+Workflow `.github/workflows/build-iso.yml` (**Build ISO**) chạy khi bấm *Run workflow* hoặc khi
+đẩy tag `v*`. Các job:
+
+1. `deb`: dựng gói `typhon-desktop` trong `ubuntu:rolling`.
+2. `iso`: chạy `typhon-build.sh` bằng `sudo` trên runner: debootstrap, cài gói theo danh sách,
+   cài `typhon-desktop`, nén squashfs zstd, tạo ISO BIOS + UEFI bằng `grub-mkrescue`. Nếu mirror
+   chưa/không còn `stonking`, script tự chọn bản Ubuntu mới nhất mirror có và ghi vào log.
+3. `vmtest`: boot ISO trong QEMU (q35, OVMF, 4 GB RAM, KVM). Đạt khi cổng serial báo
+   `TYPHON-LIVE: graphical.target reached; gdm=active` trong 10 phút. Dòng này do dịch vụ
+   `typhon-live-report-*` trong ảnh live in ra `ttyS0` (chỉ khi boot bằng casper).
+
+Tải về ở trang của lần chạy, mục **Artifacts**:
+
+| Artifact | Nội dung |
+|---|---|
+| `typhon-iso` | `typhon-1.0.1-amd64.iso.part00`, `.part01`…, `SHA256SUMS`, `typhon-1.0.1-amd64.manifest` (danh sách gói) |
+| `vmtest` | `serial.log`, `screen.png` và ảnh chụp màn hình mỗi phút khi boot thử |
+| `typhon-desktop-deb` | gói `typhon-desktop_*.deb` |
+
+ISO được chia thành từng phần dưới 2 GiB (giới hạn file đính kèm của GitHub Release). Ghép lại
+và kiểm tra:
+
+```bash
+unzip typhon-iso.zip -d typhon-iso && cd typhon-iso
+cat typhon-1.0.1-amd64.iso.part* > typhon-1.0.1-amd64.iso
+sha256sum -c --ignore-missing SHA256SUMS
+```
+
+Trên Windows (PowerShell):
+
+```powershell
+cmd /c copy /b typhon-1.0.1-amd64.iso.part00+typhon-1.0.1-amd64.iso.part01 typhon-1.0.1-amd64.iso
+Get-FileHash typhon-1.0.1-amd64.iso -Algorithm SHA256
+```
+
+(thêm `+...part02` nếu có), rồi so mã băm với dòng `typhon-1.0.1-amd64.iso` trong `SHA256SUMS`.
+Artifact giữ 14 ngày.
+
+Khác với ISO dựng trên máy:
+
+- Không ký GPG (khoá phát hành không nằm trên CI) và không có bản Secure Boot ký MOK.
+- Logo, hình nền và theme Plymouth `typhon-boot` không nằm trong git (`core/build/.gitignore`):
+  ISO CI dùng hình nền và theme khởi động mặc định của Ubuntu, log ghi `CẢNH BÁO`.
+- Google Chrome lấy từ kho apt của Google (`TYPHON_CHROME=0` để bỏ). LibreOffice, VLC, snap
+  (Firefox, Thunderbird) và công cụ lập trình/pentest của bản 1.0.0 không có trong danh sách gói.
+- Chưa có trình cài đặt lên ổ cứng: ISO là bản live.
+
+Dựng như CI trên máy Ubuntu của mình (cần khoảng 20 GB trống):
+
+```bash
+sudo env TYPHON_DESKTOP_DEB="$PWD/typhon-desktop_1.0.1_amd64.deb"      TYPHON_WORK_DIR=/var/tmp/typhon-build      bash core/build/scripts/typhon-build.sh
+```
+
+Biến khác: `TYPHON_SUITE` (mặc định `stonking`), `TYPHON_MIRROR`, `TYPHON_PKG_LIST`,
+`TYPHON_OUT_DIR` (mặc định `core/build/release`), `TYPHON_CHROME`.
+
+## Dựng trên máy Typhon đã cài
 
 Mọi lệnh dưới đây chạy từ gốc repo (thư mục `src/`), trên máy Typhon đã cài.
 
-## Cần có
+### Cần có
 
 - Máy Typhon (Ubuntu 26.10 + GNOME) đã cài, có mạng. Script tải WhiteSur-icon-theme từ GitHub.
 - Trống ít nhất gấp đôi dung lượng hệ thống trong `/var/tmp` (chroot nằm ở
@@ -16,7 +80,7 @@ Mọi lệnh dưới đây chạy từ gốc repo (thư mục `src/`), trên má
 - Những gì có trên máy sẽ vào ISO, trừ `/home`, `/root`, Wi-Fi đã lưu, log và các mục loại trừ
   trong bước [2/7] của script. Gỡ app không muốn phát hành trước khi dựng.
 
-## 1. Dựng gói `typhon-desktop`
+### 1. Dựng gói `typhon-desktop`
 
 Chạy bằng tài khoản thường, không dùng `sudo`:
 
@@ -38,10 +102,10 @@ ls core/packaging/typhon-desktop_1.0.1_*.deb
 1.87 trở lên). Không có `libgtk-4-dev` thì thêm `DEB_BUILD_PROFILES=pkg.typhon-desktop.noframes`
 để bỏ helper khung cửa sổ X11.
 
-Cũng có thể lấy gói dựng sẵn: chạy workflow **ISO prerequisites** trên GitHub, tải artifact
+Cũng có thể lấy gói dựng sẵn: chạy workflow **Build ISO** trên GitHub, tải artifact
 `typhon-desktop-deb` và giải nén.
 
-## 2. Dựng ISO
+### 2. Dựng ISO
 
 ```bash
 cd core/build
@@ -81,7 +145,7 @@ gpg --verify typhon-1.0.1-amd64.iso.asc typhon-1.0.1-amd64.iso
 cd ..
 ```
 
-## 3. Thử trong máy ảo
+### 3. Thử trong máy ảo
 
 ```bash
 ./scripts/test-typhon-qemu.sh
@@ -89,7 +153,7 @@ cd ..
 
 Script mở `release/typhon-1.0.1-amd64.iso` bằng QEMU (KVM nếu có, UEFI nếu có OVMF).
 
-## 4. Ghi ra USB
+### 4. Ghi ra USB
 
 ```bash
 lsblk -o NAME,SIZE,TRAN,LABEL,MOUNTPOINT
@@ -100,17 +164,10 @@ Thay `/dev/sdX` bằng **cả ổ** USB (không phải phân vùng như `/dev/sd
 bằng keyring của tài khoản gọi `sudo`, chặn ổ `nvme`/`loop` và USB có nhãn `P`, rồi ghi bằng
 `dd`. Mọi dữ liệu trên USB sẽ mất. Muốn ghi một ISO khác thì truyền đường dẫn làm tham số thứ hai.
 
-## Việc sau này: dựng ISO trên CI
+## Việc sau này
 
-Chưa làm. Ghi lại để cân nhắc:
-
-- Thay bước rsync bằng `debootstrap` (hoặc `mmdebstrap`) một hệ Ubuntu 26.10 sạch, cài
-  `ubuntu-desktop-minimal`, kernel, `casper`, rồi cài `typhon-desktop.deb`. Phần còn lại của
-  script (bước [3/7] đến [7/7]) phần lớn dùng lại được.
-- Những gì đang lấy từ máy người dựng phải có nguồn khác: Typhon Center, TyHelp, Plymouth,
-  hình nền, file `.desktop` và app trong dock (kiểm tra `favorite-apps` ở bước [3/7] sẽ báo lỗi
-  nếu thiếu).
-- Runner của GitHub cần `sudo` cho chroot và mount. ISO khoảng 4–5 GB, lớn hơn giới hạn 2 GiB
-  cho mỗi file đính kèm GitHub Release, nên phải chia nhỏ file hoặc đưa lên nơi lưu trữ khác.
-- Khoá ký GPG và MOK phải nằm trong secret của repo. Với bản ký Secure Boot thì nên giữ ký tay
-  trên máy chủ dự án.
+- Đưa logo, hình nền, theme Plymouth và icon Typhon Center vào git (hoặc một gói riêng) để ISO CI
+  giống hẳn bản dựng trên máy.
+- Ký ISO trên CI: khoá GPG nằm trong secret của repo. Bản Secure Boot ký MOK vẫn ký tay.
+- Thêm trình cài đặt lên ổ cứng vào ISO.
+- Chạy `vmtest` hằng đêm (RUST-PLAN M2) và kiểm hai lần dựng cùng commit cho cùng danh sách gói.
