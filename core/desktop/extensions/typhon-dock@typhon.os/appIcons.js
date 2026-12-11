@@ -1518,7 +1518,9 @@ export const DockShowAppsIcon = GObject.registerClass({
     }
 
     _hasPopupMenu() {
-        return Docking.DockManager.extension.uuid !== 'ubuntu-dock@ubuntu.com';
+        // Typhon: typhon-dock is Ubuntu Dock under its own uuid, so it keeps Ubuntu Dock's behavior.
+        return !['ubuntu-dock@ubuntu.com', 'typhon-dock@typhon.os'].includes(
+            Docking.DockManager.extension.uuid);
     }
 
     _maybeEnablePopupGestures() {

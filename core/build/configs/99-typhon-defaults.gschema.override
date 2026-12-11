@@ -76,14 +76,19 @@ control-center=['<Super>i']
 
 [org.gnome.shell]
 favorite-apps=['org.gnome.Nautilus.desktop', 'google-chrome.desktop', 'typhon-center.desktop', 'typhon-facebook.desktop', 'org.gnome.Settings.desktop', 'tyhelp.desktop']
-enabled-extensions=['isle@zickrian.github.io', 'user-theme@gnome-shell-extensions.gcampax.github.com', 'blur-my-shell@aunetx', 'compiz-alike-magic-lamp-effect@hermes83.github.com', 'ubuntu-dock@ubuntu.com', 'Vitals@CoreCoding.com']
+enabled-extensions=['isle@zickrian.github.io', 'typhon-user-theme@typhon.os', 'blur-my-shell@aunetx', 'compiz-alike-magic-lamp-effect@hermes83.github.com', 'typhon-dock@typhon.os', 'Vitals@CoreCoding.com']
+# typhon-dock and typhon-user-theme are Ubuntu Dock and User Themes under Typhon uuids (package
+# typhon-desktop). The Ubuntu session mode always loads ubuntu-dock@ubuntu.com, so it is listed
+# in disabled-extensions, which wins over the session mode; otherwise two docks would run.
+disabled-extensions=['ubuntu-dock@ubuntu.com', 'user-theme@gnome-shell-extensions.gcampax.github.com']
 # WARNING: 1.0.0 also loads these same four (from /usr/share/typhon/core) through
 # typhonCore.js in the G_RESOURCE_OVERLAYS shell overlay (/etc/environment.d/90-typhon-core.conf).
 # Keep only ONE loader, or every one of them runs twice. See docs/UI-ADBLOCK-NOTES.md.
 
 [org.gnome.shell:ubuntu]
 favorite-apps=['org.gnome.Nautilus.desktop', 'google-chrome.desktop', 'typhon-center.desktop', 'typhon-facebook.desktop', 'org.gnome.Settings.desktop', 'tyhelp.desktop']
-enabled-extensions=['isle@zickrian.github.io', 'user-theme@gnome-shell-extensions.gcampax.github.com', 'blur-my-shell@aunetx', 'compiz-alike-magic-lamp-effect@hermes83.github.com', 'ubuntu-dock@ubuntu.com', 'Vitals@CoreCoding.com']
+enabled-extensions=['isle@zickrian.github.io', 'typhon-user-theme@typhon.os', 'blur-my-shell@aunetx', 'compiz-alike-magic-lamp-effect@hermes83.github.com', 'typhon-dock@typhon.os', 'Vitals@CoreCoding.com']
+disabled-extensions=['ubuntu-dock@ubuntu.com', 'user-theme@gnome-shell-extensions.gcampax.github.com']
 
 [org.gnome.shell.extensions.dash-to-dock]
 dock-position='BOTTOM'
