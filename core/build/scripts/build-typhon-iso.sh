@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Typhon 1.0.0 ISO Builder + GPG Release Signer
+# Typhon ISO Builder + GPG Release Signer (TYPHON_VERSION, default 1.0.1)
 # Builds a clean, bootable UEFI/BIOS Live ISO from the running system without modifying the host OS.
 # TYPHON_DESKTOP_DEB=<path to typhon-desktop_*.deb> installs the desktop layer (extensions, themes,
 # daemons, user units) from that package (core/packaging/typhon-desktop) instead of copying files.
@@ -17,7 +17,9 @@ WORK_DIR="/var/tmp/typhon-iso-work"
 ROOTFS="$WORK_DIR/rootfs"
 ISO_DIR="$WORK_DIR/iso"
 OUT_DIR="$BUILD_SRC/release"
-ISO_NAME="typhon-1.0.0-amd64.iso"
+TYPHON_VERSION="${TYPHON_VERSION:-1.0.1}"
+ISO_NAME="typhon-$TYPHON_VERSION-amd64.iso"
+VOLID="TYPHON_${TYPHON_VERSION//./_}"
 
 mkdir -p "$ROOTFS" "$ISO_DIR/casper" "$ISO_DIR/boot/grub" "$OUT_DIR"
 
@@ -52,19 +54,21 @@ rsync -aHAX --delete \
 mkdir -p "$ROOTFS"/{dev,proc,sys,tmp,run,mnt,media,home,root}
 chmod 1777 "$ROOTFS/tmp"
 
-echo "=== [3/7] Nạp nhận diện Typhon 1.0.0, Plymouth Boot, Typhon Center, TyHelp (cố định), AirDrop ByHand ==="
+echo "=== [3/7] Nạp nhận diện Typhon $TYPHON_VERSION, Plymouth Boot, Typhon Center, TyHelp (cố định), AirDrop ByHand ==="
 # Branding & OS identity
 install -Dm644 "$BUILD_SRC/configs/os-release" "$ROOTFS/etc/os-release"
 install -Dm644 "$BUILD_SRC/configs/os-release" "$ROOTFS/usr/lib/os-release"
+sed -i "s/^\(PRETTY_NAME=\"Typhon \|VERSION_ID=\"\|VERSION=\"\)[0-9.]*/\1$TYPHON_VERSION/" \
+  "$ROOTFS/etc/os-release" "$ROOTFS/usr/lib/os-release"
 echo "typhon" > "$ROOTFS/etc/hostname"
 # Everything the user reads says Typhon: login banner, lsb_release, the GRUB menu.
-printf 'Typhon 1.0.0 \\n \\l\n\n' > "$ROOTFS/etc/issue"
-printf 'Typhon 1.0.0\n' > "$ROOTFS/etc/issue.net"
-cat > "$ROOTFS/etc/lsb-release" <<'EOF'
+printf 'Typhon %s \\n \\l\n\n' "$TYPHON_VERSION" > "$ROOTFS/etc/issue"
+printf 'Typhon %s\n' "$TYPHON_VERSION" > "$ROOTFS/etc/issue.net"
+cat > "$ROOTFS/etc/lsb-release" <<EOF
 DISTRIB_ID=Typhon
-DISTRIB_RELEASE=1.0.0
+DISTRIB_RELEASE=$TYPHON_VERSION
 DISTRIB_CODENAME=stonking
-DISTRIB_DESCRIPTION="Typhon 1.0.0"
+DISTRIB_DESCRIPTION="Typhon $TYPHON_VERSION"
 EOF
 if [ -f "$ROOTFS/etc/default/grub" ]; then
   sed -i 's/^GRUB_DISTRIBUTOR=.*/GRUB_DISTRIBUTOR="Typhon"/' "$ROOTFS/etc/default/grub"
@@ -539,7 +543,7 @@ cp "$LIVE_INITRD" "$ISO_DIR/casper/initrd"
 
 # Signed GRUB finds the ISO by this file; the 1.0.0 ISO had it, the script did not.
 mkdir -p "$ISO_DIR/.disk"
-echo "Typhon 1.0.0 amd64" > "$ISO_DIR/.disk/info"
+echo "Typhon $TYPHON_VERSION amd64" > "$ISO_DIR/.disk/info"
 
 mksquashfs "$ROOTFS" "$ISO_DIR/casper/filesystem.squashfs" \
   -comp zstd -Xcompression-level 12 -b 1M -noappend -processors "$(nproc)"
@@ -552,23 +556,23 @@ search --no-floppy --set=root --file /.disk/info
 set timeout=3
 set default=0
 
-menuentry "Khởi động Typhon 1.0.0" {
+menuentry "Khởi động Typhon @TYPHON_VERSION@" {
     linux /casper/vmlinuz boot=casper quiet splash ---
     initrd /casper/initrd
 }
 
-menuentry "Typhon 1.0.0 (Chế độ đồ họa an toàn)" {
+menuentry "Typhon @TYPHON_VERSION@ (Chế độ đồ họa an toàn)" {
     linux /casper/vmlinuz boot=casper nomodeset quiet plymouth.enable=0 ---
     initrd /casper/initrd
 }
 
 # No boot animation, every boot message on screen: use this when boot hangs on the logo.
-menuentry "Typhon 1.0.0 (Chẩn đoán khởi động, hiện log)" {
+menuentry "Typhon @TYPHON_VERSION@ (Chẩn đoán khởi động, hiện log)" {
     linux /casper/vmlinuz boot=casper plymouth.enable=0 systemd.show_status=1 ---
     initrd /casper/initrd
 }
 
-menuentry "Typhon 1.0.0 - TyHelp Recovery Console (Root Repair)" {
+menuentry "Typhon @TYPHON_VERSION@ - TyHelp Recovery Console (Root Repair)" {
     linux /casper/vmlinuz boot=casper systemd.unit=rescue.target ---
     initrd /casper/initrd
 }
@@ -603,10 +607,11 @@ menuentry "Power off" {
     halt
 }
 EOF
+sed -i "s/@TYPHON_VERSION@/$TYPHON_VERSION/g" "$ISO_DIR/boot/grub/grub.cfg"
 
 echo "=== [6/7] Tạo file ISO boot UEFI + BIOS ($ISO_NAME) ==="
 if [ "${TYPHON_SECUREBOOT:-0}" != 1 ]; then
-  grub-mkrescue -o "$OUT_DIR/$ISO_NAME" "$ISO_DIR" -- -volid "TYPHON_1_0_0"
+  grub-mkrescue -o "$OUT_DIR/$ISO_NAME" "$ISO_DIR" -- -volid "$VOLID"
 else
   # Secure Boot ISO: shim (Microsoft-signed) + Canonical-signed GRUB in the EFI image,
   # GRUB BIOS core for legacy boot, hybrid so it also works written to a USB stick.
@@ -633,7 +638,7 @@ else
     -o "$WORK_DIR/core.img" "boot/grub/grub.cfg=$ISO_DIR/boot/grub/grub.cfg"
   cat /usr/lib/grub/i386-pc/cdboot.img "$WORK_DIR/core.img" > "$WORK_DIR/bios.img"
 
-  xorriso -as mkisofs -iso-level 3 -full-iso9660-filenames -volid "TYPHON_1_0_0" \
+  xorriso -as mkisofs -iso-level 3 -full-iso9660-filenames -volid "$VOLID" \
     -eltorito-boot boot/grub/bios.img -no-emul-boot -boot-load-size 4 -boot-info-table \
     --eltorito-catalog boot/grub/boot.cat --grub2-boot-info --grub2-mbr /usr/lib/grub/i386-pc/boot_hybrid.img \
     -eltorito-alt-boot -e EFI/efiboot.img -no-emul-boot \
@@ -642,7 +647,7 @@ else
     -graft-points "$ISO_DIR" /boot/grub/bios.img="$WORK_DIR/bios.img" /EFI/efiboot.img="$EFI_IMG"
 fi
 
-echo "=== [7/7] Tạo SHA256SUMS & Ký số GPG bản phát hành Typhon 1.0.0 ==="
+echo "=== [7/7] Tạo SHA256SUMS & Ký số GPG bản phát hành Typhon $TYPHON_VERSION ==="
 cd "$OUT_DIR"
 sha256sum "$ISO_NAME" > SHA256SUMS
 
@@ -661,4 +666,4 @@ sudo -u "$SIGN_USER" gpg --armor --export "Typhon Release Signing" > "$OUT_DIR/t
 chown -R "$SIGN_USER": "$OUT_DIR"
 
 ls -lh "$OUT_DIR"
-echo "=== HOÀN TẤT ĐÓNG GÓI & KÝ SỐ TYPHON 1.0.0 ==="
+echo "=== HOÀN TẤT ĐÓNG GÓI & KÝ SỐ TYPHON $TYPHON_VERSION ==="

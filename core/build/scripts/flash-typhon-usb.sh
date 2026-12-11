@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Ghi Typhon 1.0.0 ISO ra USB Boot an toàn (tự động chặn ghi nhầm ổ hệ thống & USB P)
+# Ghi Typhon ISO (TYPHON_VERSION, mặc định 1.0.1) ra USB Boot an toàn (tự động chặn ghi nhầm ổ hệ thống & USB P)
 set -euo pipefail
 
 if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
@@ -10,7 +10,8 @@ if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
 fi
 
 TARGET="$1"
-ISO="${2:-$(cd "$(dirname "$0")/.." && pwd)/release/typhon-1.0.0-amd64.iso}"
+TYPHON_VERSION="${TYPHON_VERSION:-1.0.1}"
+ISO="${2:-$(cd "$(dirname "$0")/.." && pwd)/release/typhon-$TYPHON_VERSION-amd64.iso}"
 SIG="$ISO.asc"
 
 if [[ "$TARGET" == *nvme* ]] || [[ "$TARGET" == *loop* ]]; then
@@ -29,13 +30,13 @@ if [ ! -f "$ISO" ]; then
   exit 1
 fi
 
-echo "[1/3] Xác minh chữ ký số GPG bản Typhon 1.0.0..."
-sudo -u phuc gpg --verify "$SIG" "$ISO"
+echo "[1/3] Xác minh chữ ký số GPG bản Typhon $TYPHON_VERSION..."
+sudo -u "${SUDO_USER:-root}" gpg --verify "$SIG" "$ISO"
 
 echo "[2/3] Gỡ mount các phân vùng trên $TARGET..."
 umount "${TARGET}"* 2>/dev/null || true
 
-echo "[3/3] Đang ghi Typhon 1.0.0 ra $TARGET..."
+echo "[3/3] Đang ghi Typhon $TYPHON_VERSION ra $TARGET..."
 dd if="$ISO" of="$TARGET" bs=4M status=progress oflag=sync
 sync
-echo "HOÀN TẤT! USB $TARGET đã sẵn sàng boot Typhon 1.0.0."
+echo "HOÀN TẤT! USB $TARGET đã sẵn sàng boot Typhon $TYPHON_VERSION."

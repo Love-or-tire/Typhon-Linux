@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Kiểm thử khởi động Typhon 1.0.0 ISO trong QEMU/KVM
+# Kiểm thử khởi động Typhon ISO (TYPHON_VERSION, mặc định 1.0.1) trong QEMU/KVM
 set -euo pipefail
-ISO="${1:-$(cd "$(dirname "$0")/.." && pwd)/release/typhon-1.0.0-amd64.iso}"
+ISO="${1:-$(cd "$(dirname "$0")/.." && pwd)/release/typhon-${TYPHON_VERSION:-1.0.1}-amd64.iso}"
 if [ ! -f "$ISO" ]; then
   echo "Chưa thấy file ISO tại $ISO — hãy chạy build-typhon-iso.sh trước."
   exit 1
