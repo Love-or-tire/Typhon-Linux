@@ -48,6 +48,10 @@ Copyright: corecoding and Vitals contributors
 License: GPL-2.0
 Comment: Country flags in icons/flags are MIT (flag-icons.LICENSE).
 
+Files: core/desktop/themes/icons/Typhon-Crimson/*
+Copyright: Typhon Linux contributors
+License: LicenseRef-Typhon-Crimson-unlicensed
+
 Files: core/desktop/themes/themes/WhiteSur-Dark-red/*
 Copyright: vinceliuice and WhiteSur contributors
 License: MIT
@@ -70,6 +74,11 @@ License: MIT
  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
  THE SOFTWARE.
+
+License: LicenseRef-Typhon-Crimson-unlicensed
+ The Typhon-Crimson cursor theme has no license yet and the origin of its
+ artwork has not been confirmed. It must not be assumed to be MIT like the
+ rest of the repository. See core/desktop/LICENSES.md.
 
 License: GPL-2.0
  On Debian systems, the full text of the GNU General Public License version 2

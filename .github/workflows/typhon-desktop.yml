@@ -107,6 +107,12 @@ jobs:
           case "$disabled" in *ubuntu-dock@ubuntu.com*) ;; *) fail "ubuntu-dock is not disabled" ;; esac
           pos="$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.dash-to-dock dock-position)"
           [ "$pos" = "'BOTTOM'" ] || fail "dash-to-dock dock-position is $pos"
+          # typhon-user-theme's own schema defaults the shell theme to WhiteSur-Dark-red.
+          theme="$(GSETTINGS_BACKEND=memory gsettings --schemadir \
+            /usr/share/gnome-shell/extensions/typhon-user-theme@typhon.os/schemas \
+            get org.gnome.shell.extensions.user-theme name)"
+          [ "$theme" = "'WhiteSur-Dark-red'" ] || fail "user-theme name is $theme"
+          [ -d /usr/share/themes/WhiteSur-Dark-red/gnome-shell ] || fail "WhiteSur-Dark-red has no gnome-shell theme"
           echo "typhon-desktop smoke test passed"
 
       - uses: actions/upload-artifact@v4

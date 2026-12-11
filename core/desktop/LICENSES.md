@@ -62,7 +62,7 @@ uuid riêng: `typhon-dock@typhon.os` và `typhon-user-theme@typhon.os`.
 | `ding@rastersoft.com` | [Desktop Icons NG](https://gitlab.com/rastersoft/desktop-icons-ng) | theo gói Ubuntu | GPL-3.0-or-later (header trong mã) | Không sửa. Giống từng byte với gói `gnome-shell-ubuntu-extensions` (kiểm bằng `md5sums` của dpkg) |
 | `typhon-dock@typhon.os` | [Dash to Dock](https://micheleg.github.io/dash-to-dock/), bản Ubuntu Dock | 109 | GPL-2.0-or-later (`COPYING`) | Có sửa: `dash.js` (+3 dòng `clip_to_allocation: false`), `docking.js` (+4 dòng), `stylesheet.css` (6 dòng); đổi uuid và tên trong `metadata.json`, `appIcons.js` coi uuid mới như Ubuntu Dock. Xem `patches/ubuntu-dock-typhon.diff` |
 | `compiz-alike-magic-lamp-effect@hermes83.github.com` | [hermes83/compiz-alike-magic-lamp-effect](https://github.com/hermes83/compiz-alike-magic-lamp-effect) | 25 | GPL-3.0 (`LICENSE`) | Không thấy dấu vết sửa. Chưa so với upstream |
-| `typhon-user-theme@typhon.os` | [GNOME Shell Extensions](https://gitlab.gnome.org/GNOME/gnome-shell-extensions), User Themes | 78 (51.0) | GPL-2.0-or-later (`COPYING`) | Có sửa: thêm `macos_unifier.js` (phóng to icon dock, bo góc cửa sổ, kiểu kính) và nạp nó trong `extension.js`. Xem `patches/user-theme-typhon.diff`. `extension.js.orig` là bản gốc. Đổi uuid và tên trong `metadata.json` |
+| `typhon-user-theme@typhon.os` | [GNOME Shell Extensions](https://gitlab.gnome.org/GNOME/gnome-shell-extensions), User Themes | 78 (51.0) | GPL-2.0-or-later (`COPYING`) | Có sửa: thêm `macos_unifier.js` (phóng to icon dock, bo góc cửa sổ, kiểu kính) và nạp nó trong `extension.js`. Giá trị mặc định của khoá `name` là `WhiteSur-Dark-red`, nên gói vẫn áp theme shell khi máy không có `/etc/dconf/db/local.d/00-typhon-defaults`. Xem `patches/user-theme-typhon.diff`. `extension.js.orig` là bản gốc. Đổi uuid và tên trong `metadata.json` |
 | `tiling-assistant@ubuntu.com` | [Ubuntu Tiling Assistant](https://launchpad.net/ubuntu/+source/gnome-shell-extension-tiling-assistant) | 56 | GPL-2.0-or-later (header trong mã) | Không sửa. Giống từng byte với gói `gnome-shell-ubuntu-extensions` |
 | `ubuntu-appindicators@ubuntu.com` | [ubuntu/gnome-shell-extension-appindicator](https://github.com/ubuntu/gnome-shell-extension-appindicator) | theo gói Ubuntu | GPL-2.0-or-later (header trong mã) | Không sửa. Giống từng byte với gói `gnome-shell-ubuntu-extensions` |
 | `Vitals@CoreCoding.com` | [corecoding/Vitals](https://github.com/corecoding/Vitals) | 86 | GPL-2.0 (`LICENSE`). Cờ quốc gia trong `icons/flags/`: MIT (`flag-icons.LICENSE`) | Không thấy dấu vết sửa. Chưa so với upstream |
@@ -99,10 +99,10 @@ Không chép, dù được tham chiếu:
 4. **Thiếu file giấy phép GPL** trong `isle@zickrian.github.io`, `ding@rastersoft.com`,
    `tiling-assistant@ubuntu.com` và `ubuntu-appindicators@ubuntu.com`. Header trong mã có ghi
    giấy phép, nhưng khi phân phối nên kèm toàn văn GPL.
-5. **`user-theme`: Typhon đã xoá dòng bản quyền** (`SPDX-FileCopyrightText`,
-   `SPDX-License-Identifier: GPL-2.0-or-later`) ở đầu `extension.js`. GPL yêu cầu giữ thông báo
-   này, cần chép lại từ `extension.js.orig`. `macos_unifier.js` không có header giấy phép. Vì nó
-   nằm trong một extension GPL-2.0-or-later nên nên ghi rõ giấy phép cho file này.
+5. **`user-theme`: bản 1.0.0 đã xoá dòng bản quyền** (`SPDX-FileCopyrightText`,
+   `SPDX-License-Identifier: GPL-2.0-or-later`) ở đầu `extension.js`. Repo đã chép lại header này
+   từ `extension.js.orig`. `macos_unifier.js` vẫn chưa có header giấy phép. Vì nó nằm trong một
+   extension GPL-2.0-or-later nên chủ dự án cần ghi rõ giấy phép cho file này.
 6. Không thấy giấy phép nào cấm phân phối lại trong các extension đã chép. Mọi extension đều là
    GPL, nên phần Typhon sửa cũng phải công bố mã nguồn theo cùng giấy phép (thư mục này đáp ứng
    điều đó).

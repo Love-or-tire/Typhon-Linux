@@ -1,13 +1,8 @@
 --- a/extension.js
 +++ b/extension.js
-@@ -1,16 +1,6 @@
--// SPDX-FileCopyrightText: 2011 John Stowers <john.stowers@gmail.com>
--// SPDX-FileCopyrightText: 2011 Giovanni Campagna <gcampagna@src.gnome.org>
--// SPDX-FileCopyrightText: 2011 Elad Alfassa <el.il@doom.co.il>
--// SPDX-FileCopyrightText: 2014 Florian Müllner <fmuellner@gnome.org>
--//
--// SPDX-License-Identifier: GPL-2.0-or-later
--
+@@ -6,11 +6,8 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
  import Gio from 'gi://Gio';
 -
  import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
@@ -17,7 +12,7 @@
  import {getThemeDirs, getModeThemeDirs} from './util.js';
  
  const SETTINGS_KEY = 'name';
-@@ -21,9 +11,23 @@
+@@ -21,9 +18,23 @@
          this._settings.connectObject(`changed::${SETTINGS_KEY}`,
              this._changeTheme.bind(this), this);
          this._changeTheme();
@@ -62,3 +57,14 @@
    "version-name": "51.0"
  }
 \ No newline at end of file
+--- a/schemas/org.gnome.shell.extensions.user-theme.gschema.xml
++++ b/schemas/org.gnome.shell.extensions.user-theme.gschema.xml
+@@ -7,7 +7,7 @@
+ <schemalist gettext-domain="gnome-shell-extensions">
+   <schema id="org.gnome.shell.extensions.user-theme" path="/org/gnome/shell/extensions/user-theme/">
+     <key name="name" type="s">
+-      <default>""</default>
++      <default>"WhiteSur-Dark-red"</default>
+       <summary>Theme name</summary>
+       <description>The name of the theme, to be loaded from ~/.themes/name/gnome-shell</description>
+     </key>
