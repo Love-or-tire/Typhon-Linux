@@ -36,6 +36,7 @@ jobs:
           echo "$sum  ws.tar.gz" | sha256sum -c -
           mkdir ws dest
           tar -xzf ws.tar.gz -C ws --strip-components=1
+          sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends gtk-update-icon-cache
           bash ws/install.sh -d "$PWD/dest"
           theme=$(sed -n "s/^icon-theme='\(.*\)'\$/\1/p" core/build/configs/99-typhon-defaults.gschema.override | head -n 1)

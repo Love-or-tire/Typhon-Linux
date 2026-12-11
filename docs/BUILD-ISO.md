@@ -110,7 +110,7 @@ Chưa làm. Ghi lại để cân nhắc:
 - Những gì đang lấy từ máy người dựng phải có nguồn khác: Typhon Center, TyHelp, Plymouth,
   hình nền, file `.desktop` và app trong dock (kiểm tra `favorite-apps` ở bước [3/7] sẽ báo lỗi
   nếu thiếu).
-- Runner của GitHub cần `sudo` cho chroot và mount, ISO khoảng 4–5 GB vượt giới hạn artifact
-  thông thường nên phải đẩy lên Release.
+- Runner của GitHub cần `sudo` cho chroot và mount. ISO khoảng 4–5 GB, lớn hơn giới hạn 2 GiB
+  cho mỗi file đính kèm GitHub Release, nên phải chia nhỏ file hoặc đưa lên nơi lưu trữ khác.
 - Khoá ký GPG và MOK phải nằm trong secret của repo. Với bản ký Secure Boot thì nên giữ ký tay
   trên máy chủ dự án.

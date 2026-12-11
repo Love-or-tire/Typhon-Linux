@@ -10,8 +10,8 @@ chứng được đều ghi "cần xác minh".
 Số dòng trích dẫn trong code là của commit `f9b7e4b` (HEAD của nhánh
 `fix/bot-and-flash-scripts`). Lúc viết, working tree đang có một thay đổi chưa commit ở
 `core/build/rust-core/typhon-airdrop-byhand/src/main.rs` (+482/−81 dòng). Thay đổi này thêm
-`require_pairing` và pair key, nên SEC1 có thể đã được xử lý một phần. Khi thay đổi đó được
-commit, cần đối chiếu lại SEC1 và mục 1.3.
+`require_pairing` và pair key, và nay đã được commit (`1456599`). SEC1 đã được xử lý một phần
+(xem bảng SEC1). Bảng mục 1.3 vẫn mô tả code trước bản vá đó.
 
 ---
 
