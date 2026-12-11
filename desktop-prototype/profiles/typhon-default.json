@@ -1,0 +1,24 @@
+{
+  "name": "Typhon Default",
+  "version": 1,
+  "accent": "#ff1744",
+  "wallpaper": "",
+  "island": {
+    "enabled": true,
+    "historyLimit": 99,
+    "toastSeconds": 15
+  },
+  "power": {
+    "batterySaver": false,
+    "reduceMotion": false,
+    "clockIntervalSec": 1,
+    "saverClockIntervalSec": 60
+  },
+  "auth": {
+    "method": "face"
+  },
+  "cursor": {
+    "style": "spin-cross",
+    "color": "#ff1744"
+  }
+}
