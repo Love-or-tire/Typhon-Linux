@@ -1,3 +1,10 @@
+// SPDX-FileCopyrightText: 2026 Love-or-tire
+//
+// SPDX-License-Identifier: MIT
+//
+// Typhon's own code: dock icon zoom, rounded window corners and glass styling, loaded by
+// extension.js. MIT is compatible with the GPL-2.0-or-later extension it ships in.
+
 import Clutter from 'gi://Clutter';
 import Cogl from 'gi://Cogl';
 import GLib from 'gi://GLib';

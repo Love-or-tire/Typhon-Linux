@@ -5,9 +5,8 @@ Comment: Paths below are relative to the repository root; debian/rules builds
  from the tree three levels above this debian/ directory.
  .
  Per-extension and per-theme origin and license notes are in
- core/desktop/LICENSES.md. Open license questions listed there (Typhon-Crimson
- has no license yet; WhiteSur-Dark-red lacks its upstream LICENSE file) must be
- settled before this package is distributed outside the project.
+ core/desktop/LICENSES.md. Upstream license texts ship next to each
+ extension and theme (LICENSE or COPYING).
 
 Files: *
 Copyright: 2026 Typhon Linux contributors
@@ -43,18 +42,24 @@ Copyright: GNOME Shell Extensions contributors
            2026 Typhon Linux contributors
 License: GPL-2.0-or-later
 
+Files: core/desktop/extensions/typhon-user-theme@typhon.os/macos_unifier.js
+Copyright: 2026 Love-or-tire
+License: MIT
+
 Files: core/desktop/extensions/Vitals@CoreCoding.com/*
 Copyright: corecoding and Vitals contributors
 License: GPL-2.0
 Comment: Country flags in icons/flags are MIT (flag-icons.LICENSE).
 
 Files: core/desktop/themes/icons/Typhon-Crimson/*
-Copyright: Typhon Linux contributors
-License: LicenseRef-Typhon-Crimson-unlicensed
+Copyright: 2026 Love-or-tire
+License: MIT
+Comment: Original artwork by the project owner.
 
 Files: core/desktop/themes/themes/WhiteSur-Dark-red/*
-Copyright: vinceliuice and WhiteSur contributors
+Copyright: 2021 WhiteSur Developers
 License: MIT
+Comment: Upstream license text in COPYING.
 
 License: MIT
  Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -74,11 +79,6 @@ License: MIT
  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
  THE SOFTWARE.
-
-License: LicenseRef-Typhon-Crimson-unlicensed
- The Typhon-Crimson cursor theme has no license yet and the origin of its
- artwork has not been confirmed. It must not be assumed to be MIT like the
- rest of the repository. See core/desktop/LICENSES.md.
 
 License: GPL-2.0
  On Debian systems, the full text of the GNU General Public License version 2
