@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Typhon Boot
+Description=Typhon progressive stroke-draw boot animation
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/typhon-boot
+ScriptFile=/usr/share/plymouth/themes/typhon-boot/typhon-boot.script
