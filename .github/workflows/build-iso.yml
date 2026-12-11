@@ -8,13 +8,6 @@ on:
   push:
     tags:
       - "v*"
-    # TEMP: workflow_dispatch only works once this file is on main; run on this branch meanwhile.
-    branches:
-      - fix/bot-and-flash-scripts
-    paths:
-      - "core/build/**"
-      - "core/packaging/**"
-      - ".github/workflows/build-iso.yml"
 
 permissions:
   contents: read
