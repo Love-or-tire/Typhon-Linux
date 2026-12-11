@@ -288,6 +288,7 @@ mkdir -p "$ISO_DIR/.disk"
 echo "Typhon $TYPHON_VERSION amd64 ($SUITE)" > "$ISO_DIR/.disk/info"
 typhon_make_squashfs
 typhon_write_grub_cfg
+typhon_write_md5sums
 grub-mkrescue -o "$OUT_DIR/$ISO_NAME" "$ISO_DIR" -- -volid "$VOLID"
 cp "$ISO_DIR/casper/filesystem.manifest" "$OUT_DIR/typhon-$TYPHON_VERSION-amd64.manifest"
 (cd "$OUT_DIR" && sha256sum "$ISO_NAME" > SHA256SUMS)

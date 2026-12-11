@@ -256,6 +256,7 @@ echo "Typhon $TYPHON_VERSION amd64" > "$ISO_DIR/.disk/info"
 typhon_make_squashfs
 
 typhon_write_grub_cfg
+typhon_write_md5sums
 
 echo "=== [6/7] Tạo file ISO boot UEFI + BIOS ($ISO_NAME) ==="
 if [ "${TYPHON_SECUREBOOT:-0}" != 1 ]; then

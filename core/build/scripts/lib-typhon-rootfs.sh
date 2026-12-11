@@ -332,6 +332,7 @@ cat > /etc/systemd/system/typhon-ssh-hostkeys.service <<'UNIT'
 Description=Generate SSH host keys on first boot
 Before=ssh.service ssh.socket
 ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key
+ConditionPathExists=/usr/bin/ssh-keygen
 
 [Service]
 Type=oneshot
@@ -363,6 +364,12 @@ typhon_make_squashfs() {
   mksquashfs "$ROOTFS" "$ISO_DIR/casper/filesystem.squashfs" \
     -comp zstd -Xcompression-level 12 -b 1M -noappend -processors "$(nproc)"
   printf "%s" "$(du -sx --block-size=1 "$ROOTFS" | cut -f1)" > "$ISO_DIR/casper/filesystem.size"
+}
+
+# md5sum.txt at the ISO root, read by casper-md5check at live boot (it fails without it).
+typhon_write_md5sums() {
+  (cd "$ISO_DIR" && find . -type f ! -name md5sum.txt ! -name boot.catalog -print0 | sort -z |
+    xargs -0 md5sum > md5sum.txt)
 }
 
 # ISO GRUB menu: live entries plus the other systems found on the PC.

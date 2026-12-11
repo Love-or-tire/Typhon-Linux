@@ -183,9 +183,14 @@ jobs:
           for i in $(seq 1 60); do
             sleep 10
             if ! kill -0 $qpid 2>/dev/null; then echo "QEMU exited"; break; fi
-            if grep -q "TYPHON-LIVE: graphical.target reached; gdm=active" out/serial.log 2>/dev/null || \
-               grep -q "login:" out/serial.log 2>/dev/null; then
-              result=pass; echo "boot OK after $((i * 10)) s"; sleep 30; break
+            # The report ends with "TYPHON-LIVE: done"; only then are the failed units and sessions in.
+            if grep -q "^TYPHON-LIVE: done" out/serial.log 2>/dev/null; then
+              result=pass
+              grep -q "^TYPHON-LIVE: graphical.target reached; gdm=active" out/serial.log || { result=fail; echo "FAIL: gdm is not active" >&2; }
+              grep -qE "^[0-9]+ +[0-9]+ +typhon +seat0 " out/serial.log || { result=fail; echo "FAIL: no graphical session of user typhon on seat0" >&2; }
+              failed=$(sed -n '/^TYPHON-LIVE: failed units:/,/^TYPHON-LIVE: sessions:/p' out/serial.log | sed '1d;$d' | tr -d '\r')
+              [ -z "$failed" ] || { result=fail; echo "FAIL: failed units:" >&2; echo "$failed" >&2; }
+              echo "report after $((i * 10)) s: $result"; sleep 30; break
             fi
             if [ $((i % 6)) -eq 0 ]; then echo "$((i * 10)) s"; shot "progress-$((i * 10))s"; fi
           done
@@ -194,7 +199,7 @@ jobs:
           echo "----- serial log -----"
           cat out/serial.log || true
           rm -f out/vars.fd out/monitor.sock
-          [ "$result" = pass ] || { echo "FAIL: no graphical target / login prompt within 10 min" >&2; exit 1; }
+          [ "$result" = pass ] || { echo "FAIL: live boot report missing or not clean (see above)" >&2; exit 1; }
 
       - uses: actions/upload-artifact@v4
         if: always()
