@@ -1,14 +1,13 @@
-name: ISO prerequisites
+name: Build ISO
 
-# Manual only. build-typhon-iso.sh copies the running system with rsync, so it cannot run on a
-# GitHub runner: the ISO is built on an installed Typhon (docs/BUILD-ISO.md). This workflow
-# prepares and checks what that build needs:
-#   - the typhon-desktop .deb, uploaded as an artifact (pass it in TYPHON_DESKTOP_DEB),
-#   - the build scripts parse,
-#   - the pinned WhiteSur-icon-theme archive still matches its SHA-256 and the icon-theme name in
-#     99-typhon-defaults.gschema.override is one that upstream install.sh produces.
+# Builds the Typhon live ISO from the package list (core/build/scripts/typhon-build.sh, RUST-PLAN
+# B1) and boot-tests it in QEMU (T1). The ISO is uploaded as the artifact typhon-iso, split into
+# parts under 2 GiB with SHA256SUMS (docs/BUILD-ISO.md says how to join them).
 on:
   workflow_dispatch:
+  push:
+    tags:
+      - "v*"
 
 permissions:
   contents: read
@@ -27,9 +26,9 @@ jobs:
       - name: WhiteSur icons pin
         run: |
           set -eu
-          s=core/build/scripts/build-typhon-iso.sh
-          commit=$(sed -n 's/^WHITESUR_ICONS_COMMIT="${WHITESUR_ICONS_COMMIT:-\([0-9a-f]*\)}".*/\1/p' "$s")
-          sum=$(sed -n 's/^WHITESUR_ICONS_SHA256="${WHITESUR_ICONS_SHA256:-\([0-9a-f]*\)}".*/\1/p' "$s")
+          s=core/build/scripts/lib-typhon-rootfs.sh
+          commit=$(sed -n 's/^ *WHITESUR_ICONS_COMMIT="${WHITESUR_ICONS_COMMIT:-\([0-9a-f]*\)}".*/\1/p' "$s")
+          sum=$(sed -n 's/^ *WHITESUR_ICONS_SHA256="${WHITESUR_ICONS_SHA256:-\([0-9a-f]*\)}".*/\1/p' "$s")
           [ -n "$commit" ] && [ -n "$sum" ] || { echo "FAIL: pin not found in $s" >&2; exit 1; }
           curl -fsSL --retry 3 -o ws.tar.gz \
             "https://github.com/vinceliuice/WhiteSur-icon-theme/archive/$commit.tar.gz"
@@ -75,3 +74,130 @@ jobs:
           name: typhon-desktop-deb
           path: core/packaging/typhon-desktop_*.deb
           if-no-files-found: error
+
+  iso:
+    needs: [scripts, deb]
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/.ghcup \
+                      /opt/hostedtoolcache/CodeQL /usr/share/swift
+          sudo docker image prune -af >/dev/null 2>&1 || true
+          df -h / /mnt
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: typhon-desktop-deb
+          path: deb
+
+      - name: Build the ISO
+        run: |
+          set -eu
+          # The temporary disk on /mnt is larger than what is left on /.
+          work=/var/tmp/typhon-build
+          if [ "$(df --output=avail -BG /mnt | tail -n 1 | tr -dc 0-9)" -ge 30 ]; then work=/mnt/typhon-build; fi
+          echo "work dir: $work"
+          deb=$(ls "$PWD"/deb/typhon-desktop_*.deb | head -n 1)
+          sudo env TYPHON_DESKTOP_DEB="$deb" TYPHON_WORK_DIR="$work" TYPHON_OUT_DIR="$PWD/out" \
+            bash core/build/scripts/typhon-build.sh
+          sudo rm -rf "$work"
+          sudo chown -R "$(id -u):$(id -g)" out
+
+      - name: Split into parts
+        run: |
+          set -eu
+          cd out
+          iso=$(ls typhon-*-amd64.iso)
+          ls -l "$iso"
+          split -b 1900M -d -a 2 "$iso" "$iso.part"
+          rm "$iso"
+          sha256sum "$iso".part* >> SHA256SUMS
+          cat SHA256SUMS
+          ls -l
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: typhon-iso
+          path: out/
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
+  vmtest:
+    needs: iso
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: typhon-iso
+          path: iso
+
+      - name: Join and check the ISO
+        run: |
+          set -eu
+          cd iso
+          iso=$(ls typhon-*-amd64.iso.part00 | sed 's/\.part00$//')
+          cat "$iso".part* > "$iso"
+          rm "$iso".part*
+          grep " $iso\$" SHA256SUMS | sha256sum -c -
+          echo "ISO=$PWD/$iso" >> "$GITHUB_ENV"
+
+      - name: QEMU, OVMF, KVM
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf socat imagemagick
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | \
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm /usr/share/OVMF/ || true
+
+      - name: Boot the live ISO
+        run: |
+          set -u
+          mkdir -p out
+          cp /usr/share/OVMF/OVMF_VARS_4M.fd out/vars.fd
+          accel=tcg; cpu=max
+          if [ -w /dev/kvm ]; then accel=kvm; cpu=host; fi
+          echo "accel=$accel"
+          qemu-system-x86_64 -machine q35,accel=$accel -cpu $cpu -smp 4 -m 4096 \
+            -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+            -drive if=pflash,format=raw,file=out/vars.fd \
+            -cdrom "$ISO" -boot d \
+            -device virtio-vga -display none \
+            -nic user,model=virtio-net-pci \
+            -serial file:out/serial.log \
+            -monitor unix:out/monitor.sock,server,nowait &
+          qpid=$!
+          shot() {
+            echo "screendump $PWD/out/$1.ppm" | socat - UNIX-CONNECT:out/monitor.sock >/dev/null 2>&1 || true
+            sleep 2
+            if [ -f "out/$1.ppm" ]; then convert "out/$1.ppm" "out/$1.png" && rm -f "out/$1.ppm"; fi
+          }
+          result=fail
+          for i in $(seq 1 60); do
+            sleep 10
+            if ! kill -0 $qpid 2>/dev/null; then echo "QEMU exited"; break; fi
+            if grep -q "TYPHON-LIVE: graphical.target reached; gdm=active" out/serial.log 2>/dev/null || \
+               grep -q "login:" out/serial.log 2>/dev/null; then
+              result=pass; echo "boot OK after $((i * 10)) s"; sleep 30; break
+            fi
+            if [ $((i % 6)) -eq 0 ]; then echo "$((i * 10)) s"; shot "progress-$((i * 10))s"; fi
+          done
+          shot screen
+          kill $qpid 2>/dev/null || true
+          echo "----- serial log -----"
+          cat out/serial.log || true
+          rm -f out/vars.fd out/monitor.sock
+          [ "$result" = pass ] || { echo "FAIL: no graphical target / login prompt within 10 min" >&2; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vmtest
+          path: out/
