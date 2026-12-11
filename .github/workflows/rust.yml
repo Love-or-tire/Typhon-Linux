@@ -4,9 +4,9 @@ name: Rust core
 # pass its tests and build in release mode on Linux.
 on:
   push:
-    paths: ["core/**/*.rs", "core/**/Cargo.toml", "core/**/Cargo.lock", ".github/workflows/rust.yml"]
+    paths: ["core/rust/**/*.rs", "core/rust/**/Cargo.toml", "core/rust/Cargo.lock", ".github/workflows/rust.yml"]
   pull_request:
-    paths: ["core/**/*.rs", "core/**/Cargo.toml", "core/**/Cargo.lock", ".github/workflows/rust.yml"]
+    paths: ["core/rust/**/*.rs", "core/rust/**/Cargo.toml", "core/rust/Cargo.lock", ".github/workflows/rust.yml"]
 
 permissions:
   contents: read
@@ -14,13 +14,9 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        workspace: [core/daemons, core/build/rust-core]
     defaults:
       run:
-        working-directory: ${{ matrix.workspace }}
+        working-directory: core/rust
     steps:
       - uses: actions/checkout@v4
       - name: Toolchain
