@@ -1,0 +1,133 @@
+// Typhon Fullscreen Plymouth Boot Theme Script (Adaptive Zero-Stall Sync)
+// Frames 0..95  : Track real systemd boot progress (0% -> 82%) smoothly along horns & tails.
+// Frames 96..143: Trigger automatically at >=82% boot progress so the crimson cross-flash &
+//                 3D awakening finish right as GDM / desktop takes over.
+
+Window.SetBackgroundTopColor(0.0, 0.0, 0.0);
+Window.SetBackgroundBottomColor(0.0, 0.0, 0.0);
+
+total_frames = 144;
+flow_end_frame = 95;
+
+for (i = 0; i < total_frames; i++) {
+    if (i < 10)
+        name = "frame-00" + i + ".png";
+    else if (i < 100)
+        name = "frame-0" + i + ".png";
+    else
+        name = "frame-" + i + ".png";
+    frames[i] = Image(name);
+}
+
+screen_w = Window.GetWidth();
+screen_h = Window.GetHeight();
+src_w = frames[0].GetWidth();
+src_h = frames[0].GetHeight();
+
+scale = screen_w / src_w;
+if (src_h * scale > screen_h)
+    scale = screen_h / src_h;
+
+draw_w = Math.Int(src_w * scale);
+draw_h = Math.Int(src_h * scale);
+
+// Pre-scale sprite container once for silky smooth zero-stutter playback
+logo_sprite = Sprite();
+logo_sprite.SetImage(frames[0].Scale(draw_w, draw_h));
+logo_sprite.SetX(Math.Int((screen_w - draw_w) / 2));
+logo_sprite.SetY(Math.Int((screen_h - draw_h) / 2));
+
+current_f = 0.0;
+target_f = 0.0;
+boot_progress = 0.0;
+finale_mode = 0;
+quitting = 0;
+
+fun progress_callback(duration, progress) {
+    if (progress > boot_progress)
+        boot_progress = progress;
+    if (boot_progress >= 0.82) {
+        finale_mode = 1;
+        target_f = total_frames - 1;
+    } else {
+        mapped = (boot_progress / 0.82) * flow_end_frame;
+        if (mapped > target_f)
+            target_f = mapped;
+    }
+}
+
+Plymouth.SetBootProgressFunction(progress_callback);
+
+fun quit_callback() {
+    quitting = 1;
+    finale_mode = 1;
+    target_f = total_frames - 1;
+}
+
+Plymouth.SetQuitFunction(quit_callback);
+
+tick = 0;
+fun refresh_callback() {
+    tick++;
+
+    // Fallback steady progression if first boot has no cached boot-duration yet
+    fallback_f = tick * 0.42;
+    if (fallback_f > flow_end_frame && finale_mode == 0)
+        fallback_f = flow_end_frame;
+
+    desired = target_f;
+    if (finale_mode == 0 && fallback_f > desired)
+        desired = fallback_f;
+
+    if (quitting == 1) {
+        // Finish awakening smoothly without ever freezing mid-flash
+        step = 2.0;
+        current_f += step;
+    } else if (finale_mode == 1) {
+        // Play finale cleanly at ~24fps (~2.0s) right into login screen
+        current_f += 0.55;
+    } else {
+        // Adaptive smooth catch-up (never jerky, never stalled)
+        diff = desired - current_f;
+        if (diff > 0.0) {
+            step = diff * 0.14;
+            if (step < 0.25) step = 0.25;
+            if (step > 2.2) step = 2.2;
+            current_f += step;
+        }
+    }
+
+    if (current_f >= total_frames - 1)
+        current_f = total_frames - 1;
+
+    idx = Math.Int(current_f);
+    logo_sprite.SetImage(frames[idx].Scale(draw_w, draw_h));
+}
+
+Plymouth.SetRefreshFunction(refresh_callback);
+
+prompt_sprite = Sprite();
+bullets_sprite = Sprite();
+
+fun display_password_callback(prompt_text, num_bullets) {
+    p_img = Image.Text(prompt_text, 0.92, 0.92, 0.96);
+    prompt_sprite.SetImage(p_img);
+    prompt_sprite.SetX(Math.Int((screen_w - p_img.GetWidth()) / 2));
+    prompt_sprite.SetY(Math.Int(screen_h * 0.80));
+
+    b_str = "";
+    for (i = 0; i < num_bullets; i++)
+        b_str += "•";
+    b_img = Image.Text(b_str, 0.92, 0.11, 0.28);
+    bullets_sprite.SetImage(b_img);
+    bullets_sprite.SetX(Math.Int((screen_w - b_img.GetWidth()) / 2));
+    bullets_sprite.SetY(Math.Int(screen_h * 0.85));
+}
+
+fun display_normal_callback() {
+    prompt_sprite.SetImage(Image.Text("", 0, 0, 0));
+    bullets_sprite.SetImage(Image.Text("", 0, 0, 0));
+}
+
+Plymouth.SetDisplayPasswordFunction(display_password_callback);
+Plymouth.SetDisplayNormalFunction(display_normal_callback);
