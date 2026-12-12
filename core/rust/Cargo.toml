@@ -4,7 +4,6 @@ members = [
     "lib/typhon-dbus",
     "services/typhon-pkg-engine",
     "services/typhon-pkgd",
-    "services/typhon-control",
     "services/typhon-cli",
     "services/typhon-bootgen",
     "services/typhon-airdrop-byhand",
@@ -12,6 +11,9 @@ members = [
     "daemons/macos-power-daemon",
     "daemons/mac-titlebars-guard",
 ]
+# typhon-control is an unfinished skeleton outside docs/RUST-PLAN.md: it does not build yet and
+# serves its device token to the LAN without authentication. Keep it out until both are fixed.
+exclude = ["services/typhon-control"]
 resolver = "2"
 
 [profile.release]

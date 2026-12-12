@@ -8,6 +8,3 @@ pub mod doctor;
 pub mod fix;
 pub mod info;
 
-mod dbus_client;
-
-pub use dbus_client::PackagesClient;

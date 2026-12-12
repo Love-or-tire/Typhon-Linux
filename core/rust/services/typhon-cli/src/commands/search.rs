@@ -1,7 +1,5 @@
-use typhon_common::Result;
+use typhon_common::{Result, TyphonError};
 
-pub async fn run(query: String) -> Result<()> {
-    println!("Searching for: {}", query);
-    // TODO: Call D-Bus service to search
-    Ok(())
+pub async fn run(_query: String) -> Result<()> {
+    Err(TyphonError::package("`typhon search` is not implemented yet"))
 }

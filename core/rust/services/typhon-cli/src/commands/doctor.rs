@@ -1,6 +1,5 @@
-use typhon_common::Result;
+use typhon_common::{Result, TyphonError};
 
-pub async fn run(] -> Result<()> {
-    // TODO: implement
-    Ok(())
+pub async fn run() -> Result<()> {
+    Err(TyphonError::package("`typhon doctor` is not implemented yet"))
 }

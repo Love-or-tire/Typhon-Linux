@@ -8,7 +8,7 @@ name = "typhon-pkgd"
 path = "src/main.rs"
 
 [dependencies]
-zbus = { version = "5", features = ["tokio", "xml"] }
+zbus = { version = "5", features = ["tokio"] }
 tokio = { version = "1", features = ["full"] }
 tracing = "0.1"
 thiserror = "1.0"
@@ -17,6 +17,3 @@ serde_json = "1.0"
 typhon-common = { path = "../../lib/typhon-common" }
 typhon-dbus = { path = "../../lib/typhon-dbus" }
 
-[dependencies.gio]
-version = "0.20"
-features = ["v2_72"]

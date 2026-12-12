@@ -1,6 +1,5 @@
-use typhon_common::Result;
+use typhon_common::{Result, TyphonError};
 
-pub async fn run(arg: String -> Result<()> {
-    // TODO: implement
-    Ok(())
+pub async fn run(_action: String) -> Result<()> {
+    Err(TyphonError::package("`typhon fix` is not implemented yet"))
 }

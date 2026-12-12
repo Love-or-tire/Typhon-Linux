@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
-use zbus::dbus_interface;
+use zbus::zvariant::Type;
 
 /// Package information
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct PackageInfo {
     pub id: String,
     pub name: String,
@@ -11,8 +11,7 @@ pub struct PackageInfo {
 }
 
 /// Package source/backend
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Type, PartialEq, Eq)]
 pub enum PackageSource {
     Flatpak,
     Apt,
@@ -22,21 +21,25 @@ pub enum PackageSource {
     Snap,
 }
 
-/// D-Bus interface for package management (io.typhon.Packages1)
-#[dbus_interface(name = "io.typhon.Packages1")]
-pub trait PackagesInterface {
+/// Client side of the package management interface served by `typhon-pkgd`.
+#[zbus::proxy(
+    interface = "io.typhon.Packages1",
+    default_service = "io.typhon.Packages1",
+    default_path = "/io/typhon/Packages1"
+)]
+pub trait Packages {
     /// Search for packages
-    async fn search(&self, query: &str) -> typhon_common::Result<Vec<PackageInfo>>;
+    fn search(&self, query: &str) -> zbus::Result<Vec<PackageInfo>>;
 
     /// Install a package
-    async fn install(&mut self, id: &str) -> typhon_common::Result<()>;
+    fn install(&self, id: &str) -> zbus::Result<()>;
 
     /// Remove a package
-    async fn remove(&mut self, id: &str) -> typhon_common::Result<()>;
+    fn remove(&self, id: &str) -> zbus::Result<()>;
 
     /// Get package information
-    async fn get_info(&self, id: &str) -> typhon_common::Result<PackageInfo>;
+    fn get_info(&self, id: &str) -> zbus::Result<PackageInfo>;
 
     /// List installed packages
-    async fn list_installed(&self) -> typhon_common::Result<Vec<PackageInfo>>;
+    fn list_installed(&self) -> zbus::Result<Vec<PackageInfo>>;
 }
