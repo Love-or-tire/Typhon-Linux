@@ -4,21 +4,43 @@ Có hai cách dựng ISO:
 
 | Cách | Script | Nguồn hệ thống | Chạy ở đâu |
 |---|---|---|---|
-| CI (khuyên dùng) | `core/build/scripts/typhon-build.sh` | `debootstrap` Ubuntu `stonking` + danh sách gói `core/build/packages/typhon-1.0.1.list` | GitHub Actions (workflow **Build ISO**) hoặc bất kỳ máy Ubuntu nào có `sudo` |
+| CI (khuyên dùng) | `core/build/scripts/typhon-build.sh` | `debootstrap` Ubuntu `stonking` ở mốc snapshot trong `core/build/build.lock` + danh sách gói `core/build/packages/typhon-1.0.1.list` | GitHub Actions (workflow **Build ISO**) hoặc bất kỳ máy Ubuntu nào có `sudo` |
 | Máy dựng | `core/build/scripts/build-typhon-iso.sh` | chép **chính hệ thống đang chạy** (rsync `/`) | chỉ trên máy Typhon đã cài |
 
 Hai script dùng chung `core/build/scripts/lib-typhon-rootfs.sh` (nhận diện Typhon, gói
 `typhon-desktop`, icon WhiteSur, dọn hệ thống cho phiên live, squashfs, menu GRUB).
+
+## Phiên bản được ghim
+
+| Đầu vào | Ghim ở | Cách đổi |
+|---|---|---|
+| Kho Ubuntu (snapshot.ubuntu.com) | `core/build/build.lock` | `typhon-build lock update` |
+| Rust | `core/rust/rust-toolchain.toml` | sửa `channel` |
+| Image CI | `container:` trong workflow, theo digest | sửa tay |
+| Logo, hình nền, Plymouth | `core/build/assets.sha256` | `typhon-build assets lock` |
+| Google Chrome | không ghim, được phép khác phiên bản khi so manifest | `floating` trong `build.lock` |
+
+ISO dựng xong dùng kho Ubuntu bình thường, không dùng snapshot, nên vẫn nhận bản cập nhật.
+
+Lệnh chạy trong `core/rust`, dạng `cargo run -p typhon-build -- <lệnh>`:
+
+- `lock check`: kiểm mọi đầu vào đã ghim.
+- `lock update [--snapshot 20261212T000000Z] [--only <manifest>] [--dry-run]`: đổi mốc, in các gói đổi.
+- `assets verify | fetch | lock | export <thư mục>`: kiểm, tải, ghim lại, xuất file để đưa lên release.
+- `manifest diff <cũ> <mới>`: mã thoát 0 là giống, 1 là khác, 2 là không so được.
+
+Kiểm tái lập: chạy `typhon-build.sh` hai lần (lần sau thêm `TYPHON_MANIFEST_ONLY=1` để bỏ bước
+tạo ISO) rồi `manifest diff`. Job `reproducible` trên CI làm đúng việc này.
 
 ## Lấy ISO từ CI
 
 Workflow `.github/workflows/build-iso.yml` (**Build ISO**) chạy khi bấm *Run workflow* hoặc khi
 đẩy tag `v*`. Các job:
 
-1. `deb`: dựng gói `typhon-desktop` trong `ubuntu:rolling`.
+1. `deb`: dựng gói `typhon-desktop` trong `ubuntu:26.10` (ghim theo digest).
 2. `iso`: chạy `typhon-build.sh` bằng `sudo` trên runner: debootstrap, cài gói theo danh sách,
-   cài `typhon-desktop`, nén squashfs zstd, tạo ISO BIOS + UEFI bằng `grub-mkrescue`. Nếu mirror
-   chưa/không còn `stonking`, script tự chọn bản Ubuntu mới nhất mirror có và ghi vào log.
+   cài `typhon-desktop`, nén squashfs zstd, tạo ISO BIOS + UEFI bằng `grub-mkrescue`. Không đọc
+   được snapshot, hoặc thiếu một gói trong danh sách, thì build dừng.
 3. `vmtest`: boot ISO trong QEMU (q35, OVMF, 4 GB RAM, KVM). Đạt khi cổng serial báo
    `TYPHON-LIVE: graphical.target reached; gdm=active` trong 10 phút. Dòng này do dịch vụ
    `typhon-live-report-*` trong ảnh live in ra `ttyS0` (chỉ khi boot bằng casper).
@@ -170,4 +192,4 @@ bằng keyring của tài khoản gọi `sudo`, chặn ổ `nvme`/`loop` và USB
   giống hẳn bản dựng trên máy.
 - Ký ISO trên CI: khoá GPG nằm trong secret của repo. Bản Secure Boot ký MOK vẫn ký tay.
 - Thêm trình cài đặt lên ổ cứng vào ISO.
-- Chạy `vmtest` hằng đêm (RUST-PLAN M2) và kiểm hai lần dựng cùng commit cho cùng danh sách gói.
+- Chạy `vmtest` hằng đêm (RUST-PLAN M2).

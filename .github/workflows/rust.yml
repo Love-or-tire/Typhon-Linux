@@ -4,9 +4,9 @@ name: Rust core
 # pass its tests and build in release mode on Linux.
 on:
   push:
-    paths: ["core/rust/**/*.rs", "core/rust/**/Cargo.toml", "core/rust/Cargo.lock", ".github/workflows/rust.yml"]
+    paths: ["core/rust/**/*.rs", "core/rust/**/Cargo.toml", "core/rust/Cargo.lock", "core/rust/rust-toolchain.toml", "core/build/build.lock", "core/build/assets.sha256", ".github/workflows/*.yml"]
   pull_request:
-    paths: ["core/rust/**/*.rs", "core/rust/**/Cargo.toml", "core/rust/Cargo.lock", ".github/workflows/rust.yml"]
+    paths: ["core/rust/**/*.rs", "core/rust/**/Cargo.toml", "core/rust/Cargo.lock", "core/rust/rust-toolchain.toml", "core/build/build.lock", "core/build/assets.sha256", ".github/workflows/*.yml"]
 
 permissions:
   contents: read
@@ -21,8 +21,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: Toolchain
         run: |
-          rustup toolchain install stable --profile minimal --component clippy,rustfmt
-          rustup default stable
+          # Pinned in core/rust/rust-toolchain.toml.
+          rust=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+          rustup toolchain install "$rust" --profile minimal --component clippy,rustfmt
+          rustup default "$rust"
       - name: System libraries
         run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libxcb1-dev pkg-config
       - name: Format

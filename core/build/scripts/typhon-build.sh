@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # typhon-build: builds the Typhon live ISO from a package list (RUST-PLAN B1, M2), not from the
 # builder's running system. Runs as root on any recent Ubuntu (the GitHub runner included):
-#   debootstrap Ubuntu (TYPHON_SUITE, default stonking) -> apt packages from
+#   debootstrap Ubuntu at the snapshot pinned in core/build/build.lock -> apt packages from
 #   core/build/packages/typhon-$TYPHON_VERSION.list -> typhon-desktop .deb -> Typhon identity,
 #   apps, icons, live hygiene (lib-typhon-rootfs.sh, shared with build-typhon-iso.sh) ->
 #   squashfs (zstd) -> GRUB menu -> grub-mkrescue ISO (BIOS + UEFI) + SHA256SUMS + manifest.
@@ -9,13 +9,16 @@
 # Environment:
 #   TYPHON_DESKTOP_DEB  path to typhon-desktop_*.deb (required)
 #   TYPHON_VERSION      default 1.0.1
-#   TYPHON_SUITE        Ubuntu codename, default stonking; falls back to the newest one the
-#                       mirror has if it is missing
-#   TYPHON_MIRROR       default http://archive.ubuntu.com/ubuntu
+#   TYPHON_SUITE        Ubuntu codename, default: suite in core/build/build.lock
+#   TYPHON_MIRROR       default: the snapshot.ubuntu.com URL of the snapshot in build.lock. Any
+#                       other mirror, such as http://archive.ubuntu.com/ubuntu, gives a build that
+#                       cannot be repeated
 #   TYPHON_PKG_LIST     default core/build/packages/typhon-$TYPHON_VERSION.list
 #   TYPHON_CHROME       1 (default) adds Google's apt repository and installs google-chrome-stable
 #   TYPHON_WORK_DIR     default /var/tmp/typhon-build (needs ~15 GB)
 #   TYPHON_OUT_DIR      default core/build/release
+#   TYPHON_MANIFEST_ONLY  1 stops after writing the manifest, to compare two builds with
+#                       `typhon-build manifest diff` (default 0)
 # The ISO is not GPG-signed here; release signing stays on the project machine.
 set -euo pipefail
 
@@ -28,8 +31,22 @@ BUILD_SRC="$(cd "$(dirname "$0")/.." && pwd)"
 TYPHON_VERSION="${TYPHON_VERSION:-1.0.1}"
 TYPHON_DESKTOP_DEB="${TYPHON_DESKTOP_DEB:?đặt TYPHON_DESKTOP_DEB=<đường dẫn typhon-desktop_*.deb>}"
 TYPHON_DESKTOP_DEB="$(readlink -f "$TYPHON_DESKTOP_DEB")"
-SUITE="${TYPHON_SUITE:-stonking}"
-MIRROR="${TYPHON_MIRROR:-http://archive.ubuntu.com/ubuntu}"
+LOCK_FILE="$BUILD_SRC/build.lock"
+lock_value() { sed -n "s/^$1 = \"\([A-Za-z0-9]*\)\"\$/\1/p" "$LOCK_FILE"; }
+SUITE="${TYPHON_SUITE:-$(lock_value suite)}"
+SNAPSHOT="$(lock_value snapshot)"
+if [ -z "$SUITE" ] || [ -z "$SNAPSHOT" ]; then
+  echo "LỖI: thiếu suite hoặc snapshot trong $LOCK_FILE" >&2
+  exit 1
+fi
+if [ -n "${TYPHON_MIRROR:-}" ]; then
+  MIRROR="$TYPHON_MIRROR"
+  SECURITY_MIRROR=http://security.ubuntu.com/ubuntu
+else
+  # The snapshot service has every pocket, -security included, at the same moment.
+  MIRROR="https://snapshot.ubuntu.com/ubuntu/$SNAPSHOT"
+  SECURITY_MIRROR="$MIRROR"
+fi
 PKG_LIST="${TYPHON_PKG_LIST:-$BUILD_SRC/packages/typhon-$TYPHON_VERSION.list}"
 WORK_DIR="${TYPHON_WORK_DIR:-/var/tmp/typhon-build}"
 ROOTFS="$WORK_DIR/rootfs"
@@ -47,6 +64,31 @@ export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
 
 log() { echo "[typhon-build] $*"; }
 in_chroot() { chroot "$ROOTFS" env DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8 "$@"; }
+# write_ubuntu_sources <mirror> <security mirror>
+write_ubuntu_sources() {
+  cat > "$ROOTFS/etc/apt/sources.list.d/ubuntu.sources" <<EOF
+Types: deb
+URIs: $1
+Suites: $SUITE $SUITE-updates $SUITE-backports
+Components: main restricted universe multiverse
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+
+Types: deb
+URIs: $2
+Suites: $SUITE-security
+Components: main restricted universe multiverse
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+EOF
+}
+
+# Images outside git: a changed file stops the build now, not after an hour. Missing files only
+# give a warning in step 6, because the release that holds them is not published yet.
+if [ -d "$BUILD_SRC/assets" ] || [ -d "$BUILD_SRC/plymouth" ]; then
+  (cd "$BUILD_SRC" && sha256sum --check --quiet --strict --ignore-missing assets.sha256) || {
+    echo "LỖI: assets/ hoặc plymouth/ khác core/build/assets.sha256. Nếu cố ý đổi ảnh, chạy: typhon-build assets lock" >&2
+    exit 1
+  }
+fi
 
 log "=== [1/9] Công cụ trên máy dựng ==="
 apt-get update -qq
@@ -54,26 +96,12 @@ apt-get install -y --no-install-recommends debootstrap squashfs-tools xorriso mt
   grub-efi-amd64-bin grub-pc-bin grub-common python3 curl ca-certificates gtk-update-icon-cache \
   ubuntu-keyring
 
-log "=== [2/9] Chọn bản Ubuntu ==="
-has_suite() { curl -fsI --retry 3 "$MIRROR/dists/$1/Release" >/dev/null 2>&1; }
-if has_suite "$SUITE"; then
-  log "Mirror có $SUITE"
-else
-  # meta-release lists the releases; take the highest Version the mirror really serves.
-  NEWEST=""
-  best_ver=""
-  for s in $(curl -fsSL --retry 3 https://changelogs.ubuntu.com/meta-release-development \
-               https://changelogs.ubuntu.com/meta-release 2>/dev/null | sed -n 's/^Dist: //p' | sort -u); do
-    v="$(curl -fsSL "$MIRROR/dists/$s/Release" 2>/dev/null | sed -n 's/^Version: //p')" || continue
-    [ -n "$v" ] || continue
-    if [ -z "$best_ver" ] || [ "$(printf '%s\n%s\n' "$best_ver" "$v" | sort -V | tail -n 1)" = "$v" ]; then
-      best_ver="$v"; NEWEST="$s"
-    fi
-  done
-  [ -n "$NEWEST" ] || { echo "LỖI: mirror không có $SUITE và không tìm được bản nào khác" >&2; exit 1; }
-  log "CẢNH BÁO: mirror $MIRROR không có $SUITE; dùng bản mới nhất có: $NEWEST ($best_ver)"
-  SUITE="$NEWEST"
-fi
+log "=== [2/9] Kiểm tra kho Ubuntu ==="
+curl -fsSIL --retry 3 "$MIRROR/dists/$SUITE/InRelease" >/dev/null || {
+  echo "LỖI: không đọc được $SUITE ở $MIRROR" >&2
+  exit 1
+}
+log "Dùng $SUITE từ $MIRROR"
 # debootstrap from an older host may not know a newer codename; every Ubuntu release uses the
 # same script as gutsy.
 if [ ! -e "/usr/share/debootstrap/scripts/$SUITE" ]; then
@@ -89,19 +117,9 @@ debootstrap --arch=amd64 --components=main,restricted,universe,multiverse \
   --keyring=/usr/share/keyrings/ubuntu-archive-keyring.gpg "$SUITE" "$ROOTFS" "$MIRROR"
 
 rm -f "$ROOTFS/etc/apt/sources.list"
-cat > "$ROOTFS/etc/apt/sources.list.d/ubuntu.sources" <<EOF
-Types: deb
-URIs: $MIRROR
-Suites: $SUITE $SUITE-updates $SUITE-backports
-Components: main restricted universe multiverse
-Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
-
-Types: deb
-URIs: http://security.ubuntu.com/ubuntu
-Suites: $SUITE-security
-Components: main restricted universe multiverse
-Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
-EOF
+write_ubuntu_sources "$MIRROR" "$SECURITY_MIRROR"
+# Phased updates are offered by machine-id, which would give two builds different versions.
+echo 'APT::Get::Always-Include-Phased-Updates "true";' > "$ROOTFS/etc/apt/apt.conf.d/99typhon-build"
 # No services start inside the chroot; DNS comes from the builder until the end.
 printf '#!/bin/sh\nexit 101\n' > "$ROOTFS/usr/sbin/policy-rc.d"
 chmod 755 "$ROOTFS/usr/sbin/policy-rc.d"
@@ -122,7 +140,7 @@ in_chroot locale-gen en_US.UTF-8 vi_VN.UTF-8 || true
 printf 'LANG=en_US.UTF-8\n' > "$ROOTFS/etc/default/locale"
 
 WANT=()
-SKIPPED=()
+MISSING=()
 while read -r p; do
   [ -n "$p" ] || continue
   # A package or a virtual package the archive provides.
@@ -130,10 +148,13 @@ while read -r p; do
      [ -n "$(in_chroot apt-cache showpkg "$p" 2>/dev/null | sed -n '/^Reverse Provides:/,$p' | sed 1d)" ]; then
     WANT+=("$p")
   else
-    SKIPPED+=("$p")
+    MISSING+=("$p")
   fi
 done < <(sed 's/#.*//; s/[[:space:]]//g' "$PKG_LIST")
-[ "${#SKIPPED[@]}" -eq 0 ] || log "CẢNH BÁO: kho $SUITE không có, bỏ qua: ${SKIPPED[*]}"
+if [ "${#MISSING[@]}" -gt 0 ]; then
+  echo "LỖI: $MIRROR ($SUITE) không có: ${MISSING[*]}. Sửa $PKG_LIST" >&2
+  exit 1
+fi
 log "Cài ${#WANT[@]} gói"
 in_chroot apt-get install -y --no-install-recommends "${WANT[@]}"
 
@@ -268,6 +289,14 @@ in_chroot dpkg-query -W -f='${Package}\t${Version}\n' > "$ISO_DIR/casper/filesys
 in_chroot apt-get clean
 cleanup_mounts
 trap - EXIT
+if [ "${TYPHON_MANIFEST_ONLY:-0}" = 1 ]; then
+  cp "$ISO_DIR/casper/filesystem.manifest" "$OUT_DIR/typhon-$TYPHON_VERSION-amd64.manifest"
+  log "XONG: $OUT_DIR/typhon-$TYPHON_VERSION-amd64.manifest (không tạo ISO)"
+  exit 0
+fi
+# The installed system must get updates: leave the snapshot used for the build behind.
+write_ubuntu_sources http://archive.ubuntu.com/ubuntu http://security.ubuntu.com/ubuntu
+rm -f "$ROOTFS/etc/apt/apt.conf.d/99typhon-build"
 rm -f "$ROOTFS/etc/resolv.conf"
 if [ -n "$RESOLV_LINK" ]; then
   ln -s "$RESOLV_LINK" "$ROOTFS/etc/resolv.conf"

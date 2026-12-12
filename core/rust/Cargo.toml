@@ -10,6 +10,7 @@ members = [
     "services/tyhelp-core",
     "daemons/macos-power-daemon",
     "daemons/mac-titlebars-guard",
+    "tools/typhon-build",
 ]
 # typhon-control is an unfinished skeleton outside docs/RUST-PLAN.md: it does not build yet and
 # serves its device token to the LAN without authentication. Keep it out until both are fixed.

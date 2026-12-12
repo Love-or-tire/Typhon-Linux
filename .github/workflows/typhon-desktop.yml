@@ -30,7 +30,7 @@ permissions:
 jobs:
   deb:
     runs-on: ubuntu-latest
-    container: ubuntu:rolling
+    container: ubuntu:26.10@sha256:29ac5e68db830ab61b7d77c1ffdb78c73f0631de88a5d77bf4399868f64f38dd
     timeout-minutes: 60
     env:
       DEBIAN_FRONTEND: noninteractive
@@ -49,8 +49,10 @@ jobs:
       # rustup and dpkg-buildpackage -d skips the cargo/rustc Build-Depends check.
       - name: Rust toolchain
         run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
+          # Pinned in core/rust/rust-toolchain.toml.
+          rust=$(sed -n 's/^channel = "\(.*\)"$/\1/p' core/rust/rust-toolchain.toml)
+          rustup toolchain install "$rust" --profile minimal
+          rustup default "$rust"
           # Put the toolchain's own cargo and rustc first on PATH for the next steps.
           dirname "$(rustup which cargo)" >> "$GITHUB_PATH"
           "$(rustup which rustc)" --version

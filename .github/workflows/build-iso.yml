@@ -44,7 +44,7 @@ jobs:
 
   deb:
     runs-on: ubuntu-latest
-    container: ubuntu:rolling
+    container: ubuntu:26.10@sha256:29ac5e68db830ab61b7d77c1ffdb78c73f0631de88a5d77bf4399868f64f38dd
     timeout-minutes: 60
     env:
       DEBIAN_FRONTEND: noninteractive
@@ -61,8 +61,10 @@ jobs:
 
       - name: Rust toolchain
         run: |
-          rustup toolchain install stable --profile minimal
-          rustup default stable
+          # Pinned in core/rust/rust-toolchain.toml.
+          rust=$(sed -n 's/^channel = "\(.*\)"$/\1/p' core/rust/rust-toolchain.toml)
+          rustup toolchain install "$rust" --profile minimal
+          rustup default "$rust"
           dirname "$(rustup which cargo)" >> "$GITHUB_PATH"
 
       - name: Build the package
@@ -94,6 +96,14 @@ jobs:
           name: typhon-desktop-deb
           path: deb
 
+      # Skipped until the release with the images exists and build.lock names it.
+      - name: Logo, wallpaper and Plymouth theme
+        working-directory: core/rust
+        run: |
+          if grep -q '^base_url = ' ../build/build.lock; then
+            cargo run --locked -p typhon-build -- assets fetch
+          fi
+
       - name: Build the ISO
         run: |
           set -eu
@@ -121,11 +131,51 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
+          name: typhon-manifest
+          path: out/typhon-*-amd64.manifest
+          retention-days: 14
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
           name: typhon-iso
           path: out/
           compression-level: 0
           retention-days: 14
           if-no-files-found: error
+
+  # M2: two builds of one commit must contain the same packages.
+  reproducible:
+    needs: iso
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: typhon-desktop-deb
+          path: deb
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: typhon-manifest
+          path: first
+
+      - name: Build the package set again
+        run: |
+          set -eu
+          work=/var/tmp/typhon-build
+          if [ "$(df --output=avail -BG /mnt | tail -n 1 | tr -dc 0-9)" -ge 20 ]; then work=/mnt/typhon-build; fi
+          deb=$(ls "$PWD"/deb/typhon-desktop_*.deb | head -n 1)
+          sudo env TYPHON_DESKTOP_DEB="$deb" TYPHON_WORK_DIR="$work" TYPHON_OUT_DIR="$PWD/second" \
+            TYPHON_MANIFEST_ONLY=1 bash core/build/scripts/typhon-build.sh
+
+      - name: Compare the manifests
+        working-directory: core/rust
+        run: |
+          cargo run --locked -p typhon-build -- manifest diff \
+            "$GITHUB_WORKSPACE"/first/typhon-*-amd64.manifest "$GITHUB_WORKSPACE"/second/typhon-*-amd64.manifest
 
   vmtest:
     needs: iso

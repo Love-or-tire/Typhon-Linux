@@ -5,7 +5,7 @@
 #   - kernel tự build 7.3.1-macos, snap (firefox, thunderbird), app không có trong kho Ubuntu
 #     (claude-*, hunchly, ble.sh), LibreOffice và VLC (giữ ISO dưới ~3 GiB, cài từ Typhon Center).
 # google-chrome-stable lấy từ kho của Google (TYPHON_CHROME=1 trong typhon-build.sh), không ở đây.
-# Mỗi dòng một gói; gói không có trong kho được bỏ qua và ghi log.
+# Mỗi dòng một gói; gói không có trong kho làm build dừng.
 # Cài với --no-install-recommends.
 
 # Khởi động, kernel, live
