@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+members = ["services/typhon-cli", "services/typhon-offline-queue"]
+
+[workspace.package]
+edition = "2021"
+license = "MIT"

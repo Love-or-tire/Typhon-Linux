@@ -1,0 +1,11 @@
+[package]
+name = "typhon-cli"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Argument parsing and package-name validation for the typhon CLI. std only; the D-Bus client is added later."
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
