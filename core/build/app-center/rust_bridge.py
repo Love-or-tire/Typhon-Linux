@@ -13,8 +13,8 @@ LogCallback = Callable[[str], None]
 ENGINE_CANDIDATES = [
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "typhon-pkg-engine"),
     os.path.join(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-        "rust-core",
+        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+        "rust",
         "target",
         "release",
         "typhon-pkg-engine",

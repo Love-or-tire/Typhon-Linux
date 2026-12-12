@@ -11,8 +11,8 @@ thư mục home của máy dựng ISO.
 | `core/desktop/themes/icons/Typhon-Crimson/` | `/usr/share/icons/Typhon-Crimson/` |
 | `core/desktop/themes/themes/WhiteSur-Dark-red/` | `/usr/share/themes/WhiteSur-Dark-red/` |
 | `core/build/configs/99-typhon-defaults.gschema.override` | `/usr/share/glib-2.0/schemas/`. Trigger của glib tự biên dịch lại schema |
-| `core/daemons`: `macos-power-daemon`, `mac-titlebars-guard` | `/usr/libexec/typhon/` |
-| `core/build/rust-core`: `typhon-airdrop-byhand`, `tyhelp-core`, `typhon-pkg-engine` | `/usr/libexec/typhon/` |
+| `core/rust/daemons`: `macos-power-daemon`, `mac-titlebars-guard` | `/usr/libexec/typhon/` |
+| `core/rust/services`: `typhon-airdrop-byhand`, `tyhelp-core`, `typhon-pkg-engine` | `/usr/libexec/typhon/` |
 | `core/window-frames/patched/` (C, GTK4) | `/usr/libexec/typhon/mutter-x11-frames-macos` |
 | `core/config/systemd/user/`: `mac-power-optimizer`, `mac-titlebars`, `mac-titlebars-frame`, `airdrop-byhand` | `/usr/lib/systemd/user/` |
 

@@ -4,7 +4,7 @@ System pieces that run on top of the Ubuntu 26.10 / GNOME base of Typhon Linux.
 
 | Folder | What it is | Installed to |
 |---|---|---|
-| `daemons/` | Rust workspace: `macos-power-daemon` (event-driven power and battery tuning over D-Bus) and `mac-titlebars-guard` (turns on native X11 frames) | `/usr/libexec/typhon/` (package `typhon-desktop`) |
+| `rust/` | Rust workspace for every Typhon binary: `daemons/` (`macos-power-daemon`, `mac-titlebars-guard`) and `services/` (tyhelp-core, typhon-bootgen, typhon-pkg-engine, typhon-airdrop-byhand and the unfinished `typhon` CLI and pkgd) | `/usr/libexec/typhon/` (package `typhon-desktop`) |
 | `window-frames/` | GTK4 X11 frame helper with macOS-style window controls, patched from GNOME Mutter 51.0 `src/frames` | `/usr/libexec/typhon/mutter-x11-frames-macos` |
 | `config/systemd/user/` | systemd user units that start the services above | `/usr/lib/systemd/user/` |
 | `desktop/` | GNOME Shell extensions, cursor and shell themes (see `desktop/LICENSES.md`) | `/usr/share/gnome-shell/extensions/`, `/usr/share/icons/`, `/usr/share/themes/` |
@@ -18,7 +18,7 @@ Not in git: compiled binaries, Rust `target/`, and the MediaPipe `hand_landmarke
 ## Build
 
 ```bash
-cd daemons && cargo build --release
+cd rust && cargo build --release
 sudo apt-get install build-essential pkg-config libgtk-4-dev gsettings-desktop-schemas-dev libx11-dev libxfixes-dev libxi-dev
 sh window-frames/build.sh
 ```
@@ -29,4 +29,4 @@ sh window-frames/build.sh
 
 ## ISO build (`build/`)
 
-`build/scripts/build-typhon-iso.sh` builds the live ISO from the running system (run with sudo from inside `core/build`). `build/rust-core` holds tyhelp-core, typhon-bootgen, typhon-pkg-engine and typhon-airdrop-byhand. The Plymouth theme images (about 300 MB) are not in git; put them in `build/plymouth/typhon-boot/` before building.
+`build/scripts/build-typhon-iso.sh` builds the live ISO from the running system (run with sudo from inside `core/build`). It takes its binaries from `rust/target/release`, so build the workspace first. The Plymouth theme images (about 300 MB) are not in git; put them in `build/plymouth/typhon-boot/` before building.

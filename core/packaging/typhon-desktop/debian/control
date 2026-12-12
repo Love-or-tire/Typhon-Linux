@@ -2,7 +2,7 @@ Source: typhon-desktop
 Section: gnome
 Priority: optional
 Maintainer: Typhon Linux maintainers <maintainers@typhon.invalid>
-# cargo and rustc: zbus 5 in core/daemons needs Rust 1.87. Where the distribution's Rust is
+# cargo and rustc: zbus 5 in core/rust needs Rust 1.87. Where the distribution's Rust is
 # older, install a stable toolchain with rustup and build with dpkg-buildpackage -d
 # (see .github/workflows/typhon-desktop.yml).
 Build-Depends: debhelper-compat (= 13),

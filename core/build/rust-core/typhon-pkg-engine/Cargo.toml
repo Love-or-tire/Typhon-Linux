@@ -1,6 +1,0 @@
-[package]
-name = "typhon-pkg-engine"
-version = "1.0.0"
-edition = "2021"
-
-[dependencies]

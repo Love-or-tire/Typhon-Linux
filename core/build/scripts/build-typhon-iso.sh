@@ -83,13 +83,13 @@ cp "$BUILD_SRC/app-center/typhon_center.py" \
    "$BUILD_SRC/app-center/flathub_client.py" \
    "$ROOTFS/usr/share/typhon/center/"
 cp -a "$BUILD_SRC/app-center/icons/." "$ROOTFS/usr/share/typhon/center/icons/"
-install -Dm755 "$BUILD_SRC/rust-core/target/release/typhon-pkg-engine" "$ROOTFS/usr/local/bin/typhon-pkg-engine"
+install -Dm755 "$BUILD_SRC/../rust/target/release/typhon-pkg-engine" "$ROOTFS/usr/local/bin/typhon-pkg-engine"
 install -Dm644 "$BUILD_SRC/assets/typhon-center-icon.png" "$ROOTFS/usr/share/typhon/center/typhon-center-icon.png"
 
 
 # TyHelp (Permanent system recovery & diagnostics app — locked non-removable)
 mkdir -p "$ROOTFS/usr/libexec/typhon"
-install -Dm755 "$BUILD_SRC/rust-core/target/release/tyhelp-core" "$ROOTFS/usr/libexec/typhon/tyhelp-core"
+install -Dm755 "$BUILD_SRC/../rust/target/release/tyhelp-core" "$ROOTFS/usr/libexec/typhon/tyhelp-core"
 install -Dm755 "$BUILD_SRC/tyhelp/tyhelp.py" "$ROOTFS/usr/libexec/typhon/tyhelp.py"
 # Error reports stay on by default; TyHelp has a switch that turns them off through this helper.
 install -Dm755 "$BUILD_SRC/tyhelp/telemetry-toggle" "$ROOTFS/usr/libexec/typhon/telemetry-toggle"
@@ -98,7 +98,7 @@ install -Dm644 "$BUILD_SRC/tyhelp/org.typhon.telemetry-toggle.policy" \
 
 # AirDrop ByHand (Rust daemon + webcam hand worker + Dynamic Island Settings)
 mkdir -p "$ROOTFS/usr/share/typhon/airdrop-byhand"
-install -Dm755 "$BUILD_SRC/rust-core/target/release/typhon-airdrop-byhand" "$ROOTFS/usr/local/bin/typhon-airdrop-byhand"
+install -Dm755 "$BUILD_SRC/../rust/target/release/typhon-airdrop-byhand" "$ROOTFS/usr/local/bin/typhon-airdrop-byhand"
 install -Dm755 "$BUILD_SRC/settings/typhon_island_settings.py" "$ROOTFS/usr/share/typhon/airdrop-byhand/typhon_island_settings.py"
 ISLE_SRC="${ISLE_SRC:-$BUILD_SRC/../isle-airshare}"
 # The camera worker lives in git (core/share); the model file (~7.8 MB) is not

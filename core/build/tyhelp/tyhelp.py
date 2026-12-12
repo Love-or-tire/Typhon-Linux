@@ -17,7 +17,7 @@ from gi.repository import Adw, Gdk, GLib, Gtk
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORE_CANDIDATES = [
-    os.path.join(BASE_DIR, "rust-core", "target", "release", "tyhelp-core"),
+    os.path.join(os.path.dirname(BASE_DIR), "rust", "target", "release", "tyhelp-core"),
     "/usr/libexec/typhon/tyhelp-core",
     "/usr/local/bin/tyhelp-core",
 ]

@@ -26,8 +26,7 @@ EXTENSIONS := isle@zickrian.github.io \
 	typhon-user-theme@typhon.os \
 	Vitals@CoreCoding.com
 
-DAEMONS_BINS := macos-power-daemon mac-titlebars-guard
-RUSTCORE_BINS := typhon-airdrop-byhand tyhelp-core typhon-pkg-engine
+RUST_BINS := macos-power-daemon mac-titlebars-guard typhon-airdrop-byhand tyhelp-core typhon-pkg-engine
 
 # User units enabled for every user. airdrop-byhand.service (ShareByHand) is on by default by the
 # owner's decision; LAN peers must still pair with an on-screen confirmation and present the pair
@@ -48,9 +47,8 @@ endif
 override_dh_auto_configure:
 
 override_dh_auto_build:
-	cd $(CORE)/daemons && $(CARGO) build --release --locked --target-dir $(TARGET)/daemons
-	cd $(CORE)/build/rust-core && $(CARGO) build --release --locked --target-dir $(TARGET)/rust-core \
-		$(addprefix -p ,$(RUSTCORE_BINS))
+	cd $(CORE)/rust && $(CARGO) build --release --locked --target-dir $(TARGET) \
+		$(addprefix -p ,$(RUST_BINS))
 ifdef FRAMES
 	mkdir -p debian/frames
 	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(FRAMES_SRC) $(addprefix $(FRAMES_SRC)/,$(FRAMES_C)) \
@@ -63,8 +61,7 @@ override_dh_auto_test:
 
 override_dh_auto_install:
 	install -d $(LIBEXEC)
-	install -m 0755 $(addprefix $(TARGET)/daemons/release/,$(DAEMONS_BINS)) $(LIBEXEC)/
-	install -m 0755 $(addprefix $(TARGET)/rust-core/release/,$(RUSTCORE_BINS)) $(LIBEXEC)/
+	install -m 0755 $(addprefix $(TARGET)/release/,$(RUST_BINS)) $(LIBEXEC)/
 ifdef FRAMES
 	install -m 0755 debian/frames/mutter-x11-frames-macos $(LIBEXEC)/
 endif

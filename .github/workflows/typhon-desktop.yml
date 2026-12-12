@@ -8,8 +8,7 @@ on:
     paths:
       - "core/packaging/**"
       - "core/desktop/**"
-      - "core/daemons/**"
-      - "core/build/rust-core/**"
+      - "core/rust/**"
       - "core/config/systemd/user/**"
       - "core/window-frames/**"
       - "core/build/configs/99-typhon-defaults.gschema.override"
@@ -18,8 +17,7 @@ on:
     paths:
       - "core/packaging/**"
       - "core/desktop/**"
-      - "core/daemons/**"
-      - "core/build/rust-core/**"
+      - "core/rust/**"
       - "core/config/systemd/user/**"
       - "core/window-frames/**"
       - "core/build/configs/99-typhon-defaults.gschema.override"
