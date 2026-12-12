@@ -5,6 +5,9 @@ name: Build ISO
 # parts under 2 GiB with SHA256SUMS (docs/BUILD-ISO.md says how to join them).
 on:
   workflow_dispatch:
+  # Every night at 01:00 in Vietnam. GitHub runs schedules only from the default branch.
+  schedule:
+    - cron: "0 18 * * *"
   push:
     tags:
       - "v*"
@@ -180,8 +183,10 @@ jobs:
   vmtest:
     needs: iso
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           name: typhon-iso
@@ -200,56 +205,24 @@ jobs:
       - name: QEMU, OVMF, KVM
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf socat imagemagick
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf xorriso
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | \
             sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm /usr/share/OVMF/ || true
 
-      - name: Boot the live ISO
+      - name: Boot the live ISO with and without Plymouth
+        working-directory: core/rust
         run: |
-          set -u
-          mkdir -p out
-          cp /usr/share/OVMF/OVMF_VARS_4M.fd out/vars.fd
-          accel=tcg; cpu=max
-          if [ -w /dev/kvm ]; then accel=kvm; cpu=host; fi
-          echo "accel=$accel"
-          qemu-system-x86_64 -machine q35,accel=$accel -cpu $cpu -smp 4 -m 4096 \
-            -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
-            -drive if=pflash,format=raw,file=out/vars.fd \
-            -cdrom "$ISO" -boot d \
-            -device virtio-vga -display none \
-            -nic user,model=virtio-net-pci \
-            -serial file:out/serial.log \
-            -monitor unix:out/monitor.sock,server,nowait &
-          qpid=$!
-          shot() {
-            echo "screendump $PWD/out/$1.ppm" | socat - UNIX-CONNECT:out/monitor.sock >/dev/null 2>&1 || true
-            sleep 2
-            if [ -f "out/$1.ppm" ]; then convert "out/$1.ppm" "out/$1.png" && rm -f "out/$1.ppm"; fi
-          }
-          result=fail
-          for i in $(seq 1 60); do
-            sleep 10
-            if ! kill -0 $qpid 2>/dev/null; then echo "QEMU exited"; break; fi
-            # The report ends with "TYPHON-LIVE: done"; only then are the failed units and sessions in.
-            if grep -q "^TYPHON-LIVE: done" out/serial.log 2>/dev/null; then
-              result=pass
-              grep -q "^TYPHON-LIVE: graphical.target reached; gdm=active" out/serial.log || { result=fail; echo "FAIL: gdm is not active" >&2; }
-              grep -qE "^[0-9]+ +[0-9]+ +typhon +seat0 " out/serial.log || { result=fail; echo "FAIL: no graphical session of user typhon on seat0" >&2; }
-              failed=$(sed -n '/^TYPHON-LIVE: failed units:/,/^TYPHON-LIVE: sessions:/p' out/serial.log | sed '1d;$d' | tr -d '\r')
-              [ -z "$failed" ] || { result=fail; echo "FAIL: failed units:" >&2; echo "$failed" >&2; }
-              echo "report after $((i * 10)) s: $result"; sleep 30; break
-            fi
-            if [ $((i % 6)) -eq 0 ]; then echo "$((i * 10)) s"; shot "progress-$((i * 10))s"; fi
-          done
-          shot screen
-          kill $qpid 2>/dev/null || true
-          echo "----- serial log -----"
-          cat out/serial.log || true
-          rm -f out/vars.fd out/monitor.sock
-          [ "$result" = pass ] || { echo "FAIL: live boot report missing or not clean (see above)" >&2; exit 1; }
+          cargo run --release --locked -p typhon-vmtest -- boot "$ISO" \
+            --needles tools/typhon-vmtest/needles --out "$GITHUB_WORKSPACE/out"
+
+      - name: Report
+        if: always()
+        run: |
+          cat out/report.md >> "$GITHUB_STEP_SUMMARY" || true
+          for log in out/*/serial.log; do echo "----- $log -----"; cat "$log"; done
 
       - uses: actions/upload-artifact@v4
         if: always()

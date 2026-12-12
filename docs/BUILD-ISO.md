@@ -32,6 +32,18 @@ Lệnh chạy trong `core/rust`, dạng `cargo run -p typhon-build -- <lệnh>`:
 Kiểm tái lập: chạy `typhon-build.sh` hai lần (lần sau thêm `TYPHON_MANIFEST_ONLY=1` để bỏ bước
 tạo ISO) rồi `manifest diff`. Job `reproducible` trên CI làm đúng việc này.
 
+## Boot thử ISO trên máy mình
+
+Cần `qemu-system-x86`, `ovmf`, `xorriso` và khoảng 5 GB RAM trống. Trong `core/rust`:
+
+```bash
+cargo run --release -p typhon-vmtest -- boot ~/typhon-out/typhon-1.0.1-amd64.iso --out /var/tmp/vmtest
+```
+
+Mã thoát 0 là đạt, 1 là trượt, 2 là không chạy được. Thêm `--variant plymouth` để chỉ boot một lần,
+`--needles tools/typhon-vmtest/needles` để kiểm cả dock và Island trên ảnh màn hình.
+ISO dựng trước ngày 13/12/2026 luôn trượt vì báo cáo boot chưa có phần desktop và unit người dùng.
+
 ## Lấy ISO từ CI
 
 Workflow `.github/workflows/build-iso.yml` (**Build ISO**) chạy khi bấm *Run workflow* hoặc khi
@@ -41,16 +53,18 @@ Workflow `.github/workflows/build-iso.yml` (**Build ISO**) chạy khi bấm *Run
 2. `iso`: chạy `typhon-build.sh` bằng `sudo` trên runner: debootstrap, cài gói theo danh sách,
    cài `typhon-desktop`, nén squashfs zstd, tạo ISO BIOS + UEFI bằng `grub-mkrescue`. Không đọc
    được snapshot, hoặc thiếu một gói trong danh sách, thì build dừng.
-3. `vmtest`: boot ISO trong QEMU (q35, OVMF, 4 GB RAM, KVM). Đạt khi cổng serial báo
-   `TYPHON-LIVE: graphical.target reached; gdm=active` trong 10 phút. Dòng này do dịch vụ
-   `typhon-live-report-*` trong ảnh live in ra `ttyS0` (chỉ khi boot bằng casper).
+3. `reproducible`: dựng lại danh sách gói lần nữa và so hai manifest.
+4. `vmtest`: `typhon-vmtest` boot ISO hai lần trong QEMU (q35, OVMF, 4 GB RAM, KVM): mục mặc định
+   của GRUB và mục tắt Plymouth. Mỗi lần đạt khi tới desktop trong 120 giây, có phiên đồ họa của
+   user `typhon`, và không unit hệ thống hay unit người dùng nào lỗi. Các dòng `TYPHON-LIVE:` do
+   dịch vụ `typhon-live-report-*` trong ảnh live in ra `ttyS0` (chỉ khi boot bằng casper).
 
 Tải về ở trang của lần chạy, mục **Artifacts**:
 
 | Artifact | Nội dung |
 |---|---|
 | `typhon-iso` | `typhon-1.0.1-amd64.iso.part00`, `.part01`…, `SHA256SUMS`, `typhon-1.0.1-amd64.manifest` (danh sách gói) |
-| `vmtest` | `serial.log`, `screen.png` và ảnh chụp màn hình mỗi phút khi boot thử |
+| `vmtest` | `report.md`, `report.json`; mỗi lần boot có `serial.log`, `screen.png` và ảnh chụp mỗi phút |
 | `typhon-desktop-deb` | gói `typhon-desktop_*.deb` |
 
 ISO được chia thành từng phần dưới 2 GiB (giới hạn file đính kèm của GitHub Release). Ghép lại
@@ -192,4 +206,4 @@ bằng keyring của tài khoản gọi `sudo`, chặn ổ `nvme`/`loop` và USB
   giống hẳn bản dựng trên máy.
 - Ký ISO trên CI: khoá GPG nằm trong secret của repo. Bản Secure Boot ký MOK vẫn ký tay.
 - Thêm trình cài đặt lên ổ cứng vào ISO.
-- Chạy `vmtest` hằng đêm (RUST-PLAN M2).
+- `vmtest` chạy hằng đêm khi workflow có trên `main` (GitHub chỉ chạy lịch trên nhánh mặc định).

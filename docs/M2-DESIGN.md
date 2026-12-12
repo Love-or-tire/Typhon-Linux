@@ -78,7 +78,8 @@ M1 cũng ghi "VM test 1–3 đạt", nên T1.6 đang chặn cả M1 lẫn M2.
 
 **Đã duyệt ngày 13/12/2026:** làm theo mọi đề xuất dưới đây và đề xuất giữ script bash ở mục 4.
 Đã làm: B1.1, B1.2, B1.3, B1.4 (trừ việc đăng release chứa ảnh), B1.5, B1.6. Job `reproducible`
-của B1.5 chưa chạy trên CI.
+của B1.5 chưa chạy trên CI. `typhon-vmtest`: xong T1.1 đến T1.5, workflow đã có lịch hằng đêm
+(T1.7) nhưng chỉ chạy khi lên `main`. Còn B1.7 và T1.6.
 
 1. **Trình cài lên đĩa:** làm trong M1/M2 (ví dụ trình cài của Ubuntu hoặc Calamares, cần đánh giá), hay dời VM test 3 sang sau? Đề xuất: dời, và ghi rõ 1.0.1 là bản live.
 2. **Chrome:** (a) lưu sẵn một `.deb` kèm SHA-256, (b) loại khỏi phép so manifest, (c) bỏ khỏi ISO. Đề xuất (b): vẫn nhận bản vá bảo mật của Chrome.

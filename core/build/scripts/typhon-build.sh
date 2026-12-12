@@ -237,17 +237,31 @@ export HOST="typhon"
 export BUILD_SYSTEM="Ubuntu"
 export FLAVOUR="Typhon"
 EOF
-# Live boot report on the first serial port, read by the CI boot test (vmtest). It writes one
-# line per milestone and, if GDM is not up, the failed units. Live session only, and only when
-# the port exists.
+# Live boot report on the first serial port, read by typhon-vmtest (core/rust/tools): one line per
+# milestone, the failed system and user units, and when the desktop came up. Live session only, and
+# only when the port exists. Change the lines here and in typhon-vmtest's report.rs together.
 cat > "$ROOTFS/usr/libexec/typhon/typhon-live-report" <<'EOF'
 #!/bin/sh
-# typhon-live-report <stage>: one status line (and, when GDM is down, the failed units) on ttyS0.
+# typhon-live-report <stage>: the state of the live boot at multi-user or graphical.target, on ttyS0.
 [ -c /dev/ttyS0 ] || exit 0
 stage="${1:-graphical}"
+user_systemctl() {
+  runuser -u typhon -- env XDG_RUNTIME_DIR="/run/user/$(id -u typhon)" systemctl --user "$@" 2>/dev/null
+}
+desktop=inactive
 if [ "$stage" = graphical ]; then
   i=0
   while [ $i -lt 60 ] && ! systemctl -q is-active gdm.service; do i=$((i + 1)); sleep 2; done
+  i=0
+  while [ $i -lt 180 ]; do
+    if user_systemctl -q is-active gnome-session-initialized.target; then
+      desktop="active uptime=$(cut -d. -f1 /proc/uptime)"
+      # Units that start with the desktop need time to fail.
+      sleep 20
+      break
+    fi
+    i=$((i + 1)); sleep 1
+  done
 fi
 {
   echo "TYPHON-LIVE: $stage.target reached; gdm=$(systemctl is-active gdm.service 2>/dev/null); system=$(systemctl is-system-running 2>/dev/null)"
@@ -259,6 +273,11 @@ fi
     fi
     echo "TYPHON-LIVE: sessions:"
     loginctl list-sessions --no-legend 2>/dev/null
+    echo "TYPHON-LIVE: desktop=$desktop"
+    if [ "$desktop" != inactive ]; then
+      echo "TYPHON-LIVE: failed user units:"
+      user_systemctl --failed --no-legend --plain
+    fi
     echo "TYPHON-LIVE: done"
   fi
 } | timeout 10 tee /dev/ttyS0 >/dev/null 2>&1 || true
