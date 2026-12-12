@@ -1,0 +1,11 @@
+[package]
+name = "typhon-offline-queue"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Offline command queue and reconnect backoff for Typhon control daemons. std only."
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
