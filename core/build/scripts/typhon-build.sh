@@ -187,8 +187,7 @@ install -Dm644 "$BUILD_SRC/configs/95-typhon-adblock.json" "$ROOTFS/etc/opt/chro
 # /usr/libexec/typhon, and the front ends still look in /usr/local/bin.
 mkdir -p "$ROOTFS/usr/share/typhon/center/icons" "$ROOTFS/usr/local/bin"
 cp "$BUILD_SRC/app-center/typhon_center.py" "$BUILD_SRC/app-center/rust_bridge.py" \
-   "$BUILD_SRC/app-center/flathub_client.py" "$BUILD_SRC/app-center/catalog.py" \
-   "$BUILD_SRC/app-center/installer.py" "$ROOTFS/usr/share/typhon/center/"
+   "$BUILD_SRC/app-center/flathub_client.py" "$ROOTFS/usr/share/typhon/center/"
 [ -d "$BUILD_SRC/app-center/icons" ] && cp -a "$BUILD_SRC/app-center/icons/." "$ROOTFS/usr/share/typhon/center/icons/"
 for b in typhon-pkg-engine tyhelp-core typhon-airdrop-byhand; do
   [ -x "$ROOTFS/usr/libexec/typhon/$b" ] && ln -sf "/usr/libexec/typhon/$b" "$ROOTFS/usr/local/bin/$b"
