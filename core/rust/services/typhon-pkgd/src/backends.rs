@@ -1,12 +1,12 @@
-/// Package backend implementations
-///
-/// Each backend handles a specific package source:
-/// - flatpak: Flathub via libflatpak or flatpak CLI
-/// - apt: Debian/Ubuntu packages via PackageKit D-Bus
-/// - appimage: AppImage files and automatic updates (zsync)
-/// - android: Waydroid container integration
-/// - windows: Bottles (Flatpak) or Wine + bwrap
-/// - snap: snapd REST API (disabled by default)
+//! Package backend implementations
+//!
+//! Each backend handles a specific package source:
+//! - flatpak: Flathub via libflatpak or flatpak CLI
+//! - apt: Debian/Ubuntu packages via PackageKit D-Bus
+//! - appimage: AppImage files and automatic updates (zsync)
+//! - android: Waydroid container integration
+//! - windows: Bottles (Flatpak) or Wine + bwrap
+//! - snap: snapd REST API (disabled by default)
 
 pub mod flatpak {
     // TODO: implement Flatpak backend

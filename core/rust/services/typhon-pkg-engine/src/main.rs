@@ -730,7 +730,10 @@ fn cmd_install(args: &[String]) -> i32 {
                 ],
             );
             println!("PROGRESS:35");
-            let code = run_stream("flatpak", &["install", "--user", "-y", "--", "flathub", package]);
+            let code = run_stream(
+                "flatpak",
+                &["install", "--user", "-y", "--", "flathub", package],
+            );
             if code == 0 {
                 if let Some(ref ic) = squircle_icon {
                     override_system_desktop_icon(package, id, ic);
@@ -913,7 +916,15 @@ mod tests {
 
     #[test]
     fn accepts_real_package_names_and_flatpak_ids() {
-        for name in ["vlc", "7zip", "g++", "libstdc++6", "python3.13", "libc6:i386", "org.videolan.VLC"] {
+        for name in [
+            "vlc",
+            "7zip",
+            "g++",
+            "libstdc++6",
+            "python3.13",
+            "libc6:i386",
+            "org.videolan.VLC",
+        ] {
             assert!(sanitize_pkg_name(name), "{name} should be accepted");
         }
     }
@@ -921,7 +932,18 @@ mod tests {
     #[test]
     fn rejects_names_apt_could_read_as_something_else() {
         // A leading '-' is an option; a trailing '-' tells `apt-get install` to remove the package.
-        for name in ["", "-y", "--purge", "-oDPkg::Pre-Invoke:=id", ".hidden", "+x", "gnome-shell-", "a b", "a;id", "../x"] {
+        for name in [
+            "",
+            "-y",
+            "--purge",
+            "-oDPkg::Pre-Invoke:=id",
+            ".hidden",
+            "+x",
+            "gnome-shell-",
+            "a b",
+            "a;id",
+            "../x",
+        ] {
             assert!(!sanitize_pkg_name(name), "{name:?} should be rejected");
         }
     }
