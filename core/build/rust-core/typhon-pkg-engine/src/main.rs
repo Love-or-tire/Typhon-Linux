@@ -577,8 +577,11 @@ fn run_stream(program: &str, args: &[&str]) -> i32 {
     child.wait().ok().and_then(|s| s.code()).unwrap_or(1)
 }
 
+/// Debian names start with a lowercase letter or digit (Flatpak IDs do too in practice). A leading
+/// '-' would be read as an option, and a trailing '-' makes `apt-get install` remove the package.
 fn sanitize_pkg_name(pkg: &str) -> bool {
-    !pkg.is_empty()
+    pkg.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && !pkg.ends_with('-')
         && pkg
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+' | ':'))
@@ -699,7 +702,7 @@ fn cmd_install(args: &[String]) -> i32 {
             }
             println!("PROGRESS:10");
             let sh_cmd = format!(
-                "echo PROGRESS:20; apt-get update -qq && echo PROGRESS:45 && apt-get install -y {package} && echo PROGRESS:95"
+                "echo PROGRESS:20; apt-get update -qq && echo PROGRESS:45 && apt-get install -y -- {package} && echo PROGRESS:95"
             );
             let code = run_stream("pkexec", &["bash", "-c", &sh_cmd]);
             if code == 0 {
@@ -727,7 +730,7 @@ fn cmd_install(args: &[String]) -> i32 {
                 ],
             );
             println!("PROGRESS:35");
-            let code = run_stream("flatpak", &["install", "--user", "-y", "flathub", package]);
+            let code = run_stream("flatpak", &["install", "--user", "-y", "--", "flathub", package]);
             if code == 0 {
                 if let Some(ref ic) = squircle_icon {
                     override_system_desktop_icon(package, id, ic);
@@ -772,7 +775,7 @@ fn cmd_remove(args: &[String]) -> i32 {
                 eprintln!("Tên gói không hợp lệ: {package}");
                 return 2;
             }
-            let sh_cmd = format!("apt-get remove -y {package} && apt-get autoremove -y");
+            let sh_cmd = format!("apt-get remove -y -- {package} && apt-get autoremove -y");
             run_stream("pkexec", &["bash", "-c", &sh_cmd])
         }
         "flatpak" => {
@@ -780,7 +783,7 @@ fn cmd_remove(args: &[String]) -> i32 {
                 eprintln!("Mã Flatpak không hợp lệ: {package}");
                 return 2;
             }
-            run_stream("flatpak", &["uninstall", "-y", package])
+            run_stream("flatpak", &["uninstall", "-y", "--", package])
         }
         other => {
             eprintln!("Nguồn không hỗ trợ: {other}");
