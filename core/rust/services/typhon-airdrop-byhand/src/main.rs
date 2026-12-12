@@ -196,6 +196,58 @@ fn is_lan_source(ip: IpAddr) -> bool {
     }
 }
 
+// ---------- Public networks (SEC1) ----------
+
+/// Connection UUID of the device that holds `ip`, read from
+/// `nmcli -t -f GENERAL.CON-UUID,IP4.ADDRESS,IP6.ADDRESS device show`.
+fn uuid_for_ip(device_show: &str, ip: IpAddr) -> Option<&str> {
+    let mut uuid = "";
+    for line in device_show.lines() {
+        let Some((key, value)) = line.split_once(':') else {
+            continue;
+        };
+        if key == "GENERAL.CON-UUID" {
+            uuid = value;
+        } else if key.starts_with("IP")
+            && value.split('/').next().and_then(|a| a.parse().ok()) == Some(ip)
+        {
+            return Some(uuid).filter(|u| !u.is_empty());
+        }
+    }
+    None
+}
+
+fn nmcli(args: &[&str]) -> Option<String> {
+    let out = Command::new("nmcli").args(args).output().ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// True if the network behind our address `local` has NetworkManager zone "public".
+/// Networks with no zone, and machines without NetworkManager, count as private.
+fn on_public_network(local: IpAddr) -> bool {
+    // Phones poll often, so keep the last answer for a few seconds.
+    static LAST: Mutex<Option<(IpAddr, Instant, bool)>> = Mutex::new(None);
+    if let Some((ip, at, public)) = *LAST.lock().unwrap() {
+        if ip == local && at.elapsed() < Duration::from_secs(5) {
+            return public;
+        }
+    }
+    let public = nmcli(&[
+        "-t",
+        "-f",
+        "GENERAL.CON-UUID,IP4.ADDRESS,IP6.ADDRESS",
+        "device",
+        "show",
+    ])
+    .and_then(|devices| uuid_for_ip(&devices, local).map(str::to_owned))
+    .and_then(|uuid| nmcli(&["-g", "connection.zone", "connection", "show", &uuid]))
+    .is_some_and(|zone| zone.trim() == "public");
+    *LAST.lock().unwrap() = Some((local, Instant::now(), public));
+    public
+}
+
 fn pairs_path() -> PathBuf {
     home_dir().join(".config/typhon/airdrop-pairs.txt")
 }
@@ -741,6 +793,10 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
         // Never serve hosts outside the local network.
         return;
     }
+    // Loopback (local tools, phone over USB) is not a network, so it is always served.
+    if !is_loopback(peer) && stream.local_addr().is_ok_and(|a| on_public_network(a.ip())) {
+        return;
+    }
     let served_ip = stream
         .local_addr()
         .map(|a| a.ip().to_string())
@@ -1240,7 +1296,9 @@ fn main() {
                 let mut buf = [0u8; 256];
                 loop {
                     if let Ok((n, addr)) = sock.recv_from(&mut buf) {
-                        if !is_lan_source(addr.ip()) {
+                        if !is_lan_source(addr.ip())
+                            || local_ip_for(addr.ip()).parse().is_ok_and(on_public_network)
+                        {
                             continue;
                         }
                         let data = &buf[..n];
@@ -1352,5 +1410,21 @@ fn main() {
             let _g = Guard;
             handle_client(stream, st);
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::uuid_for_ip;
+
+    const DEVICES: &str = "GENERAL.CON-UUID:aaaa\nIP4.ADDRESS[1]:10.0.0.5/24\nIP6.ADDRESS[1]:fe80::1/64\n\nGENERAL.CON-UUID:\n\nGENERAL.CON-UUID:bbbb\nIP4.ADDRESS[1]:192.168.1.7/24\n";
+
+    #[test]
+    fn finds_the_connection_that_holds_the_local_address() {
+        let find = |ip: &str| uuid_for_ip(DEVICES, ip.parse().unwrap());
+        assert_eq!(find("10.0.0.5"), Some("aaaa"));
+        assert_eq!(find("fe80::1"), Some("aaaa"));
+        assert_eq!(find("192.168.1.7"), Some("bbbb"));
+        assert_eq!(find("10.0.0.50"), None);
     }
 }
