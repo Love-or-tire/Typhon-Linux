@@ -53,6 +53,8 @@ Chưa xóa file nào. Nhánh `archive/pre-rust-rewrite-20261213` giữ bản tr�
 
 ## Việc còn thiếu trong phần Rust
 
+- `tyhelpd` (D-Bus `io.typhon.Help1`) và `typhon doctor`, `typhon fix` đang trùng chức năng. Nên giữ
+  `tyhelpd` làm nơi chạy duy nhất và cho lệnh `typhon` gọi nó.
 - `typhon update` chưa làm (`typhon-pkgd` chưa có lệnh cập nhật).
 - Nguồn của `tyhelp-telemetry` (SEC2) chưa tìm thấy.
 - Cài, gỡ thật qua PackageKit và Flatpak, và hộp thoại polkit: chưa thử, cần cài gói `.deb`.
