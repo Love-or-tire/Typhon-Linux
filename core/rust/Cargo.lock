@@ -1317,6 +1317,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "typhon-powerd"
+version = "1.0.1"
+dependencies = [
+ "async-io",
+ "futures-lite",
+ "libc",
+ "serde",
+ "serde_json",
+ "zbus",
+]
+
+[[package]]
 name = "typhon-rebrand"
 version = "1.0.1"
 

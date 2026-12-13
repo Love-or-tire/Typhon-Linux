@@ -8,6 +8,7 @@ members = [
     "services/typhon-bootgen",
     "services/typhon-airdrop-byhand",
     "services/tyhelp-core",
+    "services/typhon-powerd",
     "daemons/macos-power-daemon",
     "daemons/mac-titlebars-guard",
     "tools/typhon-build",
