@@ -56,6 +56,13 @@ impl Share {
     }
 
     #[zbus(property)]
+    fn set_lan_enabled(&mut self, value: bool) -> zbus::Result<()> {
+        self.store
+            .set_bool("lan_enabled", value)
+            .map_err(|e| zbus::Error::Failure(e.to_string()))
+    }
+
+    #[zbus(property)]
     fn device_name(&self) -> String {
         load_config(&self.store.config).device_name
     }
