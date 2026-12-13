@@ -176,6 +176,8 @@ struct AppState {
     pair_approved: HashMap<(IpAddr, String), Instant>,
     // The phone whose request is on screen, until the dialog or Settings answers.
     pair_pending: Option<(IpAddr, String)>,
+    /// Refused a moment ago: the client's next retry must not raise the dialog again.
+    pair_rejected: HashMap<(IpAddr, String), Instant>,
     // Picked from a menu; a send gesture offers this instead of the clipboard.
     shared: Option<Payload>,
 }
@@ -195,6 +197,7 @@ impl AppState {
             trusted: HashMap::new(),
             pair_approved: HashMap::new(),
             pair_pending: None,
+            pair_rejected: HashMap::new(),
             shared: None,
         }
     }
@@ -839,6 +842,17 @@ fn send_json(stream: &mut TcpStream, code: u16, body: &str) {
     let _ = stream.write_all(resp.as_bytes());
 }
 
+impl AppState {
+    fn answer_pair(&mut self, id: (IpAddr, String), allow: bool) {
+        let (list, secs) = if allow {
+            (&mut self.pair_approved, 300)
+        } else {
+            (&mut self.pair_rejected, 30)
+        };
+        list.insert(id, Instant::now() + Duration::from_secs(secs));
+    }
+}
+
 fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
@@ -956,6 +970,12 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
                 let mut st = state.lock().unwrap();
                 let now = Instant::now();
                 st.pair_approved.retain(|_, exp| *exp > now);
+                st.pair_rejected.retain(|_, exp| *exp > now);
+                if st.pair_rejected.contains_key(&id) {
+                    drop(st);
+                    send_json(&mut stream, 403, "{\"ok\":false,\"error\":\"rejected\"}");
+                    return;
+                }
                 st.pair_approved.remove(&id).is_some()
             };
             if !pre_approved {
@@ -974,9 +994,8 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
                     let ok = confirm_pairing(id2.0, &id2.1);
                     {
                         let mut st = st2.lock().unwrap();
-                        if st.pair_pending.take_if(|p| *p == id2).is_some() && ok {
-                            st.pair_approved
-                                .insert(id2, Instant::now() + Duration::from_secs(300));
+                        if st.pair_pending.take_if(|p| *p == id2).is_some() {
+                            st.answer_pair(id2, ok);
                         }
                     }
                     PAIRING_IN_PROGRESS.store(false, Ordering::SeqCst);

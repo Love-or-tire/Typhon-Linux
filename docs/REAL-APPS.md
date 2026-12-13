@@ -65,3 +65,17 @@ Chưa xóa file nào. Nhánh `archive/pre-rust-rewrite-20261213` giữ bản tr�
 - `typhon update` chưa làm (`typhon-pkgd` chưa có lệnh cập nhật).
 - Nguồn của `tyhelp-telemetry` (SEC2) chưa tìm thấy.
 - Cài, gỡ thật qua PackageKit và Flatpak, và hộp thoại polkit: chưa thử, cần cài gói `.deb`.
+
+## ShareByHand: mọi nơi, và island
+
+- **PC → điện thoại**: menu chuột phải (Files), "Open With", Chrome, nút ShareByHand trên Shelf.
+- **PC → PC**: khi trong mạng có máy Typhon khác, ShareByHand hỏi gửi tới đâu (`typhon share --pick`);
+  `typhon peers` liệt kê máy, `typhon share --to <tên|IP>` gửi thẳng. Máy nhận hỏi ghép đôi ở lần đầu;
+  khóa lưu ở `~/.config/typhon/sharebyhand-peers.tsv` (0600). Giao thức là giao thức điện thoại (HTTP thuần
+  trong mạng nội bộ, không mã hóa).
+- **Link**: URL, file `.url`/`.desktop`, đoạn chữ chỉ có link đều được gửi thành link (mở trên máy nhận).
+- **Chrome**: `/usr/share/typhon/chrome/sharebyhand` (Load unpacked), host `io.typhon.sharebyhand` là `typhon`.
+  Host chỉ nhận link http(s) và chữ, không bao giờ nhận tên file từ trang web.
+- **Island**: nay là extension `sharebyhand@typhon.os` (dựa trên Isle, GPL-3.0-or-later). Schema
+  `org.gnome.shell.extensions.isle` giữ nguyên để không mất cài đặt. Vẫn cần dịch vụ `isled`
+  (`~/.local/bin/isled`, ngoài repo này): **đừng gỡ nó** khi gỡ app Dynamic Island cũ.

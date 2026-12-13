@@ -3,7 +3,6 @@
 use crate::share::{payload, Payload};
 use crate::{load_config, url_decode, AppState, Store};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 use zbus::blocking::{connection, Connection};
 use zbus::fdo;
 
@@ -93,10 +92,7 @@ impl Share {
         let mut st = self.state.lock().unwrap();
         match st.pair_pending.take_if(|(_, waiting)| waiting == code) {
             Some(id) => {
-                if allow {
-                    st.pair_approved
-                        .insert(id, Instant::now() + Duration::from_secs(300));
-                }
+                st.answer_pair(id, allow);
                 true
             }
             None => false,
@@ -198,6 +194,12 @@ mod tests {
         let right: bool = proxy.call("AnswerPairing", &("phoneB", true)).unwrap();
         assert!(!wrong && right);
         assert_eq!(state.lock().unwrap().pair_approved.len(), 1);
+        // A refusal is remembered instead, so a retry does not raise the dialog again.
+        state
+            .lock()
+            .unwrap()
+            .answer_pair(("10.0.0.5".parse().unwrap(), "c".into()), false);
+        assert_eq!(state.lock().unwrap().pair_rejected.len(), 1);
 
         store.set_bool("enabled", true).unwrap();
         let answer: String = proxy
