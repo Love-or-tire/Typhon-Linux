@@ -142,6 +142,13 @@ impl Store {
             .collect())
     }
 
+    /// Text picked for sharing, kept next to the history until the next one replaces it.
+    pub fn write_text(&self, text: &str) -> io::Result<PathBuf> {
+        let path = self.history.with_file_name("sharebyhand-text.txt");
+        replace(&path, text)?;
+        Ok(path)
+    }
+
     pub fn clear_history(&self) -> io::Result<()> {
         replace(&self.history, "")
     }

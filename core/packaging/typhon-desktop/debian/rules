@@ -62,6 +62,11 @@ override_dh_auto_test:
 override_dh_auto_install:
 	install -d $(LIBEXEC)
 	install -m 0755 $(addprefix $(TARGET)/release/,$(RUST_BINS)) $(LIBEXEC)/
+	# "ShareByHand" in the right-click menu; it calls `typhon share` from typhon-pkgd.
+	install -D -m 0644 $(CORE)/desktop/sharebyhand/sharebyhand-nautilus.py \
+		$(PKGDIR)/usr/share/nautilus-python/extensions/sharebyhand-nautilus.py
+	install -D -m 0644 $(CORE)/desktop/sharebyhand/io.typhon.ShareByHand.desktop \
+		$(PKGDIR)/usr/share/applications/io.typhon.ShareByHand.desktop
 ifdef FRAMES
 	install -m 0755 debian/frames/mutter-x11-frames-macos $(LIBEXEC)/
 endif

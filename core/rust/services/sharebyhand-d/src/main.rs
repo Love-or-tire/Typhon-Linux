@@ -1,6 +1,8 @@
 mod dbus;
+mod share;
 mod store;
 
+use share::Payload;
 use std::collections::HashMap;
 use std::env;
 use std::fs::{self, File, OpenOptions};
@@ -174,6 +176,8 @@ struct AppState {
     pair_approved: HashMap<(IpAddr, String), Instant>,
     // The phone whose request is on screen, until the dialog or Settings answers.
     pair_pending: Option<(IpAddr, String)>,
+    // Picked from a menu; a send gesture offers this instead of the clipboard.
+    shared: Option<Payload>,
 }
 
 impl AppState {
@@ -191,6 +195,7 @@ impl AppState {
             trusted: HashMap::new(),
             pair_approved: HashMap::new(),
             pair_pending: None,
+            shared: None,
         }
     }
 }
@@ -741,6 +746,43 @@ fn spawn_cam_locked(st: &mut AppState, mode: &str, timeout_secs: u64) -> bool {
     }
 }
 
+/// The menu choice if there is one, else the clipboard.
+fn outgoing(state: &Mutex<AppState>) -> (Option<String>, Vec<PathBuf>, Option<String>) {
+    let shared = state.lock().unwrap().shared.clone();
+    match shared {
+        Some(Payload::Url(url)) => (Some("url".into()), Vec::new(), Some(url)),
+        Some(Payload::Files(files)) => (Some("files".into()), files, None),
+        None => get_clipboard_payload(),
+    }
+}
+
+/// Starts a share picked from a menu. With a camera the user confirms by gesture; without one
+/// the paired phone is offered the payload at once. Returns whether the camera is waiting.
+fn start_share(state: &Mutex<AppState>, payload: Payload, timeout_secs: u64) -> bool {
+    let camera = {
+        let mut st = state.lock().unwrap();
+        st.mode = "sending".into();
+        st.pending_kind = None;
+        st.pending_files.clear();
+        st.pending_url = None;
+        st.transfer_now = false;
+        st.shared = Some(payload);
+        spawn_cam_locked(&mut st, "sending", timeout_secs)
+    };
+    if !camera {
+        let (kind, files, url) = outgoing(state);
+        {
+            let mut st = state.lock().unwrap();
+            st.pending_kind = kind.clone();
+            st.pending_files = files;
+            st.pending_url = url.clone();
+        }
+        set_fx("armed");
+        wake_phone_hidden_cam(kind.as_deref(), url.as_deref());
+    }
+    camera
+}
+
 /// Quote a string for the remote `sh` that `adb shell` runs. adb joins its
 /// arguments with spaces, so an unquoted URL such as `https://x/$(id)` or
 /// `https://x/a;reboot` would be executed on the phone.
@@ -1046,6 +1088,7 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
                 st.mode = "idle".into();
                 st.pending_kind = None;
                 st.pending_url = None;
+                st.shared = None;
                 st.preserve_fx_until = Instant::now() + Duration::from_millis(1600);
                 stop_cam_locked(&mut st);
             }
@@ -1092,6 +1135,7 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
                 st.mode = "idle".into();
                 st.pending_kind = None;
                 st.pending_files.clear();
+                st.shared = None;
                 st.preserve_fx_until = Instant::now() + Duration::from_millis(1600);
                 stop_cam_locked(&mut st);
                 set_fx("done:ShareByHand đã gửi");
@@ -1126,6 +1170,7 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
             st.pending_files.clear();
             st.pending_url = None;
             st.transfer_now = false;
+            st.shared = None;
             let cam = spawn_cam_locked(&mut st, "sending", cfg.cam_timeout_secs);
             if !cam {
                 st.mode = "idle".into();
@@ -1159,7 +1204,7 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
                 }
                 "five_send" => {
                     set_fx("armed");
-                    let (kind, files, u) = get_clipboard_payload();
+                    let (kind, files, u) = outgoing(&state);
                     if let Some(ref k) = kind {
                         let mut st = state.lock().unwrap();
                         st.pending_kind = Some(k.clone());
@@ -1170,7 +1215,7 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
                     }
                 }
                 "fist_send" => {
-                    let (kind, files, u) = get_clipboard_payload();
+                    let (kind, files, u) = outgoing(&state);
                     if let Some(ref k) = kind {
                         let mut st = state.lock().unwrap();
                         st.pending_kind = Some(k.clone());
@@ -1190,6 +1235,7 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
                         || (st.pending_files.is_empty() && st.pending_url.is_none())
                     {
                         st.mode = "idle".into();
+                        st.shared = None;
                     }
                     // Bug fix: do NOT wipe out fresh done/fist animations on Dynamic Island!
                     if Instant::now() >= st.preserve_fx_until {
@@ -1355,6 +1401,7 @@ fn main() {
     let share = dbus::Share {
         state: Arc::clone(&state),
         store: store(),
+        start: start_share,
     };
     let _dbus = zbus::blocking::connection::Builder::session()
         .and_then(|b| dbus::serve(b, share))
@@ -1407,6 +1454,7 @@ fn main() {
             st.pending_files.clear();
             st.pending_url = None;
             st.transfer_now = false;
+            st.shared = None;
             if !spawn_cam_locked(&mut st, "sending", cfg.cam_timeout_secs) {
                 st.mode = "idle".into();
             }

@@ -1,6 +1,7 @@
 //! `io.typhon.Share1` on the session bus, for the ShareByHand section of Settings.
 
-use crate::{load_config, AppState, Store};
+use crate::share::{payload, Payload};
+use crate::{load_config, url_decode, AppState, Store};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use zbus::blocking::{connection, Connection};
@@ -12,6 +13,19 @@ pub const PATH: &str = "/io/typhon/Share1";
 pub struct Share {
     pub state: Arc<Mutex<AppState>>,
     pub store: Store,
+    /// `start_share` outside tests.
+    pub start: fn(&Mutex<AppState>, Payload, u64) -> bool,
+}
+
+impl Share {
+    fn begin(&self, what: Payload) -> fdo::Result<String> {
+        let cfg = load_config(&self.store.config);
+        if !cfg.enabled {
+            return Err(fdo::Error::Failed("ShareByHand is switched off".into()));
+        }
+        let camera = (self.start)(&self.state, what, cfg.cam_timeout_secs);
+        Ok(if camera { "camera" } else { "ready" }.to_owned())
+    }
 }
 
 fn failed(e: std::io::Error) -> fdo::Error {
@@ -89,6 +103,22 @@ impl Share {
         }
     }
 
+    /// Sends one link or some files to the phone. Returns `camera` when the camera is waiting
+    /// for the gesture, `ready` when the phone can fetch at once.
+    fn share(&mut self, items: Vec<String>) -> fdo::Result<String> {
+        let what = payload(&items, url_decode).map_err(fdo::Error::InvalidArgs)?;
+        self.begin(what)
+    }
+
+    /// Sends a piece of text, as a text file.
+    fn share_text(&mut self, text: &str) -> fdo::Result<String> {
+        if text.trim().is_empty() || text.len() > 1 << 20 {
+            return Err(fdo::Error::InvalidArgs("empty or too long".into()));
+        }
+        let file = self.store.write_text(text).map_err(failed)?;
+        self.begin(Payload::Files(vec![file]))
+    }
+
     fn list_history(&self, limit: u32) -> fdo::Result<Vec<(u64, String, String, u64)>> {
         self.store.history(limit as usize).map_err(failed)
     }
@@ -139,6 +169,10 @@ mod tests {
         let share = Share {
             state: state.clone(),
             store: store.clone(),
+            start: |state, what, _| {
+                state.lock().unwrap().shared = Some(what);
+                false
+            },
         };
         let _server = serve(builder(), share).unwrap();
         let client = builder().build().unwrap();
@@ -164,6 +198,29 @@ mod tests {
         let right: bool = proxy.call("AnswerPairing", &("phoneB", true)).unwrap();
         assert!(!wrong && right);
         assert_eq!(state.lock().unwrap().pair_approved.len(), 1);
+
+        store.set_bool("enabled", true).unwrap();
+        let answer: String = proxy
+            .call("Share", &(vec!["https://example.org/x".to_owned()],))
+            .unwrap();
+        assert_eq!(answer, "ready");
+        assert_eq!(
+            state.lock().unwrap().shared,
+            Some(Payload::Url("https://example.org/x".into()))
+        );
+        let missing: zbus::Result<String> = proxy.call("Share", &(vec!["/no/such".to_owned()],));
+        assert!(missing.is_err());
+        let _: String = proxy.call("ShareText", &("xin chào",)).unwrap();
+        match state.lock().unwrap().shared.clone() {
+            Some(Payload::Files(files)) => {
+                assert_eq!(fs::read_to_string(&files[0]).unwrap(), "xin chào")
+            }
+            other => panic!("{other:?}"),
+        }
+        // `Enabled` was switched off above.
+        store.set_bool("enabled", false).unwrap();
+        let off: zbus::Result<String> = proxy.call("ShareText", &("a",));
+        assert!(off.is_err());
 
         let _ = daemon.kill();
         let _ = daemon.wait();

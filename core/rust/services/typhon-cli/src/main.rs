@@ -5,6 +5,7 @@ use typhon_common::Result;
 mod appimage;
 mod client;
 mod commands;
+mod share;
 
 use commands::*;
 
@@ -62,6 +63,19 @@ enum Commands {
     #[command(hide = true)]
     FixRoot { name: String },
 
+    /// Send files, a link or text to the paired phone (ShareByHand)
+    Share {
+        /// Files or one http(s) link
+        #[arg(required_unless_present = "text")]
+        items: Vec<String>,
+        /// Send this text instead
+        #[arg(long, conflicts_with = "items")]
+        text: Option<String>,
+        /// Also show the outcome as a desktop notification (for menus)
+        #[arg(long)]
+        notify: bool,
+    },
+
     /// Show information about a package
     Info { package: String },
 }
@@ -90,6 +104,11 @@ async fn run(command: Commands) -> Result<()> {
         Commands::Fix { action, wait } => fix::run(action, wait).await,
         Commands::Telemetry { state } => fix::telemetry(state).await,
         Commands::FixRoot { name } => fix::root(name).await,
+        Commands::Share {
+            items,
+            text,
+            notify,
+        } => share::run(items, text, notify).await,
         Commands::Info { package } => info::run(package).await,
     }
 }

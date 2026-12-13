@@ -1,0 +1,4 @@
+#!/bin/sh
+# Nautilus script (right click, Scripts). Nautilus passes the selected file names as arguments.
+TYPHON="$(command -v typhon || echo "$HOME/.local/bin/typhon")"
+exec "$TYPHON" share --notify -- "$@"

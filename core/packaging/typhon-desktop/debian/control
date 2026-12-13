@@ -30,7 +30,10 @@ Depends: ${shlibs:Depends},
 Recommends: gnome-shell-extension-prefs | gnome-shell-extension-manager,
             python3-gi,
             gir1.2-gtop-2.0,
-            yaru-theme-gtk
+            yaru-theme-gtk,
+            python3-nautilus,
+            typhon-pkgd,
+            wl-clipboard
 Conflicts: gnome-shell-extension-blur-my-shell
 Replaces: gnome-shell-extension-blur-my-shell
 Description: Giao diện desktop của Typhon Linux

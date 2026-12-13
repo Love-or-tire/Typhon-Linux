@@ -1,8 +1,10 @@
 //! Typhon D-Bus service interfaces using zbus
 
 pub mod packages;
+pub mod share;
 
 pub use packages::{PackageInfo, PackageRef, PackageSource, PackagesProxy};
+pub use share::ShareProxy;
 
 /// Base trait for all Typhon services
 #[async_trait::async_trait]

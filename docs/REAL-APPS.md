@@ -26,12 +26,19 @@ bus**: tên `io.typhon.Share1`, đường dẫn `/io/typhon/Share1`, giao diện
 |---|---|---|
 | `Enabled` | `b`, đọc và ghi | Bật, tắt chia sẻ |
 | `RequirePairing`, `LanEnabled`, `DeviceName`, `InboxDir` | chỉ đọc | Cấu hình hiện tại |
+| `Share(as items)` | `s` | Gửi một liên kết hoặc các tệp; `camera` là đang chờ cử chỉ, `ready` là điện thoại lấy được ngay |
+| `ShareText(s text)` | `s` | Gửi đoạn văn bản dưới dạng tệp `.txt` |
 | `ListDevices()` | `a(sst)` | Mã điện thoại, địa chỉ, giờ ghép (unix) |
 | `ForgetDevice(s code)` | `u` | Xóa khóa của một điện thoại, trả số khóa đã xóa |
 | `PendingPairing()` | `(ss)` | Địa chỉ và mã đang chờ duyệt, rỗng nếu không có |
 | `AnswerPairing(s code, b allow)` | `b` | Duyệt hoặc từ chối yêu cầu đang chờ |
 | `ListHistory(u limit)` | `a(tsst)` | Giờ, `received` hoặc `sent`, tên tệp, số byte; mới nhất trước |
 | `ClearHistory()` | | Xóa lịch sử |
+
+Menu chuột phải "ShareByHand" (`core/desktop/sharebyhand/`) gọi `typhon share`: phần mở rộng
+Nautilus (cần `python3-nautilus`), script trong mục "Scripts" và mục "Mở bằng". Trình duyệt và đoạn
+văn bản đang bôi đen chưa có mục menu. Khi máy không có phần camera, lựa chọn được đưa sẵn cho điện
+thoại đã ghép mà không cần cử chỉ.
 
 Ghép đôi vẫn do điện thoại khởi xướng; hộp thoại hỏi trên màn hình vẫn hiện. Các thuộc tính không
 phát `PropertiesChanged` khi file cấu hình bị sửa ngoài D-Bus, nên trang Cài đặt cần đọc lại khi mở.
