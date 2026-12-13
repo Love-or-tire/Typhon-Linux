@@ -23,7 +23,7 @@ Số dòng trích dẫn trong code là của commit `f9b7e4b` (HEAD của nhánh
 | Trang Typhon trong Cài đặt | Đã nối `Help1` và `Share1`; mã ở `core/desktop/settings-panel` | Chủ máy cài bản build mới |
 | `sharebyhand-cam` (nhận cử chỉ, thay `airdrop-cam.py`) | Viết xong, test đạt; RAM ~50 MB so với ~186 MB | Thử bằng tay thật (`--watch`), rồi cho daemon dùng và bỏ venv Python |
 | Island | Là extension `sharebyhand@typhon.os` (JS) | Vẫn cần `isled` (ngoài repo) |
-| `typhon-updated` (manifest có ký) | Chưa làm | Cần khóa ký phát hành của chủ dự án |
+| `typhon-updated` (manifest có ký) | Kiểm chữ ký và SHA256, có test; chưa tự cài gì | Chủ dự án tạo khóa và ký manifest (`RELEASE-KEY.md`) |
 | `typhon-timevault` | Hoãn | Thiết kế dùng btrfs, máy này ext4 |
 | `typhon-center`, giao diện TyHelp gtk4 | Bỏ: tính năng đi vào app gốc (`REAL-APPS.md`) | |
 

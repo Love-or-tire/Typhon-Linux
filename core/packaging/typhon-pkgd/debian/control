@@ -28,10 +28,13 @@ Package: typhon-system
 Architecture: any
 Depends: ${shlibs:Depends},
          ${misc:Depends},
+         curl,
          dbus,
+         gpgv,
          polkitd
 Recommends: upower
 Description: Typhon diagnostics and power saving
  tyhelpd diagnoses and repairs the system over D-Bus after asking polkit,
  tyhelp-report makes a redacted report the user can send, and typhon-powerd
- saves battery. Nothing is enabled by installing the package.
+ saves battery. typhon-updated checks release manifests against the signing
+ key. Nothing is enabled by installing the package.

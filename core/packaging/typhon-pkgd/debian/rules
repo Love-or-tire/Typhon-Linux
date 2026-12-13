@@ -18,7 +18,7 @@ CARGO ?= cargo
 override_dh_auto_configure:
 
 override_dh_auto_build:
-	cd $(RUST) && $(CARGO) build --release --locked --target-dir $(TARGET) -p typhon-pkgd -p typhon -p tyhelpd -p tyhelp-report -p typhon-powerd
+	cd $(RUST) && $(CARGO) build --release --locked --target-dir $(TARGET) -p typhon-pkgd -p typhon -p tyhelpd -p tyhelp-report -p typhon-powerd -p typhon-updated
 
 # The Rust tests run in .github/workflows/rust.yml.
 override_dh_auto_test:
@@ -34,7 +34,10 @@ override_dh_auto_install:
 
 	# typhon-system: diagnostics and power saving
 	install -D -m 0755 -t $(SYSDIR)/usr/libexec/typhon \
-		$(TARGET)/release/tyhelpd $(TARGET)/release/tyhelp-report $(TARGET)/release/typhon-powerd
+		$(TARGET)/release/tyhelpd $(TARGET)/release/tyhelp-report $(TARGET)/release/typhon-powerd \
+		$(TARGET)/release/typhon-updated
+	# the public half only; /etc/typhon/release-key.gpg overrides it
+	install -D -m 0644 $(RUST)/../../typhon-release-key.gpg $(SYSDIR)/usr/share/typhon/typhon-release-key.gpg
 	install -D -m 0644 $(HELP)/tyhelpd.service $(SYSDIR)/usr/lib/systemd/system/tyhelpd.service
 	install -D -m 0644 $(HELP)/io.typhon.Help1.service $(SYSDIR)/usr/share/dbus-1/system-services/io.typhon.Help1.service
 	install -D -m 0644 $(HELP)/io.typhon.Help1.conf $(SYSDIR)/usr/share/dbus-1/system.d/io.typhon.Help1.conf
