@@ -1,0 +1,9 @@
+[Unit]
+Description=TyHelp diagnostics and repair service
+
+[Service]
+Type=dbus
+BusName=io.typhon.Help1
+ExecStart=/usr/libexec/typhon/tyhelpd
+ProtectHome=true
+PrivateTmp=true
