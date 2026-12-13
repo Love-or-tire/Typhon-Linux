@@ -15,6 +15,13 @@ import Meta from 'gi://Meta';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+// GNOME 51 has St.ReducedMotion; GNOME 50 has not, and only its animation switch applies.
+function prefersReducedMotion() {
+    return St.ReducedMotion !== undefined &&
+        St.Settings.get().reducedMotion === St.ReducedMotion.REDUCE;
+}
+
+
 const CORNER_RADIUS = 16.0;
 const ANIMATION_SPEED_FACTOR = 1.0;
 
@@ -553,7 +560,7 @@ class MacOSDockMagnifier {
 
             if (!Main.sessionMode.isLocked &&
                 !Main.overview.visible &&
-                St.Settings.get().reducedMotion !== St.ReducedMotion.REDUCE &&
+                !prefersReducedMotion() &&
                 slideX > 0.85 &&
                 (dbox?.hover || (inX && inY))) {
                 shouldMagnify = true;
@@ -777,7 +784,7 @@ class MacOSGenieWindowAnimator {
 
         // SPEC A4: Reduce Motion -> fade instead of genie deform
         if (!St.Settings.get().enable_animations ||
-            St.Settings.get().reducedMotion === St.ReducedMotion.REDUCE) {
+            prefersReducedMotion()) {
             state.delete(actor);
             actor.remove_all_transitions();
             if (!St.Settings.get().enable_animations) {
@@ -932,7 +939,7 @@ class MacOSGenieWindowAnimator {
         const st = St.Settings.get();
         if (!st.enable_animations)
             return;
-        const reduce = st.reducedMotion === St.ReducedMotion.REDUCE;
+        const reduce = prefersReducedMotion();
         const monitor = Main.layoutManager.monitors[meta.get_monitor()] ?? Main.layoutManager.primaryMonitor;
         if (!monitor)
             return;
@@ -1103,7 +1110,7 @@ export class MacOSWindowUnifier {
             // Smooth Maximize / Unmaximize zoom (green '+' button & double-click titlebar)
             if (nowMax !== state.wasMax &&
                 St.Settings.get().enable_animations &&
-                St.Settings.get().reducedMotion !== St.ReducedMotion.REDUCE &&
+                !prefersReducedMotion() &&
                 type === Meta.WindowType.NORMAL &&
                 !w.minimized &&
                 actor.mapped &&
