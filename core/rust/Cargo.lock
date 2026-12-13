@@ -1304,6 +1304,8 @@ version = "1.0.0"
 name = "typhon-pkgd"
 version = "1.0.1"
 dependencies = [
+ "async-trait",
+ "futures-lite",
  "serde",
  "serde_json",
  "thiserror",

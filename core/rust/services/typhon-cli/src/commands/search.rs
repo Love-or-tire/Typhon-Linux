@@ -1,7 +1,10 @@
-use typhon_common::{Result, TyphonError};
+use crate::client;
+use typhon_common::Result;
 
-pub async fn run(_query: String) -> Result<()> {
-    Err(TyphonError::package(
-        "`typhon search` is not implemented yet",
-    ))
+pub async fn run(query: String) -> Result<()> {
+    let proxy = client::packages().await?;
+    for package in proxy.search(&query).await.map_err(client::failed)? {
+        println!("{}", client::line(&package));
+    }
+    Ok(())
 }

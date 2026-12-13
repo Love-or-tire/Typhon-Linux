@@ -2,6 +2,8 @@ use clap::{Parser, Subcommand};
 use std::process::ExitCode;
 use typhon_common::Result;
 
+mod appimage;
+mod client;
 mod commands;
 
 use commands::*;

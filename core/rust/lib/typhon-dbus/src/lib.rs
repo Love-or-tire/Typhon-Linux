@@ -2,7 +2,7 @@
 
 pub mod packages;
 
-pub use packages::{PackageInfo, PackageSource, PackagesProxy};
+pub use packages::{PackageInfo, PackageRef, PackageSource, PackagesProxy};
 
 /// Base trait for all Typhon services
 #[async_trait::async_trait]

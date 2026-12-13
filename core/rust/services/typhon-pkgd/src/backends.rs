@@ -1,33 +1,22 @@
-//! Package backend implementations
+//! Package backends. Each one handles the packages of one [`PackageSource`].
 //!
-//! Each backend handles a specific package source:
-//! - flatpak: Flathub via libflatpak or flatpak CLI
-//! - apt: Debian/Ubuntu packages via PackageKit D-Bus
-//! - appimage: AppImage files and automatic updates (zsync)
-//! - android: Waydroid container integration
-//! - windows: Bottles (Flatpak) or Wine + bwrap
-//! - snap: snapd REST API (disabled by default)
+//! AppImage files belong to one user, so `typhon` handles them itself and this root service
+//! never writes into a home directory.
 
-pub mod flatpak {
-    // TODO: implement Flatpak backend
-}
+use async_trait::async_trait;
+use typhon_common::Result;
+use typhon_dbus::{PackageInfo, PackageSource};
 
-pub mod apt {
-    // TODO: implement APT backend via PackageKit
-}
+pub mod flatpak;
+pub mod packagekit;
 
-pub mod appimage {
-    // TODO: implement AppImage backend
-}
-
-pub mod android {
-    // TODO: implement Android/Waydroid backend
-}
-
-pub mod windows {
-    // TODO: implement Windows exe/MSI backend
-}
-
-pub mod snap {
-    // TODO: implement Snap backend (disabled by default)
+/// Names given to a backend are already validated by `PackageRef::parse`.
+#[async_trait]
+pub trait Backend: Send + Sync {
+    fn source(&self) -> PackageSource;
+    async fn search(&self, query: &str) -> Result<Vec<PackageInfo>>;
+    async fn install(&self, name: &str) -> Result<()>;
+    async fn remove(&self, name: &str) -> Result<()>;
+    async fn list_installed(&self) -> Result<Vec<PackageInfo>>;
+    async fn info(&self, name: &str) -> Result<PackageInfo>;
 }
