@@ -16,5 +16,5 @@ class ShareByHandMenu(GObject.GObject, Nautilus.MenuProvider):
         if not typhon:
             return []
         item = Nautilus.MenuItem(name="ShareByHand::send", label="ShareByHand", icon="typhon-logo")
-        item.connect("activate", lambda _: subprocess.Popen([typhon, "share", "--notify", "--", *uris]))
+        item.connect("activate", lambda _: subprocess.Popen([typhon, "share", "--pick", "--notify", "--", *uris]))
         return [item]

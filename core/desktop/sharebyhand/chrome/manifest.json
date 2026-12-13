@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "ShareByHand",
+  "version": "1.0",
+  "description": "Chuột phải để gửi trang, liên kết, video hoặc đoạn chữ sang điện thoại hay máy Typhon khác.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA22HnUPluZwjPuHuaDyfVNz08Teapmd/nzUqtRiNrktfToQdtWEu2pPzAzSbINbd21EIME94b6h5w//1H3XJFSg03zYY638wxC4jQtx6iqn+fWgbeiKBmxfrTu4y9ib0QJdmy1JLjHOqGrhBXf1NjOcN7VHs3wzIIQoZSOzfTurhYF+6w8+vNgHlvabW+qChsTD/NGMv55zJmJAJWsS/HLzfojscao9bEE+Cg7kD03Q6gnIGiKgt0ILBmviZX8oxLsxL6UhO51OIoJcaXZoH/Xr1zzAnuoqAPETqu/imGhve/9fIpohbdLNg9QDWZCZaggmXBr2+LbNSPEO7GN180CQIDAQAB",
+  "permissions": ["activeTab", "contextMenus", "nativeMessaging"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_title": "ShareByHand: gửi trang này" }
+}

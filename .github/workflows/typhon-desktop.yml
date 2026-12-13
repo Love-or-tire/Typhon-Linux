@@ -87,7 +87,7 @@ jobs:
           for u in mac-power-optimizer mac-titlebars mac-titlebars-frame airdrop-byhand; do
             [ -L "$wants/$u.service" ] || fail "$u.service is not enabled"
           done
-          for uuid in isle@zickrian.github.io blur-my-shell@aunetx \
+          for uuid in sharebyhand@typhon.os blur-my-shell@aunetx \
                       compiz-alike-magic-lamp-effect@hermes83.github.com typhon-dock@typhon.os \
                       typhon-user-theme@typhon.os Vitals@CoreCoding.com; do
             d="/usr/share/gnome-shell/extensions/$uuid"

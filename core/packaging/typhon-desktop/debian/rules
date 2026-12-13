@@ -19,7 +19,7 @@ CARGO ?= cargo
 
 # Extensions installed to /usr/share/gnome-shell/extensions. ding, tiling-assistant and
 # ubuntu-appindicators in core/desktop are byte-identical to Ubuntu's and are not shipped.
-EXTENSIONS := isle@zickrian.github.io \
+EXTENSIONS := sharebyhand@typhon.os \
 	blur-my-shell@aunetx \
 	compiz-alike-magic-lamp-effect@hermes83.github.com \
 	typhon-dock@typhon.os \
@@ -67,6 +67,11 @@ override_dh_auto_install:
 		$(PKGDIR)/usr/share/nautilus-python/extensions/sharebyhand-nautilus.py
 	install -D -m 0644 $(CORE)/desktop/sharebyhand/io.typhon.ShareByHand.desktop \
 		$(PKGDIR)/usr/share/applications/io.typhon.ShareByHand.desktop
+	# The Chrome menu: the extension is loaded from here, its host is `typhon` from typhon-pkgd.
+	install -D -m 0644 -t $(PKGDIR)/usr/share/typhon/chrome/sharebyhand \
+		$(CORE)/desktop/sharebyhand/chrome/manifest.json $(CORE)/desktop/sharebyhand/chrome/background.js
+	install -D -m 0644 $(CORE)/desktop/sharebyhand/chrome/io.typhon.sharebyhand.json \
+		$(PKGDIR)/etc/opt/chrome/native-messaging-hosts/io.typhon.sharebyhand.json
 ifdef FRAMES
 	install -m 0755 debian/frames/mutter-x11-frames-macos $(LIBEXEC)/
 endif

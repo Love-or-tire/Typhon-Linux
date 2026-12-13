@@ -6,6 +6,7 @@
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 
@@ -223,12 +224,12 @@ export const ShelfPage = GObject.registerClass({
         bar.add_child(this._filesHint);
         const phone = new St.BoxLayout({style_class: 'isle-shelf-phone-box'});
         phone.add_child(new St.Icon({gicon: icon('isle-smartphone-symbolic'), icon_size: 13, y_align: Clutter.ActorAlign.CENTER}));
-        phone.add_child(label('Phone', 'isle-shelf-phone-label'));
+        phone.add_child(label('ShareByHand', 'isle-shelf-phone-label'));
         this._phoneStart = new St.Button({
             style_class: 'isle-pill isle-pill-small isle-shelf-phone',
             child: phone,
             can_focus: true,
-            accessible_name: 'Share the Shelf with your phone',
+            accessible_name: 'Send the Shelf with ShareByHand',
             y_align: Clutter.ActorAlign.CENTER,
         });
         this._phoneStart.connect('clicked', () => this._startSharing());
@@ -339,7 +340,17 @@ export const ShelfPage = GObject.registerClass({
 
     /** Starts sharing with a phone; opens Phone tab and turns on PC camera immediately (no QR). */
     async _startSharing() {
-        this.showTab('phone');
+        const uris = this._files.items.map(item => item.uri).filter(uri => uri.startsWith('file://'));
+        if (uris.length === 0) {
+            this.showTab('phone');
+            return;
+        }
+        const typhon = GLib.find_program_in_path('typhon') ?? `${GLib.get_home_dir()}/.local/bin/typhon`;
+        try {
+            Gio.Subprocess.new([typhon, 'share', '--pick', '--notify', '--', ...uris], Gio.SubprocessFlags.NONE);
+        } catch (error) {
+            console.warn(`ShareByHand: ${error.message}`);
+        }
     }
 
     /** The Phone tab, once, after Phone was pressed. */

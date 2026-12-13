@@ -1,7 +1,7 @@
 {
-  "uuid": "isle@zickrian.github.io",
-  "name": "Dynamic Island",
-  "description": "Typhon Dynamic Island & Share ByHand Core",
+  "uuid": "sharebyhand@typhon.os",
+  "name": "ShareByHand",
+  "description": "ShareByHand: the island in the top bar, and sharing with phones and PCs. Based on Isle (zickrian/isle, GPL-3.0-or-later).",
   "shell-version": [
     "46",
     "47",

@@ -446,7 +446,9 @@
 /* The open tab sits on a compact Typhon crimson pill; never stretches over shortcuts. */
 .isle-tab:hover,
 .isle-tab:focus { background-color: rgba(255, 255, 255, 0.08); color: #ffffff; }
-.isle-tab:checked { background-color: rgba(244, 63, 94, 0.24); border: 1px solid rgba(244, 63, 94, 0.48); }
+/* Typhon: a quiet pill, and never wider than its icon (it could stretch across the header). */
+.isle-tab:checked { background-color: rgba(255, 255, 255, 0.14); }
+.isle-tab { max-width: 24px; }
 .isle-tab-box { spacing: 0; min-height: 18px; }
 /* The gap from the icon is the name's own margin, so a closed name takes no room (expanded.js). Its 17 px
  * line plus 1: every tab an even 26 px, centred to the pixel in the bar, the name on the clock's line. */
@@ -1727,3 +1729,10 @@
 #isleIsland.isle-glass-dark .isle-mode-toggle.on,
 #isleIsland.isle-glass-dark .isle-cal-world-toggle:checked,
 #isleIsland.isle-glass-dark .isle-dnd-toggle:checked { box-shadow: none; }
+
+/* typhon-hide-tab-bar START: the open tab's pill stretched into a bar across the header; draw no pill */
+#isleIsland .isle-tab:checked,
+#isleIsland .isle-tab:focus,
+#isleIsland .isle-tab:hover,
+.isle-tab:checked, .isle-tab:focus { background-color: transparent !important; box-shadow: none !important; border: none !important; }
+/* typhon-hide-tab-bar END */

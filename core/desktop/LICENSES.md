@@ -19,7 +19,7 @@ Bảng ánh xạ module cũ sang uuid:
 
 | Module trong ISO | uuid |
 |---|---|
-| `airdrop` | `isle@zickrian.github.io` |
+| `airdrop` | `sharebyhand@typhon.os` |
 | `typhon-blur` | `blur-my-shell@aunetx` |
 | `typhon-desktop` | `ding@rastersoft.com` |
 | `typhon-dock` | `typhon-dock@typhon.os` (trong ISO là `ubuntu-dock@ubuntu.com`) |
@@ -57,7 +57,7 @@ uuid riêng: `typhon-dock@typhon.os` và `typhon-user-theme@typhon.os`.
 
 | uuid | Dự án gốc | Phiên bản | Giấy phép | Typhon đã sửa gì |
 |---|---|---|---|---|
-| `isle@zickrian.github.io` | [zickrian/isle](https://github.com/zickrian/isle) (Dynamic Island) | 1.7.2 | GPL-3.0-or-later (SPDX trong 72 file JS, toàn văn trong `LICENSE` lấy từ upstream). Phần mặt trợ lý lấy từ [bloub](https://github.com/jeremy-prt/bloub), MIT (`NOTICE-bloub.txt`). Icon lịch theo Lucide, ISC (`NOTICE-lucide.txt`) | Sửa nhiều: mô tả đổi thành "Typhon Dynamic Island & Share ByHand Core", gọi `/usr/local/bin/typhon-dynamic-settings` (`src/controller.js`), lưu thông báo (`src/notifications.js`), viên thuốc màu đỏ Typhon (`stylesheet.css`). Chưa so từng dòng với upstream |
+| `sharebyhand@typhon.os` | [zickrian/isle](https://github.com/zickrian/isle) (Dynamic Island) | 1.7.2 | GPL-3.0-or-later (SPDX trong 72 file JS, toàn văn trong `LICENSE` lấy từ upstream). Phần mặt trợ lý lấy từ [bloub](https://github.com/jeremy-prt/bloub), MIT (`NOTICE-bloub.txt`). Icon lịch theo Lucide, ISC (`NOTICE-lucide.txt`) | Sửa nhiều: mô tả đổi thành "Typhon Dynamic Island & Share ByHand Core", gọi `/usr/local/bin/typhon-dynamic-settings` (`src/controller.js`), lưu thông báo (`src/notifications.js`), viên thuốc màu đỏ Typhon (`stylesheet.css`). Chưa so từng dòng với upstream |
 | `blur-my-shell@aunetx` | [aunetx/blur-my-shell](https://github.com/aunetx/blur-my-shell) | 78 | GPL-3.0 (`LICENSE`) | Không thấy dấu vết sửa của Typhon. Chưa so với bản phát hành 78 của upstream |
 | `ding@rastersoft.com` | [Desktop Icons NG](https://gitlab.com/rastersoft/desktop-icons-ng) | theo gói Ubuntu | GPL-3.0-or-later (header trong mã, toàn văn GPL-3.0 trong `COPYING` lấy từ upstream) | Không sửa. Giống từng byte với gói `gnome-shell-ubuntu-extensions` (kiểm bằng `md5sums` của dpkg) |
 | `typhon-dock@typhon.os` | [Dash to Dock](https://micheleg.github.io/dash-to-dock/), bản Ubuntu Dock | 109 | GPL-2.0-or-later (`COPYING`) | Có sửa: `dash.js` (+3 dòng `clip_to_allocation: false`), `docking.js` (+4 dòng), `stylesheet.css` (6 dòng); đổi uuid và tên trong `metadata.json`, `appIcons.js` coi uuid mới như Ubuntu Dock. Xem `patches/ubuntu-dock-typhon.diff` |
@@ -100,7 +100,7 @@ Không chép, dù được tham chiếu:
 3. **`WhiteSur-Dark-red`: đã xử lý.** Đã thêm `COPYING` (MIT) của
    [WhiteSur-gtk-theme](https://github.com/vinceliuice/WhiteSur-gtk-theme) vào thư mục theme.
 4. **Toàn văn GPL: đã xử lý.** Đã thêm file giấy phép lấy từ upstream: `LICENSE` (GPL-3.0) trong
-   `isle@zickrian.github.io`, `COPYING` (GPL-3.0) trong `ding@rastersoft.com`, `LICENSE`
+   `sharebyhand@typhon.os`, `COPYING` (GPL-3.0) trong `ding@rastersoft.com`, `LICENSE`
    (GPL-2.0) trong `tiling-assistant@ubuntu.com` và `ubuntu-appindicators@ubuntu.com`.
 5. **`user-theme`: đã xử lý.** Header SPDX của `extension.js` đã được chép lại từ
    `extension.js.orig`. `macos_unifier.js` là code của Typhon, có header MIT

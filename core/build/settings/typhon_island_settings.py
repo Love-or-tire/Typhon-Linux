@@ -287,7 +287,7 @@ class TyphonIslandSettingsWindow(Adw.ApplicationWindow):
         adv_btn.connect(
             "clicked",
             lambda _b: subprocess.Popen(
-                ["gnome-extensions", "prefs", "isle@zickrian.github.io"],
+                ["gnome-extensions", "prefs", "sharebyhand@typhon.os"],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             ),

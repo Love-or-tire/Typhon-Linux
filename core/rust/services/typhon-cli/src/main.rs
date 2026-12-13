@@ -5,6 +5,8 @@ use typhon_common::Result;
 mod appimage;
 mod client;
 mod commands;
+mod native;
+mod peers;
 mod share;
 
 use commands::*;
@@ -71,10 +73,19 @@ enum Commands {
         /// Send this text instead
         #[arg(long, conflicts_with = "items")]
         text: Option<String>,
+        /// Send to this Typhon PC (name or address) instead of the phone
+        #[arg(long)]
+        to: Option<String>,
+        /// Ask where to send when other PCs are around
+        #[arg(long, conflicts_with = "to")]
+        pick: bool,
         /// Also show the outcome as a desktop notification (for menus)
         #[arg(long)]
         notify: bool,
     },
+
+    /// List other Typhon PCs that can be sent to
+    Peers,
 
     /// Show information about a package
     Info { package: String },
@@ -82,6 +93,18 @@ enum Commands {
 
 #[tokio::main]
 async fn main() -> ExitCode {
+    if std::env::args()
+        .nth(1)
+        .is_some_and(|a| a.starts_with(native::ORIGIN_PREFIX))
+    {
+        return match native::run().await {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("Error: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let cli = Cli::parse();
 
     if let Err(e) = run(cli.command).await {
@@ -107,8 +130,18 @@ async fn run(command: Commands) -> Result<()> {
         Commands::Share {
             items,
             text,
+            to,
+            pick,
             notify,
-        } => share::run(items, text, notify).await,
+        } => {
+            let target = match to {
+                Some(pc) => share::Target::Pc(pc),
+                None if pick => share::Target::Ask,
+                None => share::Target::Phone,
+            };
+            share::run(items, text, target, notify).await
+        }
+        Commands::Peers => share::list_peers(),
         Commands::Info { package } => info::run(package).await,
     }
 }

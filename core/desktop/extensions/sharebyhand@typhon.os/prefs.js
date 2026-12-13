@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 zickrian
 
-// Isle's Settings window: GSettings for the island and the assistant, plus what isled keeps itself
+// ShareByHand's Settings window: GSettings for the island and the assistant, plus what isled keeps itself
 // (timer lengths, clipboard history, AI models), over D-Bus.
 
 import Adw from 'gi://Adw';
@@ -62,7 +62,7 @@ export default class IslePreferences extends ExtensionPreferences {
     // The version, where to get help, a bug report to paste, and a way back to the defaults.
     _aboutPage(settings, window) {
         const page = new Adw.PreferencesPage({title: 'About', name: 'about', icon_name: 'help-about-symbolic'});
-        const about = new Adw.PreferencesGroup({title: `Isle ${this.metadata['version-name'] ?? ''}`.trim(),
+        const about = new Adw.PreferencesGroup({title: `ShareByHand ${this.metadata['version-name'] ?? ''}`.trim(),
             description: 'A notch-style island for GNOME. © 2026 zickrian, free software under the GPL.'});
         const link = (title, subtitle, url) => {
             const row = new Adw.ActionRow({title, subtitle, activatable: true});
@@ -70,7 +70,7 @@ export default class IslePreferences extends ExtensionPreferences {
             row.connect('activated', () => new Gtk.UriLauncher({uri: url}).launch(window, null, null));
             return row;
         };
-        // Whether a newer Isle is out, as isled last found, and the switch for asking.
+        // Whether a newer ShareByHand is out, as isled last found, and the switch for asking.
         for (const row of updateRows(settings, window, this.metadata['version-name'] ?? '', this.path))
             about.add(row);
         about.add(link('Website', 'Features, installing and updating', 'https://github.com/zickrian/isle'));
@@ -83,14 +83,14 @@ export default class IslePreferences extends ExtensionPreferences {
         page.add(about);
 
         const reset = new Adw.PreferencesGroup({title: 'Settings'});
-        const resetRow = new Adw.ActionRow({title: 'Reset all settings', subtitle: 'Back to how Isle came; your data stays',
+        const resetRow = new Adw.ActionRow({title: 'Reset all settings', subtitle: 'Back to how ShareByHand came; your data stays',
             activatable: true});
         resetRow.connect('activated', () => confirm(window, {
-            heading: 'Reset all of Isle’s settings?',
+            heading: 'Reset all of ShareByHand’s settings?',
             body: 'Every option goes back to its default. Your tasks, events, clipboard history and files stay.',
             action: 'Reset',
         }, () => {
-            // Not Isle's state: which update was announced, the page asked for, and a focus session's Do Not Disturb.
+            // Not ShareByHand's state: which update was announced, the page asked for, and a focus session's Do Not Disturb.
             const state = ['update-shown', 'prefs-page', 'focus-dnd-owned', 'focus-dnd-declined'];
             for (const key of settings.settings_schema.list_keys().filter(key => !state.includes(key)))
                 settings.reset(key);
@@ -147,7 +147,7 @@ export default class IslePreferences extends ExtensionPreferences {
             const agentGroup = new Adw.PreferencesGroup({
                 title: 'AI Agents',
                 description: 'Answer your coding agents from the island when they ask, and know when they are done. ' +
-                    'On by default; off, Isle stops getting that agent\'s alerts.',
+                    'On by default; off, ShareByHand stops getting that agent\'s alerts.',
             });
             for (const {provider, title, subtitle} of agents) {
                 agentGroup.add(switchRow(settings, `agent-alerts-${provider}`, title, subtitle));
@@ -168,7 +168,7 @@ export default class IslePreferences extends ExtensionPreferences {
                 'own sign-in and plan.',
         });
         group.add(switchRow(settings, 'voice-assistant', 'AI Assistant',
-            'The shortcut and the ✦ in the open island. Off: Isle never asks an AI'));
+            'The shortcut and the ✦ in the open island. Off: ShareByHand never asks an AI'));
         const shortcut = shortcutRow(settings, 'voice-shortcut', 'Shortcut', 'Opens the assistant and listens');
         settings.bind('voice-assistant', shortcut, 'sensitive', Gio.SettingsBindFlags.GET);
         group.add(shortcut);
@@ -177,7 +177,7 @@ export default class IslePreferences extends ExtensionPreferences {
         const automatic = installed.find(p => signedIn(p.id)) ?? installed[0];
         // Only the AIs installed here are offered; with none, the assistant says how to get one.
         const provider = choiceRow(settings, 'voice-provider', 'AI', installed.length
-            ? 'Answers with your own sign-in; Isle runs its actions'
+            ? 'Answers with your own sign-in; ShareByHand runs its actions'
             : 'Install Claude Code, Codex, Grok, opencode or Antigravity (agy), and sign in', [
             ['auto', automatic ? `Automatic (${automatic.name})` : 'None installed'],
             ...installed.map(({id, name}) => [id, name]),
@@ -211,7 +211,7 @@ export default class IslePreferences extends ExtensionPreferences {
             // Only what the plan allows; until isled has asked, just the AI's own default.
             const def = entry?.default_name ? `Default (${entry.default_name})` : `${current.name}’s default`;
             modelChoices = [['', def], ...(entry?.models ?? []).map(({id, name}) => [id, name])];
-            // agy's efforts are models of their own, and Isle offers each at medium only: a pick from before
+            // agy's efforts are models of their own, and ShareByHand offers each at medium only: a pick from before
             // at another effort becomes its medium, as isled already answers with.
             const medium = current.id === 'agy' ? value.replace(/-(none|minimal|low|high|xhigh|max)$/, '-medium') : value;
             if (medium !== value && modelChoices.some(([id]) => id === medium)) {
@@ -305,8 +305,8 @@ export default class IslePreferences extends ExtensionPreferences {
             title: 'About the AIs',
             description: 'Claude Code and Codex answer within your Claude or ChatGPT plan\'s limits; opencode with ' +
                 'the providers you signed in to in opencode. Antigravity\'s terms bar third-party tools from its ' +
-                'service; Isle only runs the official agy app, but use it at your own risk. Each is kept to ' +
-                'answering: commands and file changes go through Isle, which asks you first.',
+                'service; ShareByHand only runs the official agy app, but use it at your own risk. Each is kept to ' +
+                'answering: commands and file changes go through ShareByHand, which asks you first.',
         });
         page.add(notes);
         return page;
@@ -501,12 +501,12 @@ export default class IslePreferences extends ExtensionPreferences {
                 null, DAEMON, DAEMON_PATH, POMODORO_INTERFACE, null);
             config = JSON.parse(proxy.get_cached_property('Config')?.unpack() ?? 'null');
         } catch (e) {
-            console.warn(`Isle: could not read the timer settings: ${e.message}`);
+            console.warn(`ShareByHand: could not read the timer settings: ${e.message}`);
         }
         if (!config) {
             group.add(new Adw.ActionRow({
                 title: 'The timer settings aren’t available right now',
-                subtitle: 'Isle isn’t running in the background. Log out and back in, or install Isle again.',
+                subtitle: 'ShareByHand isn’t running in the background. Log out and back in, or install ShareByHand again.',
             }));
             return page;
         }
@@ -532,7 +532,7 @@ export default class IslePreferences extends ExtensionPreferences {
                 proxy.call_sync('SetConfig', new GLib.Variant('(s)', [JSON.stringify(config)]),
                     Gio.DBusCallFlags.NONE, -1, null);
             } catch (e) {
-                console.warn(`Isle: could not save the timer settings: ${e.message}`);
+                console.warn(`ShareByHand: could not save the timer settings: ${e.message}`);
             }
             return false;
         });
@@ -808,11 +808,11 @@ function agentsFound() {
             null, DAEMON, DAEMON_PATH, AGENTS_INTERFACE, null);
         agents = JSON.parse(proxy.get_cached_property('Agents')?.unpack() ?? '{}');
     } catch (e) {
-        console.warn(`Isle: could not ask which AI agents are installed: ${e.message}`);
+        console.warn(`ShareByHand: could not ask which AI agents are installed: ${e.message}`);
     }
     return [
         {provider: 'claude', title: 'Claude Code', subtitle: 'Allow, deny or always allow, and when it is done'},
-        {provider: 'codex', title: 'Codex', subtitle: 'Allow or deny, and when it is done · in Codex, type /hooks once and allow Isle'},
+        {provider: 'codex', title: 'Codex', subtitle: 'Allow or deny, and when it is done · in Codex, type /hooks once and allow ShareByHand'},
     ].filter(({provider}) => agents[provider]?.found);
 }
 
@@ -979,7 +979,7 @@ function superVPage(settings) {
     return setting === 'none' ? null : setting === 'isle' ? 'shelf' : 'calendar';
 }
 
-/** Whether `accelerator` is GNOME's calendar shortcut, which Isle takes (Super+V, Super+M). */
+/** Whether `accelerator` is GNOME's calendar shortcut, which ShareByHand takes (Super+V, Super+M). */
 function isSuperV(accelerator) {
     const gnome = new Gio.Settings({schema_id: 'org.gnome.shell.keybindings'}).get_strv('toggle-message-tray');
     const [keyval, modifiers] = parsedAccelerator(accelerator);
@@ -1096,7 +1096,7 @@ function pagesGroup(settings, window) {
         usage.subtitle = 'Sign in to Claude Code, Codex or Grok to see your plan';
     }
     group.add(usage);
-    // Not a page but the ✦ beside the tabs: turning it off is how to use Isle without any AI.
+    // Not a page but the ✦ beside the tabs: turning it off is how to use ShareByHand without any AI.
     const assistant = switchRow(settings, 'voice-assistant', 'AI Assistant', 'The ✦ in the open island and its shortcut');
     assistant.add_prefix(new Gtk.Image({icon_name: 'audio-input-microphone-symbolic'}));
     group.add(assistant);
@@ -1197,7 +1197,7 @@ function worldClocksGroup(settings, window) {
     group.add(add);
     settings.bind('world-clocks', add, 'sensitive', Gio.SettingsBindFlags.GET);
     const changed = shell.connect('changed::locations', refresh);
-    // Isle's 12/24-hour setting changed: the times again now, not at the next minute.
+    // ShareByHand's 12/24-hour setting changed: the times again now, not at the next minute.
     const clockChanged = settings.connect('changed::clock-format', () => ticks.forEach(tick => tick()));
     // At each minute's turn by the clock, so a suspend or a changed clock is caught up at the next.
     let timer = 0;
@@ -1219,7 +1219,7 @@ function worldClocksGroup(settings, window) {
     return group;
 }
 
-/** Whether times show with a 12-hour clock: as Isle's Clock setting says, else as GNOME's clock. */
+/** Whether times show with a 12-hour clock: as ShareByHand's Clock setting says, else as GNOME's clock. */
 function useTwelveHour(settings) {
     const format = settings.get_string('clock-format');
     if (format !== 'system')
@@ -1309,7 +1309,7 @@ class ModelCatalog {
                 }
             });
         // The plan may have changed since: isled asks again, and the list follows. With the assistant
-        // off Isle asks no AI, so only once it is turned on.
+        // off ShareByHand asks no AI, so only once it is turned on.
         this._assistantChanged = settings.connect('changed::voice-assistant', () => this._refresh());
         this._refresh();
     }
@@ -1468,7 +1468,7 @@ function nvmBins(home) {
 }
 
 /** The AI providers signed in here, as rows to switch: Claude Code's sign-in, Codex's (or its logs), and Grok's. */
-// Where isled reads them (usage.rs): Claude Code's config dir, the user's Codex home and Isle's own.
+// Where isled reads them (usage.rs): Claude Code's config dir, the user's Codex home and ShareByHand's own.
 function usageProviders() {
     const providers = [];
     // The plan's name is isled's (Settings → Assistant, the Usage page), as the apps name it.
@@ -1563,7 +1563,7 @@ function shortcutRow(settings, key, title, subtitle) {
     row.add_suffix(shown);
     row.add_suffix(remove);
     row.connect('activated', () => recordShortcut(row.get_root(), accelerator => {
-        // One GNOME or Isle already uses would take it from there: kept as it was, and said why.
+        // One GNOME or ShareByHand already uses would take it from there: kept as it was, and said why.
         const taken = accelerator && shortcutTakenBy(accelerator, settings, key);
         if (taken) {
             row.get_root()?.add_toast?.(new Adw.Toast({title: `${Gtk.accelerator_get_label(...parsedAccelerator(accelerator))} is already ${taken}`}));
@@ -1589,7 +1589,7 @@ const GNOME_SHORTCUTS = [
     ['org.gnome.settings-daemon.plugins.media-keys', 'a GNOME system shortcut'],
 ];
 
-/** What already uses `accelerator` ("a GNOME Shell shortcut", "Isle's Calendar shortcut"), or null; `ownKey` is the
+/** What already uses `accelerator` ("a GNOME Shell shortcut", "ShareByHand's Calendar shortcut"), or null; `ownKey` is the
  * key being set, which may keep its own. */
 function shortcutTakenBy(accelerator, settings, ownKey) {
     const [keyval, modifiers] = parsedAccelerator(accelerator);
@@ -1622,13 +1622,13 @@ function shortcutTakenBy(accelerator, settings, ownKey) {
     const isle = [['voice-shortcut', 'Assistant'], ...SHORTCUT_PAGES.map(([name, title]) => [`shortcut-${name}`, title])];
     for (const [other, title] of isle) {
         if (other !== ownKey && same(settings.get_strv(other)))
-            return `Isle’s ${title} shortcut`;
+            return `ShareByHand’s ${title} shortcut`;
     }
     return null;
 }
 
 /** Waits for a key combination with a modifier, then hands it to `done`; Esc cancels, Backspace clears it. With
- * `superV`, Super+V too: GNOME takes it before any window sees it, so Isle hands it over (shortcutRecorder.js). */
+ * `superV`, Super+V too: GNOME takes it before any window sees it, so ShareByHand hands it over (shortcutRecorder.js). */
 function recordShortcut(window, done, {superV = false} = {}) {
     // A small sheet, as tall as what it says (no scrolling): the keyboard on a tile, what to do, and the two keys
     // that do something else.
@@ -1760,28 +1760,28 @@ function versionIn(dir) {
     }
 }
 
-/** Why the installer stopped, in plain words: from its own "Isle: …" line or a program's error, a known
+/** Why the installer stopped, in plain words: from its own "ShareByHand: …" line or a program's error, a known
  * reason; anything else is said as a try again (the details stay in the installer's log). */
 function updateFailure(output) {
     const escapes = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
-    // Not Isle's markers, nor the steps ("==> Downloading").
+    // Not ShareByHand's markers, nor the steps ("==> Downloading").
     const lines = output.split('\n').map(line => line.replace(escapes, '').trim())
         .filter(line => line && !/^isle-update(-pid|-done)? /.test(line) && !line.startsWith('==>'));
     const all = lines.join('\n');
     const reasons = [
         // curl: no such host, refused, timed out, TLS or the connection dropped.
-        [/could not reach GitHub|^curl: \((6|7|28|35|56)\)/m, 'Isle couldn’t reach GitHub; check the internet connection'],
+        [/could not reach GitHub|^curl: \((6|7|28|35|56)\)/m, 'ShareByHand couldn’t reach GitHub; check the internet connection'],
         [/GitHub limits how often/, 'GitHub limits how often it is asked; try again in an hour'],
         [/GitHub answered|^curl: \(22\)/m, 'GitHub had a problem just now; try again in a while'],
         [/no release .*was found/, 'That version isn’t on GitHub yet; try again later'],
         [/damaged|checksum|unexpected layout|download failed/, 'The download didn’t come through whole; try again'],
-        [/made for GNOME Shell (\d+ to \d+)/, 'This version of Isle doesn’t support this GNOME yet; nothing was changed'],
+        [/made for GNOME Shell (\d+ to \d+)/, 'This version of ShareByHand doesn’t support this GNOME yet; nothing was changed'],
         [/No space left on device|Disk quota exceeded/, 'The disk is full; free some space and try again'],
-        [/Permission denied|Read-only file system/, 'Isle couldn’t write its files; try again'],
+        [/Permission denied|Read-only file system/, 'ShareByHand couldn’t write its files; try again'],
         [/please install (\S+) first/, null],
         // Failures another try won't fix as it is: no build for this kind of computer, or one install at a time.
-        [/no ready-built Isle for/, 'There’s no ready-made Isle for this computer; build it from source instead'],
-        [/another install of Isle is running/, 'Another install of Isle is running; wait for it, then try again'],
+        [/no ready-built ShareByHand for/, 'There’s no ready-made ShareByHand for this computer; build it from source instead'],
+        [/another install of ShareByHand is running/, 'Another install of ShareByHand is running; wait for it, then try again'],
         // Settings' own line when the installer couldn't be started at all.
         [/the update didn.t start/, 'The update didn’t start; try again'],
     ];
@@ -1846,7 +1846,7 @@ function startUpdate(version) {
     }
 }
 
-/** Logs out as GNOME's own menu does, asking first; GNOME Shell loads the new Isle at the next login. */
+/** Logs out as GNOME's own menu does, asking first; GNOME Shell loads the new ShareByHand at the next login. */
 function logOut() {
     Gio.DBus.session.call('org.gnome.SessionManager', '/org/gnome/SessionManager', 'org.gnome.SessionManager',
         'Logout', new GLib.Variant('(u)', [0]), null, Gio.DBusCallFlags.NONE, -1, null, (bus, result) => {
@@ -1934,7 +1934,7 @@ function updateRows(settings, window, version, dir) {
             });
         }
         if (updating) {
-            show(null, [], `Updating to Isle ${last.version}…`, 'Downloading and installing; Settings can be closed');
+            show(null, [], `Updating to ShareByHand ${last.version}…`, 'Downloading and installing; Settings can be closed');
         } else if (failed) {
             // Before "installed": one that stopped half way may have put part of it in place.
             update.label = 'Try Again';
@@ -1943,26 +1943,26 @@ function updateRows(settings, window, version, dir) {
                 `${why[0].toUpperCase()}${why.slice(1)}. Or paste the command in a terminal`, [copy, update]);
         } else if (installed && isNewer(installed, version)) {
             // Installed, here or from a terminal: the shell runs the old one until the next login.
-            show('object-select-symbolic', ['success'], `Isle ${installed} is installed`,
+            show('object-select-symbolic', ['success'], `ShareByHand ${installed} is installed`,
                 'Log out and back in to finish', [logOutButton]);
         } else if (!on) {
             show('software-update-available-symbolic', ['dim-label'], 'Not checking for new versions',
                 'Turn it on below to hear when one is out');
         } else if (newer && packaged) {
             const arch = GLib.file_test('/etc/arch-release', GLib.FileTest.EXISTS);
-            show('software-update-available-symbolic', ['accent'], `Isle ${checked.latest} is out`, arch
+            show('software-update-available-symbolic', ['accent'], `ShareByHand ${checked.latest} is out`, arch
                 ? 'Update it the way you installed it from the AUR, then log out and back in'
                 : `Download its .${GLib.file_test('/etc/debian_version', GLib.FileTest.EXISTS) ? 'deb' : 'rpm'} and open it to install, then log out and back in`,
             arch ? [how] : [how, download]);
         } else if (newer) {
             update.label = 'Update';
-            show('software-update-available-symbolic', ['accent'], `Isle ${checked.latest} is out`,
+            show('software-update-available-symbolic', ['accent'], `ShareByHand ${checked.latest} is out`,
                 'Your tasks, events and settings stay', [update]);
         } else if (checked?.at_ms && checked.latest) {
             // Only once GitHub answered: a look that failed stamps the time too, with no version.
             show('object-select-symbolic', ['success'], 'You’re up to date', `Checked ${checkedWhen(checked.at_ms)}`);
         } else {
-            show('software-update-available-symbolic', ['dim-label'], 'Not checked yet', 'Isle asks GitHub once a day');
+            show('software-update-available-symbolic', ['dim-label'], 'Not checked yet', 'ShareByHand asks GitHub once a day');
         }
     };
     update.connect('clicked', () => {
@@ -1973,7 +1973,7 @@ function updateRows(settings, window, version, dir) {
         try {
             startUpdate(latest);
         } catch (e) {
-            console.warn(`Isle: could not start the update: ${e.message}`);
+            console.warn(`ShareByHand: could not start the update: ${e.message}`);
             GLib.file_set_contents(UPDATE_LOG, `isle-update ${latest}\nIsle: the update didn’t start\nisle-update-done 1\n`);
         }
         sync();
@@ -2002,7 +2002,7 @@ function updateRows(settings, window, version, dir) {
 function copyReport(window, row) {
     const isled = findProgram('isled');
     if (!isled) {
-        row.subtitle = 'Isle isn’t fully installed; install it again, then try this';
+        row.subtitle = 'ShareByHand isn’t fully installed; install it again, then try this';
         return;
     }
     const process = Gio.Subprocess.new([isled, '--report'], Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_MERGE);
@@ -2012,7 +2012,7 @@ function copyReport(window, row) {
             window.get_display().get_clipboard().set(output);
             row.subtitle = 'Copied: paste it into the report on GitHub';
         } catch (e) {
-            console.warn(`Isle: could not make the report: ${e.message}`);
+            console.warn(`ShareByHand: could not make the report: ${e.message}`);
             row.subtitle = 'Couldn’t make the report; try again';
         }
     });

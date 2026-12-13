@@ -17,7 +17,7 @@ Copyright: GNOME Mutter contributors
            2026 Typhon Linux contributors
 License: GPL-2.0-or-later
 
-Files: core/desktop/extensions/isle@zickrian.github.io/*
+Files: core/desktop/extensions/sharebyhand@typhon.os/*
 Copyright: zickrian and Isle contributors
 License: GPL-3.0-or-later
 Comment: Assistant face artwork from bloub (MIT, NOTICE-bloub.txt); calendar

@@ -1,0 +1,7 @@
+{
+  "name": "io.typhon.sharebyhand",
+  "description": "ShareByHand",
+  "path": "/usr/bin/typhon",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://gpfciphpnkgpibmdacndaagdgcppbhgh/"]
+}

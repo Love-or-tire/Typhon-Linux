@@ -2,8 +2,8 @@
 Type=Application
 Name=ShareByHand
 Comment=Gửi sang điện thoại đã ghép đôi
-Exec=typhon share --notify -- %F
+Exec=typhon share --pick --notify -- %F
 Icon=typhon-logo
 Terminal=false
 NoDisplay=true
-MimeType=text/plain;text/html;text/markdown;application/pdf;application/zip;application/octet-stream;image/png;image/jpeg;image/webp;image/gif;video/mp4;video/x-matroska;audio/mpeg;application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.android.package-archive;
+MimeType=application/x-mswinurl;application/x-desktop;text/plain;text/html;text/markdown;application/pdf;application/zip;application/octet-stream;image/png;image/jpeg;image/webp;image/gif;video/mp4;video/x-matroska;audio/mpeg;application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.android.package-archive;
