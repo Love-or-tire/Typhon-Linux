@@ -553,7 +553,7 @@ class MacOSDockMagnifier {
 
             if (!Main.sessionMode.isLocked &&
                 !Main.overview.visible &&
-                St.Settings.get().reducedMotion !== St.ReducedMotion.REDUCE &&
+                !(St.ReducedMotion !== undefined && St.Settings.get().reducedMotion === St.ReducedMotion.REDUCE) &&
                 slideX > 0.85 &&
                 (dbox?.hover || (inX && inY))) {
                 shouldMagnify = true;
@@ -777,7 +777,7 @@ class MacOSGenieWindowAnimator {
 
         // SPEC A4: Reduce Motion -> fade instead of genie deform
         if (!St.Settings.get().enable_animations ||
-            St.Settings.get().reducedMotion === St.ReducedMotion.REDUCE) {
+            (St.ReducedMotion !== undefined && St.Settings.get().reducedMotion === St.ReducedMotion.REDUCE)) {
             state.delete(actor);
             actor.remove_all_transitions();
             if (!St.Settings.get().enable_animations) {
@@ -932,7 +932,7 @@ class MacOSGenieWindowAnimator {
         const st = St.Settings.get();
         if (!st.enable_animations)
             return;
-        const reduce = st.reducedMotion === St.ReducedMotion.REDUCE;
+        const reduce = (St.ReducedMotion !== undefined && st.reducedMotion === St.ReducedMotion.REDUCE);
         const monitor = Main.layoutManager.monitors[meta.get_monitor()] ?? Main.layoutManager.primaryMonitor;
         if (!monitor)
             return;
@@ -1103,7 +1103,7 @@ export class MacOSWindowUnifier {
             // Smooth Maximize / Unmaximize zoom (green '+' button & double-click titlebar)
             if (nowMax !== state.wasMax &&
                 St.Settings.get().enable_animations &&
-                St.Settings.get().reducedMotion !== St.ReducedMotion.REDUCE &&
+                !(St.ReducedMotion !== undefined && St.Settings.get().reducedMotion === St.ReducedMotion.REDUCE) &&
                 type === Meta.WindowType.NORMAL &&
                 !w.minimized &&
                 actor.mapped &&

@@ -989,7 +989,7 @@ export function slideBy(actor, axis, from, to, {delay = 0, duration = 0, onDone 
     actor[key]?.stop();
     actor[key] = null;
     actor[property] = from;
-    if (!duration || from === to || !actor.mapped || !St.Settings.get().enable_animations || St.Settings.get().reducedMotion === St.ReducedMotion.REDUCE) {
+    if (!duration || from === to || !actor.mapped || !St.Settings.get().enable_animations || (St.ReducedMotion && St.Settings.get().reducedMotion === St.ReducedMotion.REDUCE)) {
         actor[property] = to;
         onDone?.();
         return;
@@ -1026,7 +1026,7 @@ export function playMotion(actor, motion, {delay = 0} = {}) {
     const pending = pendingMotions.get(actor);
     if (pending)
         pending.run = null;
-    if (!steps || !St.Settings.get().enable_animations || St.Settings.get().reducedMotion === St.ReducedMotion.REDUCE)
+    if (!steps || !St.Settings.get().enable_animations || (St.ReducedMotion && St.Settings.get().reducedMotion === St.ReducedMotion.REDUCE))
         return;
     actor.set_pivot_point(0.5, 0.5);
     if (motion === 'rise') {
@@ -1180,7 +1180,7 @@ export const CheckGlyph = GObject.registerClass({
     play() {
         this.remove_all_transitions();
         const st = St.Settings.get();
-        if (!st.enable_animations || st.reducedMotion === St.ReducedMotion.REDUCE) {
+        if (!st.enable_animations || (St.ReducedMotion && st.reducedMotion === St.ReducedMotion.REDUCE)) {
             this._pending = false;
             this.set_scale(1, 1);
             this.progress = 1;

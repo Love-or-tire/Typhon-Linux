@@ -469,7 +469,7 @@ export const Island = GObject.registerClass({
         // The first shape appears without animating: an island of zero size
         // is on no monitor, so it would get no frames to animate with.
         const firstShow = this._view === null;
-        if (firstShow || !St.Settings.get().enable_animations || St.Settings.get().reducedMotion === St.ReducedMotion.REDUCE) {
+        if (firstShow || !St.Settings.get().enable_animations || (St.ReducedMotion && St.Settings.get().reducedMotion === St.ReducedMotion.REDUCE)) {
             for (const spring of this._springs)
                 spring.reset(spring.target);
             this._sync();
@@ -684,7 +684,7 @@ export const Island = GObject.registerClass({
 
     /** A quick rubber-band stretch, e.g. pressing volume up at 100%. */
     nudge() {
-        if (!St.Settings.get().enable_animations || St.Settings.get().reducedMotion === St.ReducedMotion.REDUCE)
+        if (!St.Settings.get().enable_animations || (St.ReducedMotion && St.Settings.get().reducedMotion === St.ReducedMotion.REDUCE))
             return;
         this._width.velocity += px(NUDGE_VELOCITY);
         this._driver.start();
