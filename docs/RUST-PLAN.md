@@ -15,6 +15,50 @@ Số dòng trích dẫn trong code là của commit `f9b7e4b` (HEAD của nhánh
 
 ---
 
+## Điều chỉnh ngày 13/12/2026 (thay cho lịch ở mục 9 và 11)
+
+Chủ dự án quyết định: **máy Ubuntu 26.04 đang dùng là sandbox**. Sửa và thử trực tiếp trên máy
+này, không chờ dựng ISO. Mục 1–8 và 10 vẫn đúng về thiết kế.
+
+### Quy tắc làm việc
+
+- Mỗi thành phần xong là thử ngay trên máy này, và phải có lệnh hoàn tác.
+- Việc cần quyền root được gom vào một script. Chủ dự án tự gõ mật khẩu trong terminal. Không
+  ghi mật khẩu vào file, commit hay tin nhắn.
+- Không đụng phân vùng Windows (BitLocker) và USB Typhon. Thay đổi liên quan boot phải giữ
+  `/etc/default/grub.d/99-typhon-efi.cfg` (khoá thư mục `EFI/ubuntu`).
+- Kiểm thử: `cargo test`, `clippy -D warnings`, rồi chạy thật trên máy. Extension GNOME thử
+  trước bằng `gnome-shell --headless`.
+
+### Đã xong
+
+| Việc | Tình trạng |
+|---|---|
+| M1: workspace chung, lint, gói `typhon-desktop`, SEC1, SEC4 | Xong. SEC2 còn thiếu mã nguồn `tyhelp-telemetry` |
+| M2: `typhon-build`, `typhon-vmtest` | Có mã. Chạy hằng đêm để sau |
+| Giao diện 1.0.0 trên máy này, sửa lỗi GNOME 50 | Xong |
+| `tyhelpd`, `tyhelp-report`, `typhon-powerd` | Có crate và test. **Chưa cài vào máy, giao diện chưa nối** |
+
+### Thứ tự tiếp theo
+
+| Đợt | Nội dung | Đạt khi (trên máy này) |
+|---|---|---|
+| A | Cài `tyhelpd` và `typhon-powerd` thay bản cũ (một script sudo, có hoàn tác) | Chẩn đoán qua D-Bus chạy, sửa lỗi hỏi quyền đúng, không còn hai daemon pin |
+| B | `typhon-pkgd` + CLI `typhon` | `typhon install` và `remove` một app Flathub và `htop` sạch |
+| C | `typhon-center` và giao diện TyHelp bằng gtk4-rs, bỏ Python | Đủ tính năng như bản Python |
+| D | `sharebyhand-d` (ghép đôi + TLS), AppImage, Windows | Máy chưa ghép đôi bị từ chối |
+| E | `typhon-updated` (manifest có ký), `typhon-settings` | Cập nhật thử tự kiểm chữ ký. `Super + I` tìm được cài đặt |
+
+### Hoãn
+
+- ISO và test cài đặt trong VM: làm lại khi có bản muốn phát hành.
+- `typhon-timevault`: cần btrfs, máy này dùng ext4. Viết sau, thử trong VM.
+- Chuyển nền sang Debian và A/B (D1, U1 giai đoạn 2): phải cài lại máy, ổ đang chung với
+  Windows. Chỉ làm khi chủ dự án quyết định.
+- Waydroid, PAM bằng Rust, Rust-for-Linux.
+
+---
+
 ## 0. Tóm tắt một trang
 
 - **Giữ kernel Linux.** Typhon không viết kernel riêng. Hiện tại Typhon **không có dòng code
