@@ -16,6 +16,7 @@ const FILTER_ARCH: u64 = 1 << 18;
 const ONLY_TRUSTED: u64 = 1 << 1;
 const EXIT_SUCCESS: u32 = 1;
 const INFO_INSTALLED: u32 = 1;
+const INFO_BLOCKED: u32 = 9;
 const MAX_RESULTS: usize = 100;
 
 #[zbus::proxy(
@@ -35,6 +36,9 @@ trait Transaction {
     fn search_names(&self, filter: u64, values: &[&str]) -> zbus::Result<()>;
     fn resolve(&self, filter: u64, packages: &[&str]) -> zbus::Result<()>;
     fn get_packages(&self, filter: u64) -> zbus::Result<()>;
+    fn refresh_cache(&self, force: bool) -> zbus::Result<()>;
+    fn get_updates(&self, filter: u64) -> zbus::Result<()>;
+    fn update_packages(&self, flags: u64, package_ids: &[&str]) -> zbus::Result<()>;
     fn install_packages(&self, flags: u64, package_ids: &[&str]) -> zbus::Result<()>;
     fn remove_packages(
         &self,
@@ -58,6 +62,9 @@ enum Request<'a> {
     Installed,
     Install(&'a str),
     Remove(&'a str),
+    Refresh,
+    Updates,
+    Update(&'a [String]),
 }
 
 pub struct PackageKit {
@@ -106,6 +113,12 @@ impl PackageKit {
                     .remove_packages(ONLY_TRUSTED, &[id], false, false)
                     .await
             }
+            Request::Refresh => transaction.refresh_cache(false).await,
+            Request::Updates => transaction.get_updates(0).await,
+            Request::Update(ids) => {
+                let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+                transaction.update_packages(ONLY_TRUSTED, &ids).await
+            }
         }
         .map_err(pk)?;
 
@@ -143,6 +156,17 @@ impl PackageKit {
             }
         }
         Err(TyphonError::package("PackageKit stopped before finishing"))
+    }
+
+    /// Ids of everything upgradable. Updates held back by the distribution are left alone.
+    async fn update_ids(&self) -> Result<Vec<String>> {
+        self.run(Request::Refresh).await?;
+        let found = self.run(Request::Updates).await?;
+        Ok(found
+            .into_iter()
+            .filter(|f| f.info != INFO_BLOCKED)
+            .map(|f| f.package_id)
+            .collect())
     }
 
     /// The PackageKit id (`name;version;arch;data`) of a package in the wanted state.
@@ -221,6 +245,19 @@ impl Backend for PackageKit {
             .find_map(|f| to_info(&f.package_id))
             .ok_or_else(|| TyphonError::package(format!("`{name}` not found")))
     }
+
+    async fn updates(&self) -> Result<Vec<PackageInfo>> {
+        let ids = self.update_ids().await?;
+        Ok(ids.iter().filter_map(|id| to_info(id)).collect())
+    }
+
+    async fn update_all(&self) -> Result<()> {
+        let ids = self.update_ids().await?;
+        if ids.is_empty() {
+            return Ok(());
+        }
+        self.run(Request::Update(&ids)).await.map(drop)
+    }
 }
 
 #[cfg(test)]
@@ -252,5 +289,7 @@ mod tests {
             .starts_with("bash;"));
         assert!(backend.package_id("bash", false).await.is_err());
         assert!(backend.info("typhon-no-such-package").await.is_err());
+        let updates = backend.updates().await.unwrap();
+        println!("{} apt updates", updates.len());
     }
 }

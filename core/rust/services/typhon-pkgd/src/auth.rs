@@ -11,6 +11,7 @@ use zbus::Connection;
 
 pub const INSTALL: &str = "io.typhon.packages.install";
 pub const REMOVE: &str = "io.typhon.packages.remove";
+pub const UPDATE: &str = "io.typhon.packages.update";
 
 const ALLOW_USER_INTERACTION: u32 = 1;
 

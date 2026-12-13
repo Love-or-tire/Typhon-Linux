@@ -38,7 +38,14 @@ enum Commands {
     List,
 
     /// Check for and apply system updates
-    Update,
+    Update {
+        /// Only list what has a newer version
+        #[arg(long)]
+        check: bool,
+        /// Do not ask before updating
+        #[arg(short, long, conflicts_with = "check")]
+        yes: bool,
+    },
 
     /// Run system diagnostics
     Doctor {
@@ -122,7 +129,7 @@ async fn run(command: Commands) -> Result<()> {
         Commands::Remove { package } => remove::run(package).await,
         Commands::Run { package } => run_cmd::run(package).await,
         Commands::List => list::run().await,
-        Commands::Update => update::run().await,
+        Commands::Update { check, yes } => update::run(check, yes).await,
         Commands::Doctor { wait } => doctor::run(wait).await,
         Commands::Fix { action, wait } => fix::run(action, wait).await,
         Commands::Telemetry { state } => fix::telemetry(state).await,

@@ -19,4 +19,8 @@ pub trait Backend: Send + Sync {
     async fn remove(&self, name: &str) -> Result<()>;
     async fn list_installed(&self) -> Result<Vec<PackageInfo>>;
     async fn info(&self, name: &str) -> Result<PackageInfo>;
+    /// What has a newer version, after asking the repositories.
+    async fn updates(&self) -> Result<Vec<PackageInfo>>;
+    /// Installs all of those.
+    async fn update_all(&self) -> Result<()>;
 }

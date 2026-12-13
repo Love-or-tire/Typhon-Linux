@@ -59,6 +59,24 @@ impl PackageService {
         }
     }
 
+    /// Every backend is tried, so a broken one does not keep the others out of date; the first
+    /// error is reported afterwards.
+    async fn upgrade(&self, caller: &str) -> fdo::Result<()> {
+        self.authorizer
+            .check(caller, auth::UPDATE)
+            .await
+            .map_err(to_fdo)?;
+        tracing::info!("update everything for {caller}");
+        let mut first_error = None;
+        for backend in &self.backends {
+            if let Err(e) = backend.update_all().await {
+                tracing::warn!("{:?} backend: {e}", backend.source());
+                first_error.get_or_insert(e);
+            }
+        }
+        first_error.map_or(Ok(()), |e| Err(to_fdo(e)))
+    }
+
     /// Joins the answers of all backends. One broken backend does not hide the others, but if
     /// every backend fails the first error is returned.
     async fn collect(&self, query: Option<&str>) -> fdo::Result<Vec<PackageInfo>> {
@@ -114,6 +132,20 @@ impl PackageService {
     async fn list_installed(&self) -> fdo::Result<Vec<PackageInfo>> {
         self.collect(None).await
     }
+
+    /// Refreshes the package lists and returns what has a newer version. A backend that cannot
+    /// answer is an error here: "up to date" must not mean "could not look".
+    async fn list_updates(&self) -> fdo::Result<Vec<PackageInfo>> {
+        let mut packages = Vec::new();
+        for backend in &self.backends {
+            packages.extend(backend.updates().await.map_err(to_fdo)?);
+        }
+        Ok(packages)
+    }
+
+    async fn update_all(&self, #[zbus(header)] header: Header<'_>) -> fdo::Result<()> {
+        self.upgrade(&sender(&header)?).await
+    }
 }
 
 #[cfg(test)]
@@ -162,6 +194,13 @@ pub(crate) mod tests {
         async fn info(&self, name: &str) -> Result<PackageInfo> {
             Err(TyphonError::package(name.to_owned()))
         }
+        async fn updates(&self) -> Result<Vec<PackageInfo>> {
+            self.record("updates".into())?;
+            Ok(Vec::new())
+        }
+        async fn update_all(&self) -> Result<()> {
+            self.record("update".into())
+        }
     }
 
     pub(crate) struct Rule(pub(crate) bool);
@@ -179,6 +218,21 @@ pub(crate) mod tests {
 
     fn service(mock: &Mock, allow: bool) -> PackageService {
         PackageService::new(vec![Box::new(mock.clone())], Box::new(Rule(allow)))
+    }
+
+    #[tokio::test]
+    async fn updating_needs_permission_and_reports_failures() {
+        let mock = Mock::default();
+        assert!(service(&mock, false).upgrade(":1.5").await.is_err());
+        assert!(mock.calls.lock().unwrap().is_empty());
+        service(&mock, true).upgrade(":1.5").await.unwrap();
+        assert_eq!(*mock.calls.lock().unwrap(), ["update"]);
+        let broken = Mock {
+            broken: true,
+            ..Mock::default()
+        };
+        assert!(service(&broken, true).upgrade(":1.5").await.is_err());
+        assert!(service(&broken, true).list_updates().await.is_err());
     }
 
     #[tokio::test]

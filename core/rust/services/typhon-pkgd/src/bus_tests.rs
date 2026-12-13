@@ -145,6 +145,35 @@ impl FakeTransaction {
         Self::finished(&emitter, 1, 0).await.unwrap();
     }
 
+    async fn refresh_cache(
+        &self,
+        _force: bool,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+    ) {
+        Self::finished(&emitter, 1, 0).await.unwrap();
+    }
+
+    async fn get_updates(&self, _filter: u64, #[zbus(signal_emitter)] emitter: SignalEmitter<'_>) {
+        // 9 is "blocked": held back by the distribution.
+        for (info, id) in [(5, "htop;2.0;amd64;new"), (9, "held;2.0;amd64;new")] {
+            Self::package(&emitter, info, id, "").await.unwrap();
+        }
+        Self::finished(&emitter, 1, 0).await.unwrap();
+    }
+
+    async fn update_packages(
+        &self,
+        flags: u64,
+        ids: Vec<String>,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+    ) {
+        self.log
+            .lock()
+            .unwrap()
+            .push(format!("update {flags} {}", ids.join(",")));
+        Self::finished(&emitter, 1, 0).await.unwrap();
+    }
+
     async fn install_packages(
         &self,
         flags: u64,
@@ -221,12 +250,17 @@ async fn apt_changes_go_through_packagekit_transactions() {
     let failed = backend.install("broken").await.unwrap_err().to_string();
     assert!(failed.contains("no space left"), "{failed}");
     assert!(backend.remove("gone").await.is_err());
+    let updates = backend.updates().await.unwrap();
+    assert_eq!(updates.len(), 1);
+    assert_eq!(updates[0].id, "apt:htop");
+    backend.update_all().await.unwrap();
     assert_eq!(
         *log.lock().unwrap(),
         [
             "install 2 htop;1.0;amd64;stable",
             "remove 2 htop;1.0;amd64;installed false false",
             "install 2 broken;1.0;amd64;stable",
+            "update 2 htop;2.0;amd64;new",
         ]
     );
 }

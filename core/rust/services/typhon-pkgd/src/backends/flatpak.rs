@@ -98,6 +98,18 @@ impl Backend for Flatpak {
             .find(|p| p.id == id)
             .ok_or_else(|| TyphonError::package(format!("`{name}` not found on Flathub")))
     }
+
+    async fn updates(&self) -> Result<Vec<PackageInfo>> {
+        Ok(parse_rows(
+            &flatpak(&["remote-ls", "--system", "--updates", COLUMNS]).await?,
+        ))
+    }
+
+    async fn update_all(&self) -> Result<()> {
+        flatpak(&["update", "--system", "--noninteractive"])
+            .await
+            .map(drop)
+    }
 }
 
 #[cfg(test)]

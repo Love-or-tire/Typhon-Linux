@@ -42,6 +42,12 @@ pub trait Packages {
 
     /// List installed packages
     fn list_installed(&self) -> zbus::Result<Vec<PackageInfo>>;
+
+    /// Refreshes the package lists and returns what has a newer version.
+    fn list_updates(&self) -> zbus::Result<Vec<PackageInfo>>;
+
+    /// Installs all updates.
+    fn update_all(&self) -> zbus::Result<()>;
 }
 
 /// A package name together with the backend that owns it, written `source:name`.
