@@ -66,6 +66,31 @@ pub fn apply(root: &Path, state: &Path) {
     }
 }
 
+/// Stops charging at 90%: the machine then runs from the adapter. The firmware keeps the limit,
+/// so it is not put back with the other knobs. Order matters: the start threshold must stay at
+/// least 5 below the end one. Batteries without these files are left alone.
+fn limit_charge(battery: &Path) {
+    if !battery.join("charge_control_end_threshold").exists() {
+        eprintln!("this battery has no charge limit");
+        return;
+    }
+    for (name, value) in [
+        ("charge_types", "Custom"),
+        ("charge_control_start_threshold", "85"),
+        ("charge_control_end_threshold", "90"),
+    ] {
+        let path = battery.join(name);
+        let Ok(text) = fs::read_to_string(&path) else {
+            continue;
+        };
+        if current_value(&text) != value {
+            if let Err(e) = fs::write(&path, value) {
+                eprintln!("{}: {e}", path.display());
+            }
+        }
+    }
+}
+
 pub fn restore(state: &Path) {
     let Ok(saved) = fs::read_to_string(state) else {
         return;
@@ -107,6 +132,7 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
         .build();
     let mut changes = MessageStream::for_match_rule(rule, &bus, Some(16)).await?;
     loop {
+        limit_charge(Path::new("/sys/class/power_supply/BAT0"));
         match on_battery(&bus).await {
             Some(true) => apply(Path::new("/"), Path::new(STATE)),
             Some(false) => restore_saved(),
@@ -121,6 +147,22 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn charge_stops_at_90() {
+        let dir = std::env::temp_dir().join(format!("powerd-bat-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = |name: &str| dir.join(name);
+        fs::write(file("charge_types"), "Fast [Standard] Custom\n").unwrap();
+        fs::write(file("charge_control_start_threshold"), "95\n").unwrap();
+        fs::write(file("charge_control_end_threshold"), "100\n").unwrap();
+        limit_charge(&dir);
+        let read = |name| fs::read_to_string(file(name)).unwrap();
+        assert_eq!(read("charge_types"), "Custom");
+        assert_eq!(read("charge_control_start_threshold"), "85");
+        assert_eq!(read("charge_control_end_threshold"), "90");
+        fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn apply_then_restore_puts_the_old_values_back() {
