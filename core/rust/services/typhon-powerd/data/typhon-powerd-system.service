@@ -1,0 +1,12 @@
+[Unit]
+Description=Typhon power saving (kernel settings)
+After=upower.service
+Wants=upower.service
+
+[Service]
+ExecStart=/usr/libexec/typhon/typhon-powerd --system
+ExecStopPost=/usr/libexec/typhon/typhon-powerd --system-restore
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

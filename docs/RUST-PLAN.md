@@ -15,14 +15,19 @@ Số dòng trích dẫn trong code là của commit `f9b7e4b` (HEAD của nhánh
 
 ## Trạng thái 13/12/2026
 
-- **M2** (công cụ build bằng Rust): đã có `typhon-build`; thiết kế ở `M2-DESIGN.md`.
-- **M3** (quản lý gói): `typhon-pkgd`, lệnh `typhon` và gói `.deb` đã viết, test qua D-Bus giả;
-  chưa cài thử trên máy. `typhon update` chưa làm.
-- **ShareByHand**: crate đổi tên thành `sharebyhand-d`, có API D-Bus `io.typhon.Share1`.
-- **TyHelp**: logic chẩn đoán, sửa lỗi và bật tắt báo cáo đã vào lệnh `typhon`.
-- **Đổi hướng**: không làm app Typhon riêng cho cài đặt và trợ giúp; tính năng đi vào app gốc
-  của GNOME. Chi tiết và danh sách script còn lại ở `REAL-APPS.md`.
-- **Máy thử**: chủ dự án cho phép sửa và test trực tiếp trên máy Ubuntu hiện tại, không cần máy ảo.
+| Phần | Tình trạng | Còn lại |
+|---|---|---|
+| `typhon-pkgd`, lệnh `typhon` (install/remove/search/list/info/update/doctor/fix/telemetry/share) | Xong code và test; gói `typhon-pkgd` build được | Chủ máy cài gói (sudo) rồi thử thật |
+| `tyhelpd`, `tyhelp-report`, `typhon-powerd` | Đã cài trên máy; gói `typhon-system` build được | Gỡ daemon pin cũ (`macos-power-daemon`) |
+| `sharebyhand-d`, D-Bus `io.typhon.Share1` | Đang chạy trên máy | TLS khi ghép đôi; thử với điện thoại và PC thứ hai |
+| Trang Typhon trong Cài đặt | Đã nối `Help1` và `Share1`; mã ở `core/desktop/settings-panel` | Chủ máy cài bản build mới |
+| `sharebyhand-cam` (nhận cử chỉ, thay `airdrop-cam.py`) | Viết xong, test đạt; RAM ~50 MB so với ~186 MB | Thử bằng tay thật (`--watch`), rồi cho daemon dùng và bỏ venv Python |
+| Island | Là extension `sharebyhand@typhon.os` (JS) | Vẫn cần `isled` (ngoài repo) |
+| `typhon-updated` (manifest có ký) | Chưa làm | Cần khóa ký phát hành của chủ dự án |
+| `typhon-timevault` | Hoãn | Thiết kế dùng btrfs, máy này ext4 |
+| `typhon-center`, giao diện TyHelp gtk4 | Bỏ: tính năng đi vào app gốc (`REAL-APPS.md`) | |
+
+**Máy thử**: chủ dự án cho phép sửa và test trực tiếp trên máy Ubuntu hiện tại, không cần máy ảo.
 
 ---
 

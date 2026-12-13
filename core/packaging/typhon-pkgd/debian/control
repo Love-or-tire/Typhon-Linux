@@ -23,3 +23,15 @@ Description: Typhon package service and the typhon command
  typhon-pkgd installs and removes Flatpak and apt software over D-Bus after
  asking polkit about the caller. The typhon command is its client and also
  handles AppImage files of the current user.
+
+Package: typhon-system
+Architecture: any
+Depends: ${shlibs:Depends},
+         ${misc:Depends},
+         dbus,
+         polkitd
+Recommends: upower
+Description: Typhon diagnostics and power saving
+ tyhelpd diagnoses and repairs the system over D-Bus after asking polkit,
+ tyhelp-report makes a redacted report the user can send, and typhon-powerd
+ saves battery. Nothing is enabled by installing the package.

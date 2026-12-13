@@ -7,6 +7,9 @@ RUST := $(abspath $(CURDIR)/../../rust)
 DATA := $(RUST)/services/typhon-pkgd/data
 PKGDIR := $(CURDIR)/debian/typhon-pkgd
 TARGET := $(CURDIR)/debian/cargo-target
+SYSDIR := $(CURDIR)/debian/typhon-system
+HELP := $(RUST)/services/tyhelpd/data
+POWER := $(RUST)/services/typhon-powerd/data
 CARGO ?= cargo
 
 %:
@@ -15,7 +18,7 @@ CARGO ?= cargo
 override_dh_auto_configure:
 
 override_dh_auto_build:
-	cd $(RUST) && $(CARGO) build --release --locked --target-dir $(TARGET) -p typhon-pkgd -p typhon
+	cd $(RUST) && $(CARGO) build --release --locked --target-dir $(TARGET) -p typhon-pkgd -p typhon -p tyhelpd -p tyhelp-report -p typhon-powerd
 
 # The Rust tests run in .github/workflows/rust.yml.
 override_dh_auto_test:
@@ -28,6 +31,16 @@ override_dh_auto_install:
 	install -D -m 0644 $(DATA)/io.typhon.Packages1.conf $(PKGDIR)/usr/share/dbus-1/system.d/io.typhon.Packages1.conf
 	install -D -m 0644 $(DATA)/io.typhon.packages.policy $(PKGDIR)/usr/share/polkit-1/actions/io.typhon.packages.policy
 	install -D -m 0644 $(DATA)/io.typhon.repair.policy $(PKGDIR)/usr/share/polkit-1/actions/io.typhon.repair.policy
+
+	# typhon-system: diagnostics and power saving
+	install -D -m 0755 -t $(SYSDIR)/usr/libexec/typhon \
+		$(TARGET)/release/tyhelpd $(TARGET)/release/tyhelp-report $(TARGET)/release/typhon-powerd
+	install -D -m 0644 $(HELP)/tyhelpd.service $(SYSDIR)/usr/lib/systemd/system/tyhelpd.service
+	install -D -m 0644 $(HELP)/io.typhon.Help1.service $(SYSDIR)/usr/share/dbus-1/system-services/io.typhon.Help1.service
+	install -D -m 0644 $(HELP)/io.typhon.Help1.conf $(SYSDIR)/usr/share/dbus-1/system.d/io.typhon.Help1.conf
+	install -D -m 0644 $(HELP)/io.typhon.help.policy $(SYSDIR)/usr/share/polkit-1/actions/io.typhon.help.policy
+	install -D -m 0644 $(POWER)/typhon-powerd-system.service $(SYSDIR)/usr/lib/systemd/system/typhon-powerd-system.service
+	install -D -m 0644 $(POWER)/typhon-powerd.service $(SYSDIR)/usr/lib/systemd/user/typhon-powerd.service
 
 # D-Bus starts the service on the first call; it is never enabled or started by the package.
 override_dh_installsystemd:
