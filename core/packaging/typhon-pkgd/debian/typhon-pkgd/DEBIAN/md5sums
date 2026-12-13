@@ -1,0 +1,8 @@
+0e0ab631db9c7a39a278d55134c0cc48  usr/bin/typhon
+e5b944a98dc9cd1dc7bf22bdf80ccc3b  usr/lib/systemd/system/typhon-pkgd.service
+4eb15d7494f6e969f7adb475e3cdcac1  usr/libexec/typhon/typhon-pkgd
+57d03db8f329ba0370ad71dc1c1f4f88  usr/share/dbus-1/system-services/io.typhon.Packages1.service
+cdb6022fb4458cbbb981ed9b7f7ebcd5  usr/share/dbus-1/system.d/io.typhon.Packages1.conf
+538bdfa07d36ac93aca567cce7dc0fe0  usr/share/doc/typhon-pkgd/changelog.gz
+609d268e9ee5457210216867cc770c77  usr/share/doc/typhon-pkgd/copyright
+03eddfaec8a29b51f661fdd64b5a0424  usr/share/polkit-1/actions/io.typhon.packages.policy

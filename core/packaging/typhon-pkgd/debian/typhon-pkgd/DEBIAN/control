@@ -1,0 +1,14 @@
+Package: typhon-pkgd
+Version: 1.0.1
+Architecture: amd64
+Maintainer: Typhon Linux maintainers <maintainers@typhon.invalid>
+Installed-Size: 5700
+Depends: libc6 (>= 2.39), libgcc-s1 (>= 4.2), dbus, packagekit, polkitd
+Recommends: flatpak
+Section: admin
+Priority: optional
+Homepage: https://github.com/Love-or-tire/Typhon-Linux
+Description: Typhon package service and the typhon command
+ typhon-pkgd installs and removes Flatpak and apt software over D-Bus after
+ asking polkit about the caller. The typhon command is its client and also
+ handles AppImage files of the current user.

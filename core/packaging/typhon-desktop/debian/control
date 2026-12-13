@@ -26,7 +26,7 @@ Architecture: any
 Depends: ${shlibs:Depends},
          ${misc:Depends},
          gnome-shell (>= 45),
-         gnome-shell-ubuntu-extensions | gnome-shell-extension-ubuntu-dock
+         gnome-shell-ubuntu-extensions | gnome-shell-extension-ubuntu-dock | gnome-shell-extension-dashtodock
 Recommends: gnome-shell-extension-prefs | gnome-shell-extension-manager,
             python3-gi,
             gir1.2-gtop-2.0,

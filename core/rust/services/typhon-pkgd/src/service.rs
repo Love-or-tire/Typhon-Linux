@@ -117,7 +117,7 @@ impl PackageService {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use async_trait::async_trait;
     use std::sync::{Arc, Mutex};
@@ -125,8 +125,8 @@ mod tests {
     use typhon_dbus::PackageSource;
 
     #[derive(Clone, Default)]
-    struct Mock {
-        calls: Arc<Mutex<Vec<String>>>,
+    pub(crate) struct Mock {
+        pub(crate) calls: Arc<Mutex<Vec<String>>>,
         broken: bool,
     }
 
@@ -164,7 +164,7 @@ mod tests {
         }
     }
 
-    struct Rule(bool);
+    pub(crate) struct Rule(pub(crate) bool);
 
     #[async_trait]
     impl Authorizer for Rule {

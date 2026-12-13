@@ -1,0 +1,25 @@
+Source: typhon-pkgd
+Section: admin
+Priority: optional
+Maintainer: Typhon Linux maintainers <maintainers@typhon.invalid>
+# zbus 5 needs Rust 1.87. Where the distribution's Rust is older, use rustup and
+# build with dpkg-buildpackage -d.
+Build-Depends: debhelper-compat (= 13),
+               cargo (>= 1.87),
+               rustc (>= 1.87)
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Homepage: https://github.com/Love-or-tire/Typhon-Linux
+
+Package: typhon-pkgd
+Architecture: any
+Depends: ${shlibs:Depends},
+         ${misc:Depends},
+         dbus,
+         packagekit,
+         polkitd
+Recommends: flatpak
+Description: Typhon package service and the typhon command
+ typhon-pkgd installs and removes Flatpak and apt software over D-Bus after
+ asking polkit about the caller. The typhon command is its client and also
+ handles AppImage files of the current user.

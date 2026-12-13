@@ -1,5 +1,7 @@
 mod auth;
 mod backends;
+#[cfg(test)]
+mod bus_tests;
 mod service;
 
 use auth::Polkit;
