@@ -470,7 +470,7 @@
 .isle-tab-badge {
   min-width: 14px;
   height: 14px;
-  padding: 0 4px;
+  padding: 0 2px;
   border-radius: 8px;
   background-color: #ff453a;
   color: #ffffff;
@@ -478,7 +478,8 @@
   font-weight: 700;
   text-align: center;
   line-height: 14px;
-  margin: -5px -7px 0 0;
+  /* Never a negative margin here: St turns it into a 2^32 px width, which pushes every
+   * later tab off screen. The badge is nudged with a translation instead (expanded.js). */
 }
 .isle-header-date { font-size: 13px; color: rgba(255, 255, 255, 0.9); }
 .isle-header-time { font-size: 13px; font-weight: 600; }

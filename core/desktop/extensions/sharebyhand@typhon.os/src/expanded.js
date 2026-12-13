@@ -267,6 +267,9 @@ export const ExpandedView = GObject.registerClass({
                 x_align: Clutter.ActorAlign.END,
             });
             glyph.add_child(badge);
+            // Over the icon's top right corner; a translation moves only the drawing, not the layout.
+            const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+            badge.set_translation(5 * scale, -5 * scale, 0);
             const name = label(text, 'isle-tab-label', {x_expand: false, y_align: Clutter.ActorAlign.CENTER, visible: false});
             const nameClip = new St.Widget({layout_manager: new Clutter.BinLayout(), x_expand: false, y_align: Clutter.ActorAlign.CENTER, clip_to_allocation: true});
             nameClip.add_child(name);
