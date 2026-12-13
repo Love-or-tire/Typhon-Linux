@@ -48,7 +48,7 @@ override_dh_auto_configure:
 
 override_dh_auto_build:
 	cd $(CORE)/rust && $(CARGO) build --release --locked --target-dir $(TARGET) \
-		$(addprefix -p ,$(RUST_BINS))
+		$(addprefix -p ,$(subst typhon-airdrop-byhand,sharebyhand-d,$(RUST_BINS)))
 ifdef FRAMES
 	mkdir -p debian/frames
 	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(FRAMES_SRC) $(addprefix $(FRAMES_SRC)/,$(FRAMES_C)) \

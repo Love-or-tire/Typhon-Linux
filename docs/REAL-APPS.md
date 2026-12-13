@@ -17,6 +17,26 @@ Mục menu là "desktop action" (bấm chuột phải biểu tượng Trợ giú
 `core/rust/tools/typhon-rebrand` tạo ra. Công cụ này **chưa chạy trên máy nào**. Trang riêng bên
 trong Cài đặt cần vá `gnome-control-center` (viết bằng C), chưa làm.
 
+## ShareByHand: API cho trang Cài đặt
+
+Dịch vụ `sharebyhand-d` (tên file cài đặt tạm giữ là `typhon-airdrop-byhand`) mở trên **session
+bus**: tên `io.typhon.Share1`, đường dẫn `/io/typhon/Share1`, giao diện `io.typhon.Share1`.
+
+| Thành viên | Kiểu | Ý nghĩa |
+|---|---|---|
+| `Enabled` | `b`, đọc và ghi | Bật, tắt chia sẻ |
+| `RequirePairing`, `LanEnabled`, `DeviceName`, `InboxDir` | chỉ đọc | Cấu hình hiện tại |
+| `ListDevices()` | `a(sst)` | Mã điện thoại, địa chỉ, giờ ghép (unix) |
+| `ForgetDevice(s code)` | `u` | Xóa khóa của một điện thoại, trả số khóa đã xóa |
+| `PendingPairing()` | `(ss)` | Địa chỉ và mã đang chờ duyệt, rỗng nếu không có |
+| `AnswerPairing(s code, b allow)` | `b` | Duyệt hoặc từ chối yêu cầu đang chờ |
+| `ListHistory(u limit)` | `a(tsst)` | Giờ, `received` hoặc `sent`, tên tệp, số byte; mới nhất trước |
+| `ClearHistory()` | | Xóa lịch sử |
+
+Ghép đôi vẫn do điện thoại khởi xướng; hộp thoại hỏi trên màn hình vẫn hiện. Các thuộc tính không
+phát `PropertiesChanged` khi file cấu hình bị sửa ngoài D-Bus, nên trang Cài đặt cần đọc lại khi mở.
+Tên `isle` và `AirDrop` còn trong giao thức với app điện thoại, giữ nguyên để không mất kết nối.
+
 ## Script Python và shell còn lại
 
 | File | Thay bằng | Được xóa khi |

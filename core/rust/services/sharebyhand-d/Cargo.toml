@@ -1,0 +1,13 @@
+[package]
+name = "sharebyhand-d"
+version = "1.0.0"
+edition = "2021"
+
+# The installed file keeps its old name until the build scripts and the systemd unit move too.
+[[bin]]
+name = "typhon-airdrop-byhand"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1"
+zbus = { version = "5", default-features = false, features = ["tokio", "blocking-api"] }

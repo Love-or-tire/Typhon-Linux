@@ -6,7 +6,7 @@ members = [
     "services/typhon-pkgd",
     "services/typhon-cli",
     "services/typhon-bootgen",
-    "services/typhon-airdrop-byhand",
+    "services/sharebyhand-d",
     "services/tyhelp-core",
     "daemons/macos-power-daemon",
     "daemons/mac-titlebars-guard",

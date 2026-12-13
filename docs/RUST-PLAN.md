@@ -18,6 +18,7 @@ Số dòng trích dẫn trong code là của commit `f9b7e4b` (HEAD của nhánh
 - **M2** (công cụ build bằng Rust): đã có `typhon-build`; thiết kế ở `M2-DESIGN.md`.
 - **M3** (quản lý gói): `typhon-pkgd`, lệnh `typhon` và gói `.deb` đã viết, test qua D-Bus giả;
   chưa cài thử trên máy. `typhon update` chưa làm.
+- **ShareByHand**: crate đổi tên thành `sharebyhand-d`, có API D-Bus `io.typhon.Share1`.
 - **TyHelp**: logic chẩn đoán, sửa lỗi và bật tắt báo cáo đã vào lệnh `typhon`.
 - **Đổi hướng**: không làm app Typhon riêng cho cài đặt và trợ giúp; tính năng đi vào app gốc
   của GNOME. Chi tiết và danh sách script còn lại ở `REAL-APPS.md`.

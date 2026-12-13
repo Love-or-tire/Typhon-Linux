@@ -1,3 +1,6 @@
+mod dbus;
+mod store;
+
 use std::collections::HashMap;
 use std::env;
 use std::fs::{self, File, OpenOptions};
@@ -10,6 +13,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use store::Store;
 
 const HTTP_PORT: u16 = 5890;
 const UDP_PORT: u16 = 5891;
@@ -22,6 +26,8 @@ const MAX_HEADERS: usize = 64;
 // The current Android app only sends `key=` on /api/phone-fist and /api/pair,
 // so later calls (upload, download, ack, wait-release) are matched by IP.
 const TRUST_TTL: Duration = Duration::from_secs(30 * 60);
+// Names with "isle" or "AirDrop" below are what the phone app sends and expects; renaming them
+// would break it.
 // Android component that actually exists in ShareByHand.apk (package
 // vn.typhon.airdrop, classes in vn.isle.connect). The old ".AirDropCamService"
 // short form resolved to vn.typhon.airdrop.AirDropCamService, which does not exist.
@@ -52,7 +58,7 @@ impl Default for Config {
             enabled: true,
             auto_clipboard_cam: true,
             cam_timeout_secs: 30,
-            inbox_dir: home_dir().join("Downloads/AirDrop ByHand"),
+            inbox_dir: default_inbox(),
             auto_open_images: true,
             device_name: get_hostname(),
             lan_enabled: true,
@@ -62,10 +68,23 @@ impl Default for Config {
     }
 }
 
-fn load_config() -> Config {
+/// Files already received stay where they are.
+fn default_inbox() -> PathBuf {
+    let old = home_dir().join("Downloads/AirDrop ByHand");
+    if old.is_dir() {
+        old
+    } else {
+        home_dir().join("Downloads/ShareByHand")
+    }
+}
+
+fn store() -> Store {
+    Store::at_home(&home_dir())
+}
+
+fn load_config(path: &Path) -> Config {
     let mut cfg = Config::default();
-    let path = home_dir().join(".config/typhon/airdrop-byhand.json");
-    let Ok(text) = fs::read_to_string(&path) else {
+    let Ok(text) = fs::read_to_string(path) else {
         return cfg;
     };
     // Minimal zero-dep JSON key extractor
@@ -153,6 +172,8 @@ struct AppState {
     // Needed because the Android app gives up on /api/pair after ~2 s, long
     // before a human answers; its next /api/pair call collects the key.
     pair_approved: HashMap<(IpAddr, String), Instant>,
+    // The phone whose request is on screen, until the dialog or Settings answers.
+    pair_pending: Option<(IpAddr, String)>,
 }
 
 impl AppState {
@@ -169,6 +190,7 @@ impl AppState {
             cam_seq: 0,
             trusted: HashMap::new(),
             pair_approved: HashMap::new(),
+            pair_pending: None,
         }
     }
 }
@@ -248,14 +270,10 @@ fn on_public_network(local: IpAddr) -> bool {
     public
 }
 
-fn pairs_path() -> PathBuf {
-    home_dir().join(".config/typhon/airdrop-pairs.txt")
-}
-
 /// Pair keys issued by this PC. One record per line; the first
 /// whitespace-separated token is the key, the rest is informational.
 fn load_pair_keys() -> Vec<String> {
-    let Ok(text) = fs::read_to_string(pairs_path()) else {
+    let Ok(text) = fs::read_to_string(store().pairs) else {
         return Vec::new();
     };
     text.lines()
@@ -288,14 +306,11 @@ fn random_hex(nbytes: usize) -> Option<String> {
 }
 
 fn store_pair_key(key: &str, phone_key: &str, ip: IpAddr) -> io::Result<()> {
-    let path = pairs_path();
+    let path = store().pairs;
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir)?;
     }
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
+    let now = store::now();
     let mut f = OpenOptions::new()
         .create(true)
         .append(true)
@@ -316,14 +331,14 @@ fn sanitize_token(s: &str, max: usize) -> String {
 /// dialog the request is refused (fail closed).
 fn confirm_pairing(ip: IpAddr, phone_key: &str) -> bool {
     let text = format!(
-        "Thiết bị {ip} (mã {phone_key}) muốn ghép đôi Share ByHand với máy này.\n\n\
+        "Thiết bị {ip} (mã {phone_key}) muốn ghép đôi ShareByHand với máy này.\n\n\
          Chỉ cho phép nếu đó là điện thoại của bạn. Sau khi ghép, thiết bị này có thể gửi tệp/liên kết sang máy."
     );
     Command::new("zenity")
         .args([
             "--question",
             "--no-markup",
-            "--title=Share ByHand",
+            "--title=ShareByHand",
             "--ok-label=Cho phép",
             "--cancel-label=Từ chối",
             "--timeout=30",
@@ -484,7 +499,7 @@ fn fx_path() -> PathBuf {
     PathBuf::from(rt).join("isle-airshare-fx")
 }
 
-fn set_island_fx(mode: &str) {
+fn set_fx(mode: &str) {
     let _ = fs::write(fx_path(), mode);
 }
 
@@ -704,7 +719,7 @@ fn spawn_cam_locked(st: &mut AppState, mode: &str, timeout_secs: u64) -> bool {
     stop_cam_locked(st);
     st.cam_seq += 1;
     let Some((py, cam_script)) = resolve_cam_worker() else {
-        eprintln!("airdrop-byhand: no camera worker (airdrop-cam.py + python) found");
+        eprintln!("sharebyhand: no camera worker (airdrop-cam.py + python) found");
         return false;
     };
     match Command::new(py)
@@ -720,7 +735,7 @@ fn spawn_cam_locked(st: &mut AppState, mode: &str, timeout_secs: u64) -> bool {
             true
         }
         Err(e) => {
-            eprintln!("airdrop-byhand: cannot start camera worker: {e}");
+            eprintln!("sharebyhand: cannot start camera worker: {e}");
             false
         }
     }
@@ -845,7 +860,7 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
         return;
     }
 
-    let cfg = load_config();
+    let cfg = load_config(&store().config);
 
     // ---- Authorization ----
     // loopback: local tools, the camera worker and the phone over USB (adb reverse).
@@ -912,13 +927,15 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
                 let (tx, rx) = std::sync::mpsc::channel();
                 let st2 = Arc::clone(&state);
                 let id2 = id.clone();
+                state.lock().unwrap().pair_pending = Some(id.clone());
                 thread::spawn(move || {
                     let ok = confirm_pairing(id2.0, &id2.1);
-                    if ok {
-                        st2.lock()
-                            .unwrap()
-                            .pair_approved
-                            .insert(id2, Instant::now() + Duration::from_secs(300));
+                    {
+                        let mut st = st2.lock().unwrap();
+                        if st.pair_pending.take_if(|p| *p == id2).is_some() && ok {
+                            st.pair_approved
+                                .insert(id2, Instant::now() + Duration::from_secs(300));
+                        }
                     }
                     PAIRING_IN_PROGRESS.store(false, Ordering::SeqCst);
                     let _ = tx.send(ok);
@@ -1032,7 +1049,7 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
                 st.preserve_fx_until = Instant::now() + Duration::from_millis(1600);
                 stop_cam_locked(&mut st);
             }
-            set_island_fx("done:AirDrop ByHand đã gửi");
+            set_fx("done:ShareByHand đã gửi");
             send_json(&mut stream, 200, "{\"ok\":true}");
         }
         ("GET", "/api/download") => {
@@ -1058,10 +1075,16 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
                 );
                 let _ = stream.write_all(hdr.as_bytes());
                 let mut buf = [0u8; 65536];
+                let mut sent = 0u64;
                 while let Ok(n) = f.read(&mut buf) {
                     if n == 0 || stream.write_all(&buf[..n]).is_err() {
                         break;
                     }
+                    sent += n as u64;
+                }
+                if sent == size {
+                    let name = path.file_name().unwrap_or_default().to_string_lossy();
+                    let _ = store().record("sent", &name, sent);
                 }
             }
             if is_last {
@@ -1071,7 +1094,7 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
                 st.pending_files.clear();
                 st.preserve_fx_until = Instant::now() + Duration::from_millis(1600);
                 stop_cam_locked(&mut st);
-                set_island_fx("done:AirDrop ByHand đã gửi");
+                set_fx("done:ShareByHand đã gửi");
             }
         }
         ("POST", "/api/phone-fist") => {
@@ -1117,7 +1140,7 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
             let mut st = state.lock().unwrap();
             st.mode = "idle".into();
             stop_cam_locked(&mut st);
-            set_island_fx("off");
+            set_fx("off");
             send_json(&mut stream, 200, "{\"ok\":true}");
         }
         ("POST", "/api/cam-event") => {
@@ -1132,10 +1155,10 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
                     st.transfer_now = true;
                     st.mode = "idle".into();
                     st.preserve_fx_until = Instant::now() + Duration::from_millis(1800);
-                    set_island_fx("done:AirDrop ByHand đã nhận");
+                    set_fx("done:ShareByHand đã nhận");
                 }
                 "five_send" => {
-                    set_island_fx("armed");
+                    set_fx("armed");
                     let (kind, files, u) = get_clipboard_payload();
                     if let Some(ref k) = kind {
                         let mut st = state.lock().unwrap();
@@ -1155,10 +1178,10 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
                         st.pending_url = u.clone();
                         st.preserve_fx_until = Instant::now() + Duration::from_millis(1800);
                         drop(st);
-                        set_island_fx("fist");
+                        set_fx("fist");
                         wake_phone_hidden_cam(Some(k.as_str()), u.as_deref());
                     } else {
-                        set_island_fx("off");
+                        set_fx("off");
                     }
                 }
                 "off" => {
@@ -1170,7 +1193,7 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
                     }
                     // Bug fix: do NOT wipe out fresh done/fist animations on Dynamic Island!
                     if Instant::now() >= st.preserve_fx_until {
-                        set_island_fx("off");
+                        set_fx("off");
                     }
                 }
                 _ => {}
@@ -1197,7 +1220,7 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
                 st.transfer_now = false;
                 st.preserve_fx_until = Instant::now() + Duration::from_millis(1800);
                 stop_cam_locked(&mut st);
-                set_island_fx("done:AirDrop ByHand đã nhận");
+                set_fx("done:ShareByHand đã nhận");
                 send_json(
                     &mut stream,
                     200,
@@ -1233,6 +1256,7 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
             let received = receive_body(&mut reader, &mut out, is_chunked, content_length, max)
                 .and_then(|n| out.sync_all().map(|_| n).map_err(|_| "write_failed"));
             drop(out);
+            let bytes = received.as_ref().map_or(0, |n| *n);
             if let Err(code) = received {
                 // Never leave a truncated file behind or report success for it.
                 let _ = fs::remove_file(&dest);
@@ -1248,6 +1272,8 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
                 );
                 return;
             }
+            let name = dest.file_name().unwrap_or_default().to_string_lossy();
+            let _ = store().record("received", &name, bytes);
             {
                 let mut st = state.lock().unwrap();
                 st.ignore_clip_until = Instant::now() + Duration::from_secs(3);
@@ -1269,7 +1295,7 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
                     }
                 }
             }
-            set_island_fx("done:AirDrop ByHand đã nhận");
+            set_fx("done:ShareByHand đã nhận");
             send_json(
                 &mut stream,
                 200,
@@ -1287,7 +1313,7 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
 
 fn main() {
     let state = Arc::new(Mutex::new(AppState::new()));
-    let start_cfg = load_config();
+    let start_cfg = load_config(&store().config);
 
     // UDP LAN Discovery responder (supports AirDrop ByHand + legacy Typhon/Isle clients)
     if start_cfg.lan_enabled {
@@ -1306,7 +1332,7 @@ fn main() {
                             || data.windows(23).any(|w| w == b"TYPHON_AIRDROP_DISCOVER")
                             || data.windows(22).any(|w| w == b"ISLE_AIRSHARE_DISCOVER")
                         {
-                            let cfg = load_config();
+                            let cfg = load_config(&store().config);
                             if !cfg.enabled {
                                 continue;
                             }
@@ -1324,6 +1350,15 @@ fn main() {
             }
         });
     }
+
+    // Settings talks to the daemon here; sharing works without it.
+    let share = dbus::Share {
+        state: Arc::clone(&state),
+        store: store(),
+    };
+    let _dbus = zbus::blocking::connection::Builder::session()
+        .and_then(|b| dbus::serve(b, share))
+        .map_err(|e| eprintln!("sharebyhand: no D-Bus API: {e}"));
 
     // ADB reverse loop
     thread::spawn(|| loop {
@@ -1349,7 +1384,7 @@ fn main() {
         let mut last = read_clipboard_raw();
         loop {
             thread::sleep(Duration::from_millis(550));
-            let cfg = load_config();
+            let cfg = load_config(&store().config);
             if !cfg.enabled || !cfg.auto_clipboard_cam {
                 continue;
             }
@@ -1387,7 +1422,7 @@ fn main() {
         Ok(l) => l,
         Err(e) => {
             // Exit non-zero so systemd's Restart=on-failure retries (port busy at login).
-            eprintln!("airdrop-byhand: cannot bind {bind_ip}:{HTTP_PORT}: {e}");
+            eprintln!("sharebyhand: cannot bind {bind_ip}:{HTTP_PORT}: {e}");
             std::process::exit(1);
         }
     };
