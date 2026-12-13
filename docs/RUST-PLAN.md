@@ -13,6 +13,16 @@ Số dòng trích dẫn trong code là của commit `f9b7e4b` (HEAD của nhánh
 `require_pairing` và pair key, và nay đã được commit (`1456599`). SEC1 đã được xử lý một phần
 (xem bảng SEC1). Bảng mục 1.3 vẫn mô tả code trước bản vá đó.
 
+## Trạng thái 13/12/2026
+
+- **M2** (công cụ build bằng Rust): đã có `typhon-build`; thiết kế ở `M2-DESIGN.md`.
+- **M3** (quản lý gói): `typhon-pkgd`, lệnh `typhon` và gói `.deb` đã viết, test qua D-Bus giả;
+  chưa cài thử trên máy. `typhon update` chưa làm.
+- **TyHelp**: logic chẩn đoán, sửa lỗi và bật tắt báo cáo đã vào lệnh `typhon`.
+- **Đổi hướng**: không làm app Typhon riêng cho cài đặt và trợ giúp; tính năng đi vào app gốc
+  của GNOME. Chi tiết và danh sách script còn lại ở `REAL-APPS.md`.
+- **Máy thử**: chủ dự án cho phép sửa và test trực tiếp trên máy Ubuntu hiện tại, không cần máy ảo.
+
 ---
 
 ## 0. Tóm tắt một trang
