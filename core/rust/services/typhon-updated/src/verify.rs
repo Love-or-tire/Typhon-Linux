@@ -79,17 +79,68 @@ fn binary_key(key: &[u8]) -> Result<Vec<u8>> {
         .context("broken public key")
 }
 
+/// Which signatures count: the public keys, and the fingerprints among them that are believed.
+#[derive(Debug)]
+pub struct Trust {
+    keys: Vec<PathBuf>,
+    /// Empty only for a key the user named: then that key is the whole trust.
+    pinned: Vec<String>,
+}
+
+impl Trust {
+    pub fn key(key: PathBuf) -> Self {
+        Self {
+            keys: vec![key],
+            pinned: Vec::new(),
+        }
+    }
+
+    /// A directory of public keys (`*.gpg`) with a `fingerprints` file.
+    pub fn directory(dir: &Path) -> Result<Self> {
+        let list = dir.join("fingerprints");
+        let pinned: Vec<String> = fs::read_to_string(&list)
+            .with_context(|| list.display().to_string())?
+            .lines()
+            .map(|l| l.chars().filter(|c| !c.is_whitespace()).collect::<String>())
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .map(|l| l.to_ascii_uppercase())
+            .collect();
+        // An empty list must not turn into "any key in the directory".
+        ensure!(!pinned.is_empty(), "no fingerprints in {}", list.display());
+        let mut keys: Vec<PathBuf> = fs::read_dir(dir)?
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.extension().is_some_and(|x| x == "gpg"))
+            .collect();
+        keys.sort();
+        ensure!(!keys.is_empty(), "no public key in {}", dir.display());
+        Ok(Self { keys, pinned })
+    }
+
+    /// `VALIDSIG <signing key> … <primary key>`: the pin names the primary key.
+    fn believes(&self, status: &str) -> bool {
+        self.pinned.is_empty()
+            || status
+                .lines()
+                .filter_map(|l| l.strip_prefix("[GNUPG:] VALIDSIG "))
+                .filter_map(|l| l.split_whitespace().last())
+                .any(|fpr| self.pinned.iter().any(|p| p == fpr))
+    }
+}
+
 /// Returns the manifest only if `signature` over exactly these bytes is good.
-pub fn manifest(data: &[u8], signature: &Path, key: &Path) -> Result<Manifest> {
+pub fn manifest(data: &[u8], signature: &Path, trust: &Trust) -> Result<Manifest> {
     let scratch = Scratch::new()?;
-    let keyring = scratch.0.join("key.gpg");
-    let key_bytes = fs::read(key).with_context(|| format!("no public key at {}", key.display()))?;
-    fs::write(&keyring, binary_key(&key_bytes)?)?;
+    let mut gpgv = Command::new("gpgv");
+    gpgv.args(["--status-fd", "1"]);
+    for (i, key) in trust.keys.iter().enumerate() {
+        let keyring = scratch.0.join(format!("key{i}.gpg"));
+        let bytes = fs::read(key).with_context(|| format!("no public key at {}", key.display()))?;
+        fs::write(&keyring, binary_key(&bytes)?)?;
+        gpgv.arg("--keyring").arg(keyring);
+    }
     ensure!(signature.is_file(), "the manifest has no signature");
 
-    let mut child = Command::new("gpgv")
-        .args(["--status-fd", "1", "--keyring"])
-        .arg(&keyring)
+    let mut child = gpgv
         .arg("--")
         .arg(signature)
         .arg("-")
@@ -105,7 +156,7 @@ pub fn manifest(data: &[u8], signature: &Path, key: &Path) -> Result<Manifest> {
     let status = String::from_utf8_lossy(&out.stdout);
     // GOODSIG, not merely VALIDSIG: an expired or revoked key gets another word.
     let good = status.lines().any(|l| l.starts_with("[GNUPG:] GOODSIG "));
-    if !out.status.success() || !good {
+    if !out.status.success() || !good || !trust.believes(&status) {
         bail!("bad signature: the manifest is not from the release key");
     }
 
@@ -198,6 +249,12 @@ mod tests {
             );
         }
 
+        fn fingerprint(&self) -> String {
+            let file = self.0 .0.join("own.gpg");
+            self.export(&file);
+            fingerprint_of(&file)
+        }
+
         fn export(&self, to: &Path) {
             self.gpg(&["--armor", "--output", to.to_str().unwrap(), "--export"]);
         }
@@ -244,15 +301,20 @@ mod tests {
         let other = TestKey::new();
         other.export(&other_public);
 
-        let found = manifest(GOOD.as_bytes(), &sig, &public).unwrap();
+        let found = manifest(GOOD.as_bytes(), &sig, &Trust::key(public.clone())).unwrap();
         assert!(found.published);
         assert_eq!(found.latest_version, "1.2.0");
 
         let tampered = GOOD.replace("1.2.0", "9.0.0");
-        assert!(manifest(tampered.as_bytes(), &sig, &public).is_err());
-        assert!(manifest(GOOD.as_bytes(), &sig, &other_public).is_err());
-        assert!(manifest(GOOD.as_bytes(), &path("missing.asc"), &public).is_err());
-        assert!(manifest(GOOD.as_bytes(), &sig, &path("missing-key")).is_err());
+        assert!(manifest(tampered.as_bytes(), &sig, &Trust::key(public.clone())).is_err());
+        assert!(manifest(GOOD.as_bytes(), &sig, &Trust::key(other_public.clone())).is_err());
+        assert!(manifest(
+            GOOD.as_bytes(),
+            &path("missing.asc"),
+            &Trust::key(public.clone())
+        )
+        .is_err());
+        assert!(manifest(GOOD.as_bytes(), &sig, &Trust::key(path("missing-key"))).is_err());
 
         // the artifact the signed manifest describes: the three bytes "abc"
         let wanted = found.iso.unwrap();
@@ -262,6 +324,62 @@ mod tests {
         assert!(artifact(&path("a.iso"), &wanted).is_err());
         fs::write(path("a.iso"), "abcd").unwrap();
         assert!(artifact(&path("a.iso"), &wanted).is_err());
+    }
+
+    #[test]
+    fn a_key_in_the_directory_counts_only_when_pinned() {
+        let dir = Scratch::new().unwrap();
+        let keys = dir.0.join("keys");
+        fs::create_dir(&keys).unwrap();
+        let (data, sig) = (dir.0.join("manifest.json"), dir.0.join("manifest.json.asc"));
+        fs::write(&data, GOOD).unwrap();
+        let ours = TestKey::new();
+        ours.export(&keys.join("ours.gpg"));
+        ours.sign(&data, &sig);
+        let list = keys.join("fingerprints");
+
+        fs::write(&list, "# nobody\n").unwrap();
+        assert!(Trust::directory(&keys).is_err());
+        fs::write(&list, "0C52D7B64867FBE05F9D58D7247F3EDDDA245F45\n").unwrap();
+        let strangers = Trust::directory(&keys).unwrap();
+        assert!(manifest(GOOD.as_bytes(), &sig, &strangers).is_err());
+        fs::write(&list, format!("{}\n", ours.fingerprint())).unwrap();
+        let pinned = Trust::directory(&keys).unwrap();
+        manifest(GOOD.as_bytes(), &sig, &pinned).unwrap();
+    }
+
+    /// The keys the package installs are exactly the pinned ones.
+    #[test]
+    fn shipped_keys_match_the_pinned_fingerprints() {
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
+        let trust = Trust::directory(&repo.join("core/config/release-keys")).unwrap();
+        let mut found: Vec<String> = trust
+            .keys
+            .iter()
+            .chain([&repo.join("typhon-release-key.gpg")])
+            .map(|key| fingerprint_of(key))
+            .collect();
+        let mut pinned = trust.pinned.clone();
+        found.sort();
+        pinned.sort();
+        assert_eq!(found, pinned);
+    }
+
+    fn fingerprint_of(key: &Path) -> String {
+        let home = Scratch::new().unwrap();
+        let out = Command::new("gpg")
+            .arg("--homedir")
+            .arg(&home.0)
+            .args(["--batch", "--with-colons", "--show-keys"])
+            .arg(key)
+            .output()
+            .expect("gpg is needed for this test");
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .find(|l| l.starts_with("fpr:"))
+            .and_then(|l| l.split(':').nth(9))
+            .expect("no key in the file")
+            .to_owned()
     }
 
     #[test]

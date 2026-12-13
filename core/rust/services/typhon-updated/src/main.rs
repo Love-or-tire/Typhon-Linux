@@ -10,20 +10,23 @@ use std::process::{Command, ExitCode};
 
 const MANIFEST_URL: &str =
     "https://raw.githubusercontent.com/Love-or-tire/Typhon-Linux/main/manifest.json";
-/// The owner's key wins over the one the package ships.
-const KEYS: [&str; 2] = [
-    "/etc/typhon/release-key.gpg",
-    "/usr/share/typhon/typhon-release-key.gpg",
-];
+/// A key the machine's owner puts here replaces the shipped ones.
+const OWNER_KEY: &str = "/etc/typhon/release-key.gpg";
+/// Public keys and pinned fingerprints from the package.
+const SHIPPED_KEYS: &str = "/usr/share/typhon/release-keys";
 
 const USAGE: &str = "usage:
   typhon-updated check [--url <manifest url>] [--key <public key>]
   typhon-updated verify <manifest.json> [--file <download>] [--key <public key>]
 The signature is expected next to the manifest, as <manifest>.asc";
 
-fn default_key() -> PathBuf {
-    let found = KEYS.iter().map(Path::new).find(|p| p.exists());
-    found.unwrap_or(Path::new(KEYS[1])).to_path_buf()
+fn trust(named: Option<PathBuf>) -> Result<verify::Trust> {
+    let owner = Path::new(OWNER_KEY);
+    match named {
+        Some(key) => Ok(verify::Trust::key(key)),
+        None if owner.exists() => Ok(verify::Trust::key(owner.to_path_buf())),
+        None => verify::Trust::directory(Path::new(SHIPPED_KEYS)),
+    }
 }
 
 fn download(url: &str, to: &Path) -> Result<()> {
@@ -100,7 +103,7 @@ fn run(args: &[String]) -> Result<()> {
             _ => bail!(USAGE),
         }
     }
-    let key = key.unwrap_or_else(default_key);
+    let trust = trust(key)?;
     match command.as_str() {
         "check" => {
             let scratch = verify::Scratch::new()?;
@@ -109,13 +112,17 @@ fn run(args: &[String]) -> Result<()> {
             download(&url, &data)?;
             download(&format!("{url}.asc"), &signature)
                 .context("the manifest has no signature, so it is not believed")?;
-            report(&verify::manifest(&std::fs::read(data)?, &signature, &key)?)
+            report(&verify::manifest(
+                &std::fs::read(data)?,
+                &signature,
+                &trust,
+            )?)
         }
         "verify" => {
             let path = manifest.context(USAGE)?;
             let mut signature = path.clone().into_os_string();
             signature.push(".asc");
-            let found = verify::manifest(&std::fs::read(&path)?, Path::new(&signature), &key)?;
+            let found = verify::manifest(&std::fs::read(&path)?, Path::new(&signature), &trust)?;
             if let Some(file) = file {
                 let wanted = found.iso.as_ref().context("the manifest names no file")?;
                 verify::artifact(&file, wanted)?;

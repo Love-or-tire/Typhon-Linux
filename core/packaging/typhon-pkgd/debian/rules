@@ -36,8 +36,10 @@ override_dh_auto_install:
 	install -D -m 0755 -t $(SYSDIR)/usr/libexec/typhon \
 		$(TARGET)/release/tyhelpd $(TARGET)/release/tyhelp-report $(TARGET)/release/typhon-powerd \
 		$(TARGET)/release/typhon-updated
-	# the public half only; /etc/typhon/release-key.gpg overrides it
-	install -D -m 0644 $(RUST)/../../typhon-release-key.gpg $(SYSDIR)/usr/share/typhon/typhon-release-key.gpg
+	# public halves only; /etc/typhon/release-key.gpg overrides them
+	install -D -m 0644 -t $(SYSDIR)/usr/share/typhon/release-keys \
+		$(CURDIR)/../../config/release-keys/fingerprints $(CURDIR)/../../config/release-keys/*.gpg
+	install -m 0644 $(RUST)/../../typhon-release-key.gpg $(SYSDIR)/usr/share/typhon/release-keys/typhon-release-1.0.0.gpg
 	install -D -m 0644 $(HELP)/tyhelpd.service $(SYSDIR)/usr/lib/systemd/system/tyhelpd.service
 	install -D -m 0644 $(HELP)/io.typhon.Help1.service $(SYSDIR)/usr/share/dbus-1/system-services/io.typhon.Help1.service
 	install -D -m 0644 $(HELP)/io.typhon.Help1.conf $(SYSDIR)/usr/share/dbus-1/system.d/io.typhon.Help1.conf
