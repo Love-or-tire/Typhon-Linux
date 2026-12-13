@@ -7,6 +7,7 @@ members = [
     "services/typhon-cli",
     "services/typhon-bootgen",
     "services/sharebyhand-d",
+    "services/sharebyhand-cam",
     "services/tyhelp-core",
     "services/tyhelpd",
     "services/typhon-powerd",

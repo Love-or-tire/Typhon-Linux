@@ -1,0 +1,13 @@
+[package]
+name = "sharebyhand-cam"
+version = "0.1.0"
+edition = "2021"
+description = "ShareByHand camera worker: waits for the send or receive hand gesture"
+license = "Apache-2.0 OR MIT"
+
+[dependencies]
+anyhow = "1"
+linuxvideo = "0.3"
+tract-tflite = "0.23"
+zip = { version = "2", default-features = false }
+zune-jpeg = "0.4"
