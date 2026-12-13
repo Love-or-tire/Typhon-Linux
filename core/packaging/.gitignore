@@ -18,3 +18,4 @@ typhon-pkgd/debian/*.substvars
 typhon-pkgd/debian/*.debhelper
 typhon-pkgd/debian/*.debhelper.log
 typhon-pkgd/debian/debhelper-build-stamp
+typhon-pkgd/debian/typhon-system/
