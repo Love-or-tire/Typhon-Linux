@@ -12,6 +12,7 @@ members = [
     "daemons/mac-titlebars-guard",
     "tools/typhon-build",
     "tools/typhon-vmtest",
+    "tools/typhon-rebrand",
 ]
 # typhon-control is an unfinished skeleton outside docs/RUST-PLAN.md: it does not build yet and
 # serves its device token to the LAN without authentication. Keep it out until both are fixed.
