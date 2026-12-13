@@ -27,6 +27,7 @@ override_dh_auto_install:
 	install -D -m 0644 $(DATA)/io.typhon.Packages1.service $(PKGDIR)/usr/share/dbus-1/system-services/io.typhon.Packages1.service
 	install -D -m 0644 $(DATA)/io.typhon.Packages1.conf $(PKGDIR)/usr/share/dbus-1/system.d/io.typhon.Packages1.conf
 	install -D -m 0644 $(DATA)/io.typhon.packages.policy $(PKGDIR)/usr/share/polkit-1/actions/io.typhon.packages.policy
+	install -D -m 0644 $(DATA)/io.typhon.repair.policy $(PKGDIR)/usr/share/polkit-1/actions/io.typhon.repair.policy
 
 # D-Bus starts the service on the first call; it is never enabled or started by the package.
 override_dh_installsystemd:

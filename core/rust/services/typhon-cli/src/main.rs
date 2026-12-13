@@ -38,13 +38,29 @@ enum Commands {
     Update,
 
     /// Run system diagnostics
-    Doctor,
+    Doctor {
+        /// Wait for Enter before exiting
+        #[arg(long)]
+        wait: bool,
+    },
 
     /// Fix system issues
     Fix {
-        #[arg(value_parser = ["repair", "cleanup", "network", "services", "full-auto"])]
+        #[arg(value_parser = ["packages", "network", "services", "cleanup", "full-auto"])]
         action: String,
+        /// Wait for Enter before exiting
+        #[arg(long)]
+        wait: bool,
     },
+
+    /// Automatic error reports: on, off or status
+    Telemetry {
+        #[arg(value_parser = ["on", "off", "status"], default_value = "status")]
+        state: String,
+    },
+
+    #[command(hide = true)]
+    FixRoot { name: String },
 
     /// Show information about a package
     Info { package: String },
@@ -70,8 +86,10 @@ async fn run(command: Commands) -> Result<()> {
         Commands::Run { package } => run_cmd::run(package).await,
         Commands::List => list::run().await,
         Commands::Update => update::run().await,
-        Commands::Doctor => doctor::run().await,
-        Commands::Fix { action } => fix::run(action).await,
+        Commands::Doctor { wait } => doctor::run(wait).await,
+        Commands::Fix { action, wait } => fix::run(action, wait).await,
+        Commands::Telemetry { state } => fix::telemetry(state).await,
+        Commands::FixRoot { name } => fix::root(name).await,
         Commands::Info { package } => info::run(package).await,
     }
 }
