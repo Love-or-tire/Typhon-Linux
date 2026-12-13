@@ -1,0 +1,37 @@
+{
+  "gui_apps": [
+    "chrome",
+    "antigravity",
+    "claude-desktop",
+    "zalo",
+    "Hunchly",
+    "code",
+    "firefox",
+    "firefox-bin",
+    "brave",
+    "spotify",
+    "discord",
+    "slack",
+    "zoom"
+  ],
+  "workers": [
+    "language_server",
+    "claude",
+    "codex",
+    "opencode",
+    "grok",
+    "node",
+    "nodejs",
+    "deno",
+    "bun",
+    "esbuild",
+    "tsserver",
+    "rg",
+    "ctags",
+    "git",
+    "cargo",
+    "rustc",
+    "uv"
+  ],
+  "low_battery_percent": 25
+}

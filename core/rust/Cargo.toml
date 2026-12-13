@@ -9,6 +9,7 @@ members = [
     "services/typhon-airdrop-byhand",
     "services/tyhelp-core",
     "services/tyhelpd",
+    "services/typhon-powerd",
     "services/tyhelp-report",
     "daemons/macos-power-daemon",
     "daemons/mac-titlebars-guard",
