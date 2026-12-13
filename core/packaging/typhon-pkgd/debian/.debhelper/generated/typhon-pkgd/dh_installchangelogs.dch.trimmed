@@ -1,6 +1,0 @@
-typhon-pkgd (1.0.1) unstable; urgency=medium
-
-  * First package of the Typhon package service and the typhon command: flatpak
-    and PackageKit backends, polkit actions, D-Bus activation.
-
- -- Typhon Linux maintainers <maintainers@typhon.invalid>  Sun, 13 Dec 2026 00:00:00 +0000

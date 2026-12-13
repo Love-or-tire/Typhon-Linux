@@ -1,1 +1,0 @@
-{"rustc":16068036557036712160,"features":"","declared_features":"","target":0,"profile":0,"path":0,"deps":[[10906402600214287920,"build_script_build",false,11622845379264160922]],"local":[{"RerunIfChanged":{"output":"release/build/serde-dd95d57e8c1e6b03/output","paths":["build.rs"]}}],"rustflags":["-Cforce-frame-pointers=yes"],"config":0,"compile_kind":0}

@@ -9,3 +9,12 @@ typhon-desktop/debian/*.substvars
 typhon-desktop/debian/*.debhelper
 typhon-desktop/debian/*.debhelper.log
 typhon-desktop/debian/debhelper-build-stamp
+/typhon-pkgd_*
+typhon-pkgd/debian/typhon-pkgd/
+typhon-pkgd/debian/.debhelper/
+typhon-pkgd/debian/cargo-target/
+typhon-pkgd/debian/files
+typhon-pkgd/debian/*.substvars
+typhon-pkgd/debian/*.debhelper
+typhon-pkgd/debian/*.debhelper.log
+typhon-pkgd/debian/debhelper-build-stamp

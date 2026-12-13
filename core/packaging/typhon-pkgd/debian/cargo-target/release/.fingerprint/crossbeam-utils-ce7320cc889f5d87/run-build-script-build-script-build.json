@@ -1,1 +1,0 @@
-{"rustc":16068036557036712160,"features":"","declared_features":"","target":0,"profile":0,"path":0,"deps":[[11050506297539643678,"build_script_build",false,18291162050269925940]],"local":[{"RerunIfChanged":{"output":"release/build/crossbeam-utils-ce7320cc889f5d87/output","paths":["no_atomic.rs"]}}],"rustflags":["-Cforce-frame-pointers=yes"],"config":0,"compile_kind":0}

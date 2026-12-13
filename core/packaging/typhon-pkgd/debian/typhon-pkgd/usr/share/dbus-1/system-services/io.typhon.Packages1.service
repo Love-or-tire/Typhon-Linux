@@ -1,6 +1,0 @@
-# Installed to /usr/share/dbus-1/system-services/
-[D-BUS Service]
-Name=io.typhon.Packages1
-Exec=/bin/false
-User=root
-SystemdService=typhon-pkgd.service
