@@ -13,14 +13,9 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gdk, GLib, Gtk
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CORE_CANDIDATES = [
-    os.path.join(os.path.dirname(BASE_DIR), "rust", "target", "release", "tyhelp-core"),
-    "/usr/libexec/typhon/tyhelp-core",
-    "/usr/local/bin/tyhelp-core",
-]
 
 CSS = """
 window, .background { background-color: #0b0b0e; color: #f4f4f5; }
@@ -54,11 +49,68 @@ def _telemetry_enabled() -> bool:
     return False
 
 
-def _core_bin() -> str:
-    for p in CORE_CANDIDATES:
-        if os.path.isfile(p) and os.access(p, os.X_OK):
-            return p
-    return "tyhelp-core"
+# The system service tyhelpd (core/rust/services/tyhelpd) does the work; this window never runs as root.
+HELP_NAME = "io.typhon.Help1"
+HELP_PATH = "/io/typhon/Help1"
+ROOT_REPAIRS = ("packages", "network", "cleanup")
+USER_UNITS = ("airdrop-byhand.service", "isled.service", "typhon-powerd.service")
+ADBLOCK_DNS = ("94.140.14.14", "adguard")
+
+
+def _help_call(method: str, args: GLib.Variant | None, timeout_ms: int) -> tuple:
+    bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+    reply = bus.call_sync(
+        HELP_NAME, HELP_PATH, HELP_NAME, method, args, None,
+        Gio.DBusCallFlags.ALLOW_INTERACTIVE_AUTHORIZATION, timeout_ms, None,
+    )
+    return reply.unpack()
+
+
+def diagnosis_view(report: dict, adblock: bool) -> dict:
+    """Turns the service's report into the fields the window shows."""
+    issues = []
+    if report.get("broken_packages"):
+        issues.append("Phát hiện gói cài đặt bị gián đoạn (có thể tự sửa 1-chạm).")
+    if report.get("failed_units"):
+        issues.append("Dịch vụ lỗi: " + ", ".join(report["failed_units"][:3]))
+    if not adblock:
+        issues.append("DNS chặn quảng cáo Typhon chưa kích hoạt.")
+    battery = report.get("battery")
+    if battery:
+        percent = f"{battery['percent']}% ({battery['status']})"
+        health = battery.get("health_percent")
+        health_text = f"{health}%" if health is not None else "không rõ"
+    else:
+        percent, health_text = "Nguồn điện trực tiếp", "Không có pin"
+    return {
+        "battery": percent,
+        "battery_health": health_text,
+        "disk": report.get("disk", "?"),
+        "memory": report.get("memory", "?"),
+        "adblock_dns": adblock,
+        "issues": issues,
+    }
+
+
+def diagnose() -> dict:
+    report = json.loads(_help_call("Diagnose", None, 20_000)[0])
+    status = subprocess.run(["resolvectl", "status"], capture_output=True, text=True, timeout=5).stdout
+    return diagnosis_view(report, any(marker in status for marker in ADBLOCK_DNS))
+
+
+def repair(action: str) -> int:
+    """Runs one repair; 0 on success. `services` needs no privileges, the rest go to tyhelpd."""
+    code = 0
+    if action in ("services", "full-auto"):
+        for unit in USER_UNITS:
+            # try-restart leaves units that are not running or not installed alone.
+            subprocess.run(["systemctl", "--user", "try-restart", unit], check=False)
+    wanted = ROOT_REPAIRS if action == "full-auto" else (action,)
+    for name in (n for n in wanted if n in ROOT_REPAIRS):
+        # A dialog may wait for the password and apt may be slow: allow ten minutes.
+        result, _log = _help_call("Repair", GLib.Variant("(s)", (name,)), 600_000)
+        code = code or result
+    return code
 
 
 class TyHelpWindow(Adw.ApplicationWindow):
@@ -207,8 +259,7 @@ class TyHelpWindow(Adw.ApplicationWindow):
 
         def worker() -> None:
             try:
-                out = subprocess.check_output([_core_bin(), "diagnose"], text=True, timeout=10)
-                data = json.loads(out)
+                data = diagnose()
             except Exception as exc:
                 data = {"error": str(exc)}
             GLib.idle_add(self._apply_diag, data)
@@ -246,8 +297,11 @@ class TyHelpWindow(Adw.ApplicationWindow):
         self.feedback_lbl.set_text(f"Đang chạy: {title}... (nhập mật khẩu nếu hệ thống hỏi)")
 
         def worker() -> None:
-            res = subprocess.run([_core_bin(), "repair", action], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-            msg = f"Đã hoàn tất: {title}." if res.returncode == 0 else f"Chưa hoàn tất ({title}) — mã {res.returncode}."
+            try:
+                code = repair(action)
+                msg = f"Đã hoàn tất: {title}." if code == 0 else f"Chưa hoàn tất ({title}) — mã {code}."
+            except GLib.Error as exc:
+                msg = f"Chưa hoàn tất ({title}): {exc.message}"
             GLib.idle_add(self._finish_repair, msg)
 
         threading.Thread(target=worker, daemon=True).start()
