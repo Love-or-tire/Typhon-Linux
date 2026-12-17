@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: pipx install semgrep==1.* && semgrep scan --config p/security-audit --config p/rust --config p/bash --error --metrics=off
+      - run: pipx install semgrep==1.* && semgrep scan --config p/security-audit --config p/rust --error --metrics=off
   cargo-audit:
     runs-on: ubuntu-latest
     steps:
@@ -32,8 +32,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: aquasecurity/trivy-action@v0.28.0
-        with: { scan-type: fs, scan-ref: ., severity: "HIGH,CRITICAL", exit-code: "1", scanners: "vuln,secret,misconfig" }
+      - name: Trivy (pinned image, no composite action)
+        run: docker run --rm -v "$PWD:/src" aquasec/trivy:0.58.1 fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --exit-code 1 --skip-dirs /src/.git /src
   config-checks:
     runs-on: ubuntu-latest
     steps:

@@ -311,7 +311,7 @@ if ! sudo -u "$SIGN_USER" gpg --list-secret-keys "Typhon Release Signing" >/dev/
   sudo -u "$SIGN_USER" gpg "${GPG_PASS_ARGS[@]}" --quick-generate-key "Typhon Release Signing (v1.0.0) <release@typhon.local>" ed25519 sign 2y
 fi
 sudo -u "$SIGN_USER" gpg "${GPG_PASS_ARGS[@]}" --armor --detach-sign --yes -u "Typhon Release Signing" "$ISO_NAME"
-sudo -u "$SIGN_USER" gpg --armor --export "Typhon Release Signing" > "$OUT_DIR/typhon-release-key.gpg"
+sudo -u "$SIGN_USER" gpg --armor --export "Typhon Release Signing" | tee "$OUT_DIR/typhon-release-key.gpg" >/dev/null
 chown -R "$SIGN_USER": "$OUT_DIR"
 
 ls -lh "$OUT_DIR"

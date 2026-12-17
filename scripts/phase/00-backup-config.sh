@@ -15,10 +15,10 @@ tar --ignore-failed-read -czf "$dest/home.tgz" -C "$home" \
   .local/share/keyrings .config/gtk-3.0 .config/gtk-4.0 .config/mimeapps.list \
   .local/share/applications 2>/dev/null
 chown -R "$user": "$dest/home.tgz"
-sudo -u "$user" dconf dump / > "$dest/dconf.ini" 2>/dev/null || true
+sudo -u "$user" dconf dump / 2>/dev/null | tee "$dest/dconf.ini" >/dev/null || true
 dpkg --get-selections > "$dest/packages.txt"
 systemctl list-unit-files --state=enabled > "$dest/enabled-units.txt"
-sudo -u "$user" env XDG_RUNTIME_DIR="/run/user/$(id -u "$user")" systemctl --user list-unit-files --state=enabled > "$dest/enabled-user-units.txt" 2>/dev/null || true
+sudo -u "$user" env XDG_RUNTIME_DIR="/run/user/$(id -u "$user")" systemctl --user list-unit-files --state=enabled 2>/dev/null | tee "$dest/enabled-user-units.txt" >/dev/null || true
 ( cd "$dest" && sha256sum * > SHA256SUMS )
 echo "backup ok: $dest"
 echo "RULE: before touching PAM keep a second root shell/TTY open and test with 'sudo -k; sudo true' in a NEW session."
