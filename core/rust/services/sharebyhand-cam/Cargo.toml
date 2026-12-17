@@ -9,5 +9,5 @@ license = "Apache-2.0 OR MIT"
 anyhow = "1"
 linuxvideo = "0.3"
 tract-tflite = "0.23"
-zip = { version = "2", default-features = false }
+zip = { version = "9", default-features = false }
 zune-jpeg = "0.4"
