@@ -47,7 +47,7 @@ jobs:
         run: "! grep -nE 'allow (read|write)[^;]*: *if *true' survey/firestore.rules"
   codeql:
     runs-on: ubuntu-latest
-    permissions: { contents: read, security-events: write }
+    permissions: { contents: read, actions: read, security-events: write }
     steps:
       - uses: actions/checkout@v4
       - uses: github/codeql-action/init@v3
