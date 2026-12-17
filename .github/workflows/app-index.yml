@@ -1,0 +1,49 @@
+name: App index
+
+# Daily: refresh store/index.json from official sources (Flathub, GitHub Releases, reviewed upstream hashes).
+# Opens a PR when the index changes; publishes to R2 only after the change is on main.
+on:
+  schedule: [{ cron: "17 3 * * *" }]
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["store/**"]
+
+permissions: {}
+
+jobs:
+  build:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    permissions: { contents: write, pull-requests: write }
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install pyyaml==6.0.2
+      - run: python3 scripts/app-index/build-index.py
+        env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+      - name: Open PR if changed
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        run: |
+          git diff --quiet -- store/index.json && { echo "index unchanged"; exit 0; }
+          b="bot/app-index-$(date +%Y%m%d)"
+          git config user.name "typhon-bot"; git config user.email "typhon-bot@users.noreply.github.com"
+          git checkout -b "$b"; git add store/index.json store/dropped.json
+          git commit -m "chore(store): refresh app index"
+          git push -u origin "$b"
+          gh pr create --base main --head "$b" --title "chore(store): refresh app index" \
+            --body "Automatic refresh. Entries without a verifiable hash are listed in store/dropped.json."
+  publish:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions: { contents: read }
+    environment: r2
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          [ -n "$AWS_ACCESS_KEY_ID" ] || { echo "R2 secrets not set yet; skipping"; exit 0; }
+          aws s3 cp store/index.json "s3://${{ secrets.R2_BUCKET }}/index/index.json" \
+            --endpoint-url "https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com" --cache-control "max-age=300"

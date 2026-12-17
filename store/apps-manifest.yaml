@@ -1,0 +1,16 @@
+# Nguồn của chỉ mục app. Mỗi mục: id, name, source (github|flathub|upstream), và tham số tương ứng.
+# Người duyệt thêm mục; CI chỉ cập nhật phiên bản và hash.
+apps:
+  - id: org.mozilla.firefox
+    name: Firefox
+    source: flathub
+    flathub_id: org.mozilla.firefox
+  - id: com.obsproject.Studio
+    name: OBS Studio
+    source: flathub
+    flathub_id: com.obsproject.Studio
+  - id: org.localsend.localsend_app
+    name: LocalSend
+    source: github
+    repo: localsend/localsend
+    asset_regex: 'linux.*x86-64\.AppImage$'

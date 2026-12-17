@@ -1,0 +1,71 @@
+name: Security (DevSecOps)
+
+# SAST + SCA + config checks on every PR and weekly. Findings fail the job; the autofix job opens a PR
+# for dependency bumps only (never auto-merged; a human reviews and releases the OTA).
+on:
+  push: { branches: [main] }
+  pull_request:
+  schedule: [{ cron: "23 4 * * 1" }]
+  workflow_dispatch:
+
+permissions: { contents: read }
+
+jobs:
+  shellcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y shellcheck
+      - run: git ls-files '*.sh' | xargs -r shellcheck -S warning
+  semgrep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pipx install semgrep==1.* && semgrep scan --config p/security-audit --config p/rust --config p/bash --error --metrics=off
+  cargo-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo install cargo-audit --locked
+      - run: for d in . core/rust; do (cd "$d" && [ -f Cargo.lock ] && cargo audit --deny warnings); done
+  trivy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aquasecurity/trivy-action@0.28.0
+        with: { scan-type: fs, scan-ref: ., severity: "HIGH,CRITICAL", exit-code: "1", scanners: "vuln,secret,misconfig" }
+  config-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No NOPASSWD sudoers, no private keys, no world-writable modes in packaging
+        run: |
+          ! grep -RIn --exclude-dir=.git --exclude-dir=.github --exclude='*.md' 'NOPASSWD' . || { echo "NOPASSWD found"; exit 1; }
+          ! git grep -nE -- '-----BEGIN (RSA |EC |OPENSSH |PGP )?PRIVATE KEY' || { echo "private key committed"; exit 1; }
+          ! git grep -nE 'chmod (0?777|a\+w)' -- core scripts || { echo "world-writable chmod"; exit 1; }
+      - name: firestore rules must not be open
+        run: "! grep -nE 'allow (read|write)[^;]*: *if *true' survey/firestore.rules"
+  codeql:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, security-events: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with: { languages: "javascript-typescript,python,rust", build-mode: none }
+      - uses: github/codeql-action/analyze@v3
+  autofix-deps:
+    if: github.event_name == 'schedule'
+    needs: [cargo-audit]
+    runs-on: ubuntu-latest
+    permissions: { contents: write, pull-requests: write }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          for d in . core/rust; do (cd "$d" && [ -f Cargo.lock ] && cargo update); done
+          git diff --quiet && exit 0
+          b="bot/security-bump-$(date +%Y%m%d)"
+          git config user.name typhon-bot; git config user.email typhon-bot@users.noreply.github.com
+          git checkout -b "$b"; git commit -am "chore(deps): safe patch bump"; git push -u origin "$b"
+          gh pr create --base main --head "$b" --title "chore(deps): safe patch bump" \
+            --body "Weekly lockfile update. Risk: low (semver-compatible). CI (tests, clippy, audit) must pass before merge."
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
