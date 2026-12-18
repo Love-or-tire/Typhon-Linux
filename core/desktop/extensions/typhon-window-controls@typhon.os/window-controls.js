@@ -1816,6 +1816,15 @@ export class MacOSWindowControls {
             })],
             [global.display, global.display.connect('restacked', () => this._syncAll())],
             [global.display, global.display.connect('notify::focus-window', () => this._syncAll())],
+            // An app can change the colour behind the dots with no focus or size change (Claude's sidebar
+            // toggle turns that corner from #242424 to #1f1f1f), so read it again right after any click or
+            // key, and every 1.5 s as a safety net.
+            [global.stage, global.stage.connect('captured-event', (_a, ev) => {
+                const t = ev.type();
+                if (t === Clutter.EventType.BUTTON_RELEASE || t === Clutter.EventType.KEY_RELEASE)
+                    this._resampleFocused(60, 3);
+                return Clutter.EVENT_PROPAGATE;
+            })],
             [global.display, global.display.connect('in-fullscreen-changed', () => this._syncAll())],
             // UI scale change: every dot is re-sized / re-positioned in _syncEntry.
             [themeCtx, themeCtx.connect('notify::scale-factor', () => this._syncAll())],
@@ -1827,6 +1836,11 @@ export class MacOSWindowControls {
             if (actor.meta_window)
                 this._track(actor.meta_window);
         }
+
+        this._timers.add(GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1500, () => {
+            this._resampleFocused(30, 1);
+            return GLib.SOURCE_CONTINUE;
+        }));
 
         this._topBar = new FullscreenTopBar();
         this._topBar.enable();
@@ -2530,6 +2544,14 @@ export class MacOSWindowControls {
         if (entry.rightMask)
             await apply(entry.rightMask, f.x + f.width - spec.rx - 4, f.y + spec.ry,
                 spec.radiusTR ? ` border-radius: 0 ${spec.radiusTR}px 0 0;` : '', spec.rbg);
+    }
+
+    /** Re-read the mask colour of the focused window, if it has masks on show. */
+    _resampleFocused(delay, tries) {
+        const fw = global.display.focus_window;
+        const entry = fw ? this._entries.get(fw) : null;
+        if (entry?.maskSpec && entry.maskWasVis)
+            this._scheduleMaskSample(entry, delay, tries);
     }
 
     _syncAll() {
