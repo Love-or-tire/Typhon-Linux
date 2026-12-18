@@ -1,0 +1,21 @@
+#!/bin/sh
+# Boot-menu entries for Typhon's one-click repair. /boot/vmlinuz and /boot/initrd.img always point at the newest kernel.
+#   typhon-repair : finds and fixes the usual breakage (see /usr/libexec/typhon/boot-repair), then boots on
+#   typhon-undo   : puts back what the newest Typhon install saved in /var/backups, then boots on
+set -e
+uuid=$(findmnt -no UUID /)
+[ -n "$uuid" ] && [ -e /boot/vmlinuz ] && [ -e /boot/initrd.img ] || exit 0
+entry() {
+	cat <<ENTRY
+menuentry '$2' --id $1 {
+	insmod gzio
+	insmod part_gpt
+	insmod ext2
+	search --no-floppy --fs-uuid --set=root $uuid
+	linux /boot/vmlinuz root=UUID=$uuid ro $3 fsck.mode=force fsck.repair=yes
+	initrd /boot/initrd.img
+}
+ENTRY
+}
+entry typhon-repair 'Typhon: tự sửa lỗi (một chạm)' typhon.repair
+entry typhon-undo 'Typhon: hoàn tác thay đổi gần nhất' typhon.undo

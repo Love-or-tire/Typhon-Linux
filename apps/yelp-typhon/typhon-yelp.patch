@@ -1,0 +1,895 @@
+diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x debhelper-build-stamp -x .debhelper -x tmp -x '*.log' -x 'yelp-doc*' -x yelp.1 -x yelp.pot orig/yelp-49.0/debian/changelog yelp-49.0/debian/changelog
+--- orig/yelp-49.0/debian/changelog	2026-07-22 22:52:47.000000000 +0700
++++ yelp-49.0/debian/changelog	2026-12-18 22:36:48.923086090 +0700
+@@ -1,3 +1,12 @@
++yelp (49.0-5ubuntu0.1+typhon1) resolute; urgency=medium
++
++  * Typhon: the Help app is the one place for health, repair and recovery:
++    a "Typhon" page in the window (health report, one-click repairs, the
++    boot-menu repair, diagnostic report) and `yelp typhon:` opens it.
++  * Handle the typhon: URI scheme in the desktop file.
++
++ -- Love-or-tire <308785267+Love-or-tire@users.noreply.github.com>  Fri, 18 Dec 2026 22:36:48 +0700
++
+ yelp (49.0-5ubuntu0.1) resolute-security; urgency=medium
+ 
+   * SECURITY UPDATE: Sandbox escape
+diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x debhelper-build-stamp -x .debhelper -x tmp -x '*.log' -x 'yelp-doc*' -x yelp.1 -x yelp.pot orig/yelp-49.0/debian/control yelp-49.0/debian/control
+--- orig/yelp-49.0/debian/control	2026-07-22 22:52:47.000000000 +0700
++++ yelp-49.0/debian/control	2026-12-18 22:36:48.923317590 +0700
+@@ -4,7 +4,8 @@
+ XSBC-Original-Maintainer: Debian GNOME Maintainers <pkg-gnome-maintainers@lists.alioth.debian.org>
+ Uploaders: Jeremy Bícha <jbicha@ubuntu.com>,
+            Laurent Bigonville <bigon@debian.org>
+-Build-Depends: debhelper-compat (= 13),
++Build-Depends: libjson-glib-dev,
++               debhelper-compat (= 13),
+                dh-sequence-gnome,
+                dh-sequence-user-session-migration,
+                dpkg-build-api (= 1),
+diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x debhelper-build-stamp -x .debhelper -x tmp -x '*.log' -x 'yelp-doc*' -x yelp.1 -x yelp.pot orig/yelp-49.0/meson.build yelp-49.0/meson.build
+--- orig/yelp-49.0/meson.build	2025-09-14 02:38:45.000000000 +0700
++++ yelp-49.0/meson.build	2026-12-18 22:36:37.814480202 +0700
+@@ -39,6 +39,7 @@
+ libxslt_dep = dependency('libxslt', version: '>= 1.1.4')
+ libexslt_dep = dependency('libexslt', version: '>= 0.8.1')
+ sqlite_dep = dependency('sqlite3')
++json_glib_dep = dependency('json-glib-1.0')
+ webkitgtk_dep = dependency('webkitgtk-6.0')
+ webkitgtk_web_process_extension_dep = dependency('webkitgtk-web-process-extension-6.0')
+ yelp_xsl_dep = dependency('yelp-xsl', version: '>= 42.3')
+diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x debhelper-build-stamp -x .debhelper -x tmp -x '*.log' -x 'yelp-doc*' -x yelp.1 -x yelp.pot orig/yelp-49.0/org.gnome.Yelp.desktop.in yelp-49.0/org.gnome.Yelp.desktop.in
+--- orig/yelp-49.0/org.gnome.Yelp.desktop.in	2025-09-14 02:38:45.000000000 +0700
++++ yelp-49.0/org.gnome.Yelp.desktop.in	2026-12-18 22:36:37.819171918 +0700
+@@ -1,8 +1,8 @@
+ [Desktop Entry]
+ Name=Help
+-Comment=Get help with GNOME
++Comment=Get help with GNOME, check the machine and repair Typhon
+ # Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+-Keywords=documentation;information;manual;help;
++Keywords=documentation;information;manual;help;repair;fix;recovery;typhon;tyhelp;
+ OnlyShowIn=GNOME;Unity;
+ Exec=yelp %u
+ # Translators: Do NOT translate or transliterate this text (this is an icon file name)!
+@@ -11,4 +11,4 @@
+ Terminal=false
+ Type=Application
+ Categories=GNOME;GTK;Core;Documentation;Utility;
+-MimeType=x-scheme-handler/ghelp;x-scheme-handler/help;x-scheme-handler/info;x-scheme-handler/man;
++MimeType=x-scheme-handler/ghelp;x-scheme-handler/help;x-scheme-handler/info;x-scheme-handler/man;x-scheme-handler/typhon;
+diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x debhelper-build-stamp -x .debhelper -x tmp -x '*.log' -x 'yelp-doc*' -x yelp.1 -x yelp.pot orig/yelp-49.0/src/meson.build yelp-49.0/src/meson.build
+--- orig/yelp-49.0/src/meson.build	2025-09-14 02:38:45.000000000 +0700
++++ yelp-49.0/src/meson.build	2026-12-18 22:36:37.815922408 +0700
+@@ -17,6 +17,7 @@
+   'yelp-search-result.c',
+   'yelp-search-entry.c',
+   'yelp-window.c',
++  'yelp-typhon-panel.c',
+   'yelp.c',
+ )
+ yelp_sources += config_h
+@@ -36,6 +37,7 @@
+                     m_dep,
+                     libyelp_dep,
+                     libadwaita_dep,
++                    json_glib_dep,
+                   ],
+                   install: true,
+                   include_directories: [configinc],
+diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x debhelper-build-stamp -x .debhelper -x tmp -x '*.log' -x 'yelp-doc*' -x yelp.1 -x yelp.pot orig/yelp-49.0/src/yelp-application.c yelp-49.0/src/yelp-application.c
+--- orig/yelp-49.0/src/yelp-application.c	2025-09-14 02:38:45.000000000 +0700
++++ yelp-49.0/src/yelp-application.c	2026-12-18 22:36:37.818869519 +0700
+@@ -91,6 +91,7 @@
+ 
+ typedef struct _YelpApplicationPrivate YelpApplicationPrivate;
+ struct _YelpApplicationPrivate {
++    gboolean typhon_pending; /* the next window opened shows the Typhon page */
+     GSList *windows;
+     GHashTable *windows_by_document;
+ 
+@@ -452,8 +453,15 @@
+     if (argv[1] == NULL)
+         open_uri (app, yelp_uri_new (DEFAULT_URI), FALSE, TRUE);
+ 
+-    for (i = 1; argv[i]; i++)
++    for (i = 1; argv[i]; i++) {
++        if (g_str_has_prefix (argv[i], "typhon:")) {
++            YelpApplicationPrivate *priv = yelp_application_get_instance_private (app);
++            priv->typhon_pending = TRUE;
++            open_uri (app, yelp_uri_new (DEFAULT_URI), TRUE, TRUE);
++            continue;
++        }
+         open_uri (app, yelp_uri_new (argv[i]), FALSE, FALSE);
++    }
+ 
+     g_strfreev (argv);
+ 
+@@ -540,6 +548,10 @@
+     }
+ 
+     yelp_window_load_uri (window, uri);
++    if (priv->typhon_pending) {
++        priv->typhon_pending = FALSE;
++        yelp_window_show_typhon (window);
++    }
+ 
+     gtk_window_present (GTK_WINDOW (window));
+ 
+diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x debhelper-build-stamp -x .debhelper -x tmp -x '*.log' -x 'yelp-doc*' -x yelp.1 -x yelp.pot orig/yelp-49.0/src/yelp-typhon-panel.c yelp-49.0/src/yelp-typhon-panel.c
+--- orig/yelp-49.0/src/yelp-typhon-panel.c	1970-01-01 08:00:00.000000000 +0800
++++ yelp-49.0/src/yelp-typhon-panel.c	2026-12-18 22:39:01.492631831 +0700
+@@ -0,0 +1,583 @@
++/* Typhon page of Help. See yelp-typhon-panel.h.
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++#include <string.h>
++
++#include <json-glib/json-glib.h>
++
++#include "yelp-typhon-panel.h"
++
++#define HELP_NAME "io.typhon.Help1"
++#define HELP_PATH "/io/typhon/Help1"
++#define REPORT_TOOL "/usr/libexec/typhon/tyhelp-report"
++#define BOOT_REPAIR "/usr/libexec/typhon/boot-repair"
++#define LAST_REPAIR "/var/lib/typhon/last-repair"
++#define TELEMETRY_CONF "/etc/typhon/telemetry.conf"
++#define TELEMETRY_TOGGLE "/usr/libexec/typhon/telemetry-toggle"
++
++struct _YelpTyphonPanel
++{
++  AdwBin parent_instance;
++
++  GDBusConnection *bus;
++  GCancellable    *cancellable;
++  AdwToastOverlay *toasts;
++  AdwActionRow    *battery;
++  AdwActionRow    *memory;
++  AdwActionRow    *disk;
++  AdwActionRow    *services;
++  AdwActionRow    *packages;
++  AdwActionRow    *adblock;
++  AdwActionRow    *last_repair;
++  AdwSwitchRow    *telemetry;
++  guint            step;
++};
++
++G_DEFINE_FINAL_TYPE (YelpTyphonPanel, yelp_typhon_panel, ADW_TYPE_BIN)
++
++static void toast (YelpTyphonPanel *self, const char *text);
++
++/* ── last repair, read from the file boot-repair leaves behind ─────────── */
++
++static char *
++last_repair_text (void)
++{
++  g_autofree char *contents = NULL;
++  g_auto(GStrv) lines = NULL;
++  g_autofree char *time = NULL, *mode = NULL, *found = NULL, *fixed = NULL, *failed = NULL;
++  guint i;
++
++  if (!g_file_get_contents (LAST_REPAIR, &contents, NULL, NULL))
++    return g_strdup ("Chưa có lần tự sửa nào từ màn hình khởi động.");
++
++  lines = g_strsplit (contents, "\n", -1);
++  for (i = 0; lines[i]; i++)
++    {
++      char *eq = strchr (lines[i], '=');
++
++      if (!eq)
++        continue;
++      *eq = '\0';
++      if (g_str_equal (lines[i], "time"))   g_free (time),   time = g_strdup (eq + 1);
++      if (g_str_equal (lines[i], "mode"))   g_free (mode),   mode = g_strdup (eq + 1);
++      if (g_str_equal (lines[i], "found"))  g_free (found),  found = g_strdup (eq + 1);
++      if (g_str_equal (lines[i], "fixed"))  g_free (fixed),  fixed = g_strdup (eq + 1);
++      if (g_str_equal (lines[i], "failed")) g_free (failed), failed = g_strdup (eq + 1);
++    }
++
++  {
++    const char *what = g_strcmp0 (mode, "undo") == 0 ? "Hoàn tác thay đổi gần nhất" : "Tự sửa lỗi";
++
++    if (!found || g_str_equal (found, "0"))
++      return g_strdup_printf ("%s lúc %s: không thấy lỗi nào.", what, time ? time : "?");
++    return g_strdup_printf ("%s lúc %s: thấy %s lỗi, đã sửa %s, chưa sửa được %s.",
++                            what, time ? time : "?", found, fixed ? fixed : "0", failed ? failed : "0");
++  }
++}
++
++/* ── health report ─────────────────────────────────────────────────────── */
++
++static void
++toast (YelpTyphonPanel *self, const char *text)
++{
++  adw_toast_overlay_add_toast (self->toasts, adw_toast_new (text));
++}
++
++static void
++set_subtitle (AdwActionRow *row, const char *text)
++{
++  adw_action_row_set_subtitle (row, text);
++}
++
++static void
++on_diagnosed (GObject *source, GAsyncResult *result, gpointer user_data)
++{
++  g_autoptr(YelpTyphonPanel) self = user_data;
++  g_autoptr(GError) error = NULL;
++  g_autoptr(GVariant) reply = NULL;
++  g_autoptr(JsonParser) parser = json_parser_new ();
++  g_autoptr(GString) failed = g_string_new (NULL);
++  const char *json = NULL;
++  JsonObject *report, *battery;
++  JsonArray *units;
++  guint i;
++
++  reply = g_dbus_connection_call_finish (G_DBUS_CONNECTION (source), result, &error);
++  if (reply)
++    g_variant_get (reply, "(&s)", &json);
++  if (!json || !json_parser_load_from_data (parser, json, -1, &error) ||
++      !JSON_NODE_HOLDS_OBJECT (json_parser_get_root (parser)))
++    {
++      if (!g_error_matches (error, G_IO_ERROR, G_IO_ERROR_CANCELLED))
++        {
++          set_subtitle (self->battery, "Không đọc được (dịch vụ Typhon chưa chạy)");
++          g_warning ("Diagnose failed: %s", error ? error->message : "bad reply");
++        }
++      return;
++    }
++  report = json_node_get_object (json_parser_get_root (parser));
++
++  battery = json_object_has_member (report, "battery") &&
++            JSON_NODE_HOLDS_OBJECT (json_object_get_member (report, "battery"))
++          ? json_object_get_object_member (report, "battery") : NULL;
++  if (battery)
++    {
++      g_autofree char *text = g_strdup_printf ("%" G_GINT64_FORMAT "%% (%s)",
++                                               json_object_get_int_member (battery, "percent"),
++                                               json_object_get_string_member_with_default (battery, "status", "?"));
++
++      if (json_object_has_member (battery, "health_percent") &&
++          !json_object_get_null_member (battery, "health_percent"))
++        {
++          g_autofree char *full = g_strdup_printf ("%s, sức khoẻ pin %" G_GINT64_FORMAT "%%", text,
++                                                   json_object_get_int_member (battery, "health_percent"));
++          set_subtitle (self->battery, full);
++        }
++      else
++        set_subtitle (self->battery, text);
++    }
++  else
++    set_subtitle (self->battery, "Nguồn điện trực tiếp, không có pin");
++
++  set_subtitle (self->memory, json_object_get_string_member_with_default (report, "memory", "?"));
++  set_subtitle (self->disk, json_object_get_string_member_with_default (report, "disk", "?"));
++  set_subtitle (self->packages,
++                json_object_get_boolean_member_with_default (report, "broken_packages", FALSE)
++                ? "Có gói cài dở: bấm \"Sửa gói phần mềm\"" : "Ổn");
++
++  units = json_object_get_array_member (report, "failed_units");
++  for (i = 0; units && i < json_array_get_length (units); i++)
++    g_string_append_printf (failed, "%s%s", i ? ", " : "", json_array_get_string_element (units, i));
++  set_subtitle (self->services, failed->len ? failed->str : "Ổn");
++
++  {
++    g_autofree char *text = last_repair_text ();
++
++    set_subtitle (self->last_repair, text);
++  }
++}
++
++void
++yelp_typhon_panel_refresh (YelpTyphonPanel *self)
++{
++  g_autofree char *output = NULL;
++  gboolean on = FALSE;
++
++  if (g_spawn_command_line_sync ("resolvectl status", &output, NULL, NULL, NULL) && output)
++    on = strstr (output, "94.140.14.14") != NULL || strstr (output, "adguard") != NULL;
++  set_subtitle (self->adblock, on ? "Đang bật" : "Chưa bật");
++
++  if (!self->bus)
++    return;
++  g_dbus_connection_call (self->bus, HELP_NAME, HELP_PATH, HELP_NAME, "Diagnose", NULL,
++                          G_VARIANT_TYPE ("(s)"), G_DBUS_CALL_FLAGS_NONE, 20000,
++                          self->cancellable, on_diagnosed, g_object_ref (self));
++}
++
++/* ── repairs ───────────────────────────────────────────────────────────── */
++
++static void
++on_repaired (GObject *source, GAsyncResult *result, gpointer user_data)
++{
++  GtkWidget *button = user_data;
++  YelpTyphonPanel *self = YELP_TYPHON_PANEL (gtk_widget_get_ancestor (button, YELP_TYPE_TYPHON_PANEL));
++  g_autoptr(GError) error = NULL;
++  g_autoptr(GVariant) reply = NULL;
++  gint32 code = -1;
++
++  reply = g_dbus_connection_call_finish (G_DBUS_CONNECTION (source), result, &error);
++  if (reply)
++    g_variant_get (reply, "(i&s)", &code, NULL);
++  gtk_widget_set_sensitive (button, TRUE);
++  if (self)
++    {
++      toast (self, code == 0 ? "Đã sửa xong" : "Chưa sửa được");
++      yelp_typhon_panel_refresh (self);
++    }
++  if (error)
++    g_warning ("Repair failed: %s", error->message);
++  g_object_unref (button);
++}
++
++static void
++on_repair_clicked (GtkButton *button, YelpTyphonPanel *self)
++{
++  const char *name = g_object_get_data (G_OBJECT (button), "repair");
++
++  if (!self->bus)
++    return;
++  gtk_widget_set_sensitive (GTK_WIDGET (button), FALSE);
++  /* No cancellable: closing the page must not abandon a running package repair. */
++  g_dbus_connection_call (self->bus, HELP_NAME, HELP_PATH, HELP_NAME, "Repair",
++                          g_variant_new ("(s)", name), G_VARIANT_TYPE ("(is)"),
++                          G_DBUS_CALL_FLAGS_ALLOW_INTERACTIVE_AUTHORIZATION, 600000,
++                          NULL, on_repaired, g_object_ref (button));
++}
++
++static void on_restart_clicked (GtkButton *button, YelpTyphonPanel *self);
++static void fix_next (GtkWidget *button);
++
++/* "Fix everything": the three repairs one after another, then the user services. */
++static const char *const all_repairs[] = { "packages", "network", "cleanup" };
++
++static void
++on_fix_step (GObject *source, GAsyncResult *result, gpointer user_data)
++{
++  GtkWidget *button = user_data;
++  YelpTyphonPanel *self = YELP_TYPHON_PANEL (gtk_widget_get_ancestor (button, YELP_TYPE_TYPHON_PANEL));
++  g_autoptr(GError) error = NULL;
++  g_autoptr(GVariant) reply = NULL;
++  gint32 code = -1;
++
++  reply = g_dbus_connection_call_finish (G_DBUS_CONNECTION (source), result, &error);
++  if (reply)
++    g_variant_get (reply, "(i&s)", &code, NULL);
++  if (error)
++    g_warning ("Repair failed: %s", error->message);
++
++  if (!self || code != 0)
++    {
++      gtk_widget_set_sensitive (button, TRUE);
++      if (self)
++        {
++          toast (self, "Chưa sửa được hết");
++          yelp_typhon_panel_refresh (self);
++        }
++      g_object_unref (button);
++      return;
++    }
++  self->step++;
++  fix_next (button);
++  g_object_unref (button);
++}
++
++static void
++fix_next (GtkWidget *button)
++{
++  YelpTyphonPanel *self = YELP_TYPHON_PANEL (gtk_widget_get_ancestor (button, YELP_TYPE_TYPHON_PANEL));
++
++  if (self->step >= G_N_ELEMENTS (all_repairs))
++    {
++      on_restart_clicked (NULL, self);
++      gtk_widget_set_sensitive (button, TRUE);
++      toast (self, "Đã sửa xong toàn bộ");
++      yelp_typhon_panel_refresh (self);
++      return;
++    }
++  g_dbus_connection_call (self->bus, HELP_NAME, HELP_PATH, HELP_NAME, "Repair",
++                          g_variant_new ("(s)", all_repairs[self->step]), G_VARIANT_TYPE ("(is)"),
++                          G_DBUS_CALL_FLAGS_ALLOW_INTERACTIVE_AUTHORIZATION, 600000,
++                          NULL, on_fix_step, g_object_ref (button));
++}
++
++static void
++on_fix_all_clicked (GtkButton *button, YelpTyphonPanel *self)
++{
++  if (!self->bus)
++    return;
++  gtk_widget_set_sensitive (GTK_WIDGET (button), FALSE);
++  self->step = 0;
++  fix_next (GTK_WIDGET (button));
++}
++
++static void
++on_rescan_clicked (GtkButton *button, YelpTyphonPanel *self)
++{
++  yelp_typhon_panel_refresh (self);
++  toast (self, "Đang quét lại");
++}
++
++static void
++on_restart_clicked (GtkButton *button, YelpTyphonPanel *self)
++{
++  const char *units[] = { "airdrop-byhand.service", "isled.service", "typhon-powerd.service" };
++  guint i;
++
++  for (i = 0; i < G_N_ELEMENTS (units); i++)
++    {
++      g_autoptr(GError) error = NULL;
++      g_autoptr(GSubprocess) process = NULL;
++
++      /* try-restart leaves units that are not running or not installed alone. */
++      process = g_subprocess_new (G_SUBPROCESS_FLAGS_STDERR_SILENCE, &error,
++                                  "systemctl", "--user", "try-restart", units[i], NULL);
++      if (!process)
++        g_warning ("Restart failed: %s", error->message);
++    }
++  toast (self, "Đã khởi động lại dịch vụ Typhon");
++}
++
++/* ── boot-menu repair ──────────────────────────────────────────────────── */
++
++static void
++on_reboot_answer (GObject *source, GAsyncResult *result, gpointer user_data)
++{
++  g_autoptr(YelpTyphonPanel) self = user_data;
++  const char *answer = adw_alert_dialog_choose_finish (ADW_ALERT_DIALOG (source), result);
++
++  if (g_strcmp0 (answer, "reboot") == 0)
++    {
++      g_autoptr(GError) error = NULL;
++
++      if (!g_spawn_command_line_async ("systemctl reboot", &error))
++        toast (self, "Không khởi động lại được");
++    }
++  else
++    toast (self, "Đã đặt: lần khởi động tới máy sẽ tự sửa lỗi");
++}
++
++static void
++on_scheduled (GObject *source, GAsyncResult *result, gpointer user_data)
++{
++  g_autoptr(YelpTyphonPanel) self = user_data;
++  g_autoptr(GError) error = NULL;
++  AdwDialog *dialog;
++
++  if (!g_subprocess_wait_check_finish (G_SUBPROCESS (source), result, &error))
++    {
++      toast (self, "Chưa đặt được chế độ tự sửa lỗi (cần quyền quản trị)");
++      return;
++    }
++  dialog = adw_alert_dialog_new ("Khởi động lại vào chế độ tự sửa lỗi?",
++                                 "Lần khởi động tới máy tự tìm và sửa lỗi rồi vào lại màn hình đăng nhập. "
++                                 "Hãy lưu công việc đang làm.");
++  adw_alert_dialog_add_responses (ADW_ALERT_DIALOG (dialog), "later", "Để sau", "reboot", "Khởi động lại ngay", NULL);
++  adw_alert_dialog_set_response_appearance (ADW_ALERT_DIALOG (dialog), "reboot", ADW_RESPONSE_SUGGESTED);
++  adw_alert_dialog_set_default_response (ADW_ALERT_DIALOG (dialog), "reboot");
++  adw_alert_dialog_set_close_response (ADW_ALERT_DIALOG (dialog), "later");
++  adw_alert_dialog_choose (ADW_ALERT_DIALOG (dialog), GTK_WIDGET (self), NULL,
++                           on_reboot_answer, g_object_ref (self));
++}
++
++static void
++on_schedule_clicked (GtkButton *button, YelpTyphonPanel *self)
++{
++  g_autoptr(GError) error = NULL;
++  g_autoptr(GSubprocess) process = NULL;
++
++  /* pkexec asks for the administrator password through polkit. */
++  process = g_subprocess_new (G_SUBPROCESS_FLAGS_NONE, &error, "pkexec", BOOT_REPAIR, "--schedule", NULL);
++  if (!process)
++    {
++      toast (self, "Chưa đặt được chế độ tự sửa lỗi");
++      return;
++    }
++  g_subprocess_wait_check_async (process, NULL, on_scheduled, g_object_ref (self));
++}
++
++/* ── report ────────────────────────────────────────────────────────────── */
++
++static void
++on_report_ready (GObject *source, GAsyncResult *result, gpointer user_data)
++{
++  g_autoptr(YelpTyphonPanel) self = user_data;
++  g_autoptr(GError) error = NULL;
++  g_autofree char *output = NULL;
++
++  if (!g_subprocess_communicate_utf8_finish (G_SUBPROCESS (source), result, &output, NULL, &error) || !output)
++    {
++      toast (self, "Không tạo được báo cáo");
++      return;
++    }
++  gdk_clipboard_set_text (gtk_widget_get_clipboard (GTK_WIDGET (self)), output);
++  toast (self, "Đã chép báo cáo (đã ẩn thông tin riêng). Máy không gửi gì đi.");
++}
++
++static void
++on_report_clicked (GtkButton *button, YelpTyphonPanel *self)
++{
++  g_autoptr(GError) error = NULL;
++  g_autoptr(GSubprocess) process = NULL;
++
++  process = g_subprocess_new (G_SUBPROCESS_FLAGS_STDOUT_PIPE, &error, REPORT_TOOL, "preview", NULL);
++  if (!process)
++    {
++      toast (self, "Không tạo được báo cáo");
++      return;
++    }
++  g_subprocess_communicate_utf8_async (process, NULL, self->cancellable, on_report_ready, g_object_ref (self));
++}
++
++/* ── automatic error reports (on by default, the user can turn them off) ─ */
++
++static gboolean
++telemetry_enabled (void)
++{
++  g_autofree char *contents = NULL;
++  g_auto(GStrv) lines = NULL;
++  guint i;
++
++  if (!g_file_get_contents (TELEMETRY_CONF, &contents, NULL, NULL))
++    return FALSE;
++  lines = g_strsplit (contents, "\n", -1);
++  for (i = 0; lines[i]; i++)
++    {
++      g_autofree char *line = g_strstrip (g_strdup (lines[i]));
++
++      if (g_str_has_prefix (line, "enabled="))
++        return g_ascii_strcasecmp (g_strstrip (line + strlen ("enabled=")), "true") == 0;
++    }
++  return FALSE;
++}
++
++static void on_telemetry_active (GObject *row, GParamSpec *pspec, YelpTyphonPanel *self);
++
++static void
++on_telemetry_done (GObject *source, GAsyncResult *result, gpointer user_data)
++{
++  g_autoptr(YelpTyphonPanel) self = user_data;
++  g_autoptr(GError) error = NULL;
++
++  if (g_subprocess_wait_check_finish (G_SUBPROCESS (source), result, &error))
++    {
++      toast (self, adw_switch_row_get_active (self->telemetry)
++                   ? "Đã bật gửi báo cáo lỗi tự động" : "Đã tắt gửi báo cáo lỗi tự động");
++      return;
++    }
++  /* pkexec was refused or cancelled: put the switch back to what the file says. */
++  g_signal_handlers_block_by_func (self->telemetry, on_telemetry_active, self);
++  adw_switch_row_set_active (self->telemetry, telemetry_enabled ());
++  g_signal_handlers_unblock_by_func (self->telemetry, on_telemetry_active, self);
++  toast (self, "Không đổi được cài đặt báo cáo lỗi (cần quyền quản trị)");
++}
++
++static void
++on_telemetry_active (GObject *row, GParamSpec *pspec, YelpTyphonPanel *self)
++{
++  g_autoptr(GError) error = NULL;
++  g_autoptr(GSubprocess) process = NULL;
++  const char *state = adw_switch_row_get_active (ADW_SWITCH_ROW (row)) ? "on" : "off";
++
++  /* pkexec asks for the administrator password; the helper edits the config and the timer. */
++  process = g_subprocess_new (G_SUBPROCESS_FLAGS_NONE, &error, "pkexec", TELEMETRY_TOGGLE, state, NULL);
++  if (!process)
++    {
++      toast (self, "Không đổi được cài đặt báo cáo lỗi");
++      return;
++    }
++  g_subprocess_wait_check_async (process, NULL, on_telemetry_done, g_object_ref (self));
++}
++
++/* ── widget building ───────────────────────────────────────────────────── */
++
++static AdwActionRow *
++add_row (AdwPreferencesGroup *group, const char *title, const char *subtitle)
++{
++  AdwActionRow *row = ADW_ACTION_ROW (adw_action_row_new ());
++
++  adw_preferences_row_set_use_markup (ADW_PREFERENCES_ROW (row), FALSE);
++  adw_preferences_row_set_title (ADW_PREFERENCES_ROW (row), title);
++  adw_action_row_set_subtitle (row, subtitle);
++  adw_preferences_group_add (group, GTK_WIDGET (row));
++  return row;
++}
++
++static GtkWidget *
++add_action (YelpTyphonPanel *self, AdwPreferencesGroup *group, const char *title,
++            const char *subtitle, const char *label, GCallback callback)
++{
++  AdwActionRow *row = add_row (group, title, subtitle);
++  GtkWidget *button = gtk_button_new_with_label (label);
++
++  gtk_widget_set_valign (button, GTK_ALIGN_CENTER);
++  adw_action_row_add_suffix (row, button);
++  g_signal_connect (button, "clicked", callback, self);
++  return button;
++}
++
++static void
++add_repair (YelpTyphonPanel *self, AdwPreferencesGroup *group, const char *name,
++            const char *title, const char *subtitle)
++{
++  GtkWidget *button = add_action (self, group, title, subtitle, "Sửa", G_CALLBACK (on_repair_clicked));
++
++  g_object_set_data (G_OBJECT (button), "repair", (gpointer) name);
++}
++
++static AdwPreferencesGroup *
++add_group (GtkWidget *page, const char *title, const char *description)
++{
++  AdwPreferencesGroup *group = ADW_PREFERENCES_GROUP (adw_preferences_group_new ());
++
++  adw_preferences_group_set_title (group, title);
++  if (description)
++    adw_preferences_group_set_description (group, description);
++  adw_preferences_page_add (ADW_PREFERENCES_PAGE (page), group);
++  return group;
++}
++
++static void
++yelp_typhon_panel_dispose (GObject *object)
++{
++  YelpTyphonPanel *self = YELP_TYPHON_PANEL (object);
++
++  if (self->cancellable)
++    g_cancellable_cancel (self->cancellable);
++  g_clear_object (&self->cancellable);
++  g_clear_object (&self->bus);
++  G_OBJECT_CLASS (yelp_typhon_panel_parent_class)->dispose (object);
++}
++
++static void
++yelp_typhon_panel_class_init (YelpTyphonPanelClass *klass)
++{
++  G_OBJECT_CLASS (klass)->dispose = yelp_typhon_panel_dispose;
++}
++
++static void
++yelp_typhon_panel_init (YelpTyphonPanel *self)
++{
++  g_autoptr(GError) error = NULL;
++  g_autofree char *last = last_repair_text ();
++  GtkWidget *page = adw_preferences_page_new ();
++  AdwPreferencesGroup *group;
++
++  self->cancellable = g_cancellable_new ();
++  self->toasts = ADW_TOAST_OVERLAY (adw_toast_overlay_new ());
++  adw_toast_overlay_set_child (self->toasts, page);
++  adw_bin_set_child (ADW_BIN (self), GTK_WIDGET (self->toasts));
++
++  group = add_group (page, "Tình trạng máy", NULL);
++  self->battery = add_row (group, "Pin", "Đang đọc…");
++  self->memory = add_row (group, "Bộ nhớ", "Đang đọc…");
++  self->disk = add_row (group, "Ổ đĩa", "Đang đọc…");
++  self->services = add_row (group, "Dịch vụ", "Đang đọc…");
++  self->packages = add_row (group, "Gói phần mềm", "Đang đọc…");
++  self->adblock = add_row (group, "Chặn quảng cáo toàn hệ thống (AdGuard DNS)", "");
++  add_action (self, group, "Quét lại", "Đọc lại tình trạng phần cứng và dịch vụ", "Quét", G_CALLBACK (on_rescan_clicked));
++
++  group = add_group (page, "Sửa lỗi tự động", NULL);
++  add_action (self, group, "Tự động sửa toàn bộ", "Chạy lần lượt mọi mục bên dưới",
++              "Sửa tất cả", G_CALLBACK (on_fix_all_clicked));
++  add_repair (self, group, "packages", "Sửa gói phần mềm", "Hoàn tất các gói cài dở");
++  add_repair (self, group, "network", "Khôi phục mạng", "Khởi động lại Wi-Fi và phân giải tên miền");
++  add_repair (self, group, "cleanup", "Dọn dẹp hệ thống", "Xoá bộ nhớ đệm và nhật ký cũ");
++  add_action (self, group, "Dịch vụ Typhon", "Khởi động lại Dynamic Island, Share ByHand và quản lý pin",
++              "Khởi động lại", G_CALLBACK (on_restart_clicked));
++
++  group = add_group (page, "Khi máy không vào được màn hình đăng nhập",
++                     "Bật máy, ở menu GRUB chọn \"Typhon: tự sửa lỗi (một chạm)\". Máy tự tìm và sửa ổ đầy, gói hỏng, "
++                     "fstab, sudoers, quyền thư mục nhà, tiện ích Typhon hỏng và menu khởi động rồi vào máy. Mọi file bị đổi "
++                     "đều được lưu ở /var/backups. Mục \"Typhon: hoàn tác thay đổi gần nhất\" đặt lại những gì lần cài "
++                     "Typhon gần nhất đã sao lưu.");
++  self->last_repair = add_row (group, "Lần tự sửa gần nhất", last);
++  add_action (self, group, "Sửa ở lần khởi động tới", "Không cần chọn trong menu GRUB: máy tự vào chế độ sửa lỗi",
++              "Đặt", G_CALLBACK (on_schedule_clicked));
++
++  group = add_group (page, "Báo lỗi", NULL);
++  self->telemetry = ADW_SWITCH_ROW (adw_switch_row_new ());
++  adw_preferences_row_set_title (ADW_PREFERENCES_ROW (self->telemetry), "Gửi báo cáo lỗi tự động");
++  adw_action_row_set_subtitle (ADW_ACTION_ROW (self->telemetry),
++                               "Mỗi 6 giờ gửi các dòng log lỗi hệ thống (đã che tên người dùng) để nhóm Typhon sửa lỗi. Tắt để không gửi gì.");
++  adw_switch_row_set_active (self->telemetry, telemetry_enabled ());
++  g_signal_connect (self->telemetry, "notify::active", G_CALLBACK (on_telemetry_active), self);
++  adw_preferences_group_add (group, GTK_WIDGET (self->telemetry));
++  add_action (self, group, "Báo cáo chẩn đoán", "Tạo báo cáo đã ẩn thông tin riêng để bạn tự gửi",
++              "Sao chép", G_CALLBACK (on_report_clicked));
++
++  self->bus = g_bus_get_sync (G_BUS_TYPE_SYSTEM, NULL, &error);
++  if (!self->bus)
++    g_warning ("No system bus: %s", error->message);
++  yelp_typhon_panel_refresh (self);
++}
+diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x debhelper-build-stamp -x .debhelper -x tmp -x '*.log' -x 'yelp-doc*' -x yelp.1 -x yelp.pot orig/yelp-49.0/src/yelp-typhon-panel.h yelp-49.0/src/yelp-typhon-panel.h
+--- orig/yelp-49.0/src/yelp-typhon-panel.h	1970-01-01 08:00:00.000000000 +0800
++++ yelp-49.0/src/yelp-typhon-panel.h	2026-12-18 22:35:55.391345415 +0700
+@@ -0,0 +1,22 @@
++/* Typhon page of Help: health report, one-click repairs and the boot-menu repair.
++ * All privileged work is done by the tyhelpd system service (io.typhon.Help1) or by
++ * /usr/libexec/typhon/boot-repair through pkexec; this widget never runs as root.
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++#ifndef __YELP_TYPHON_PANEL_H__
++#define __YELP_TYPHON_PANEL_H__
++
++#include <adwaita.h>
++
++G_BEGIN_DECLS
++
++#define YELP_TYPE_TYPHON_PANEL (yelp_typhon_panel_get_type ())
++G_DECLARE_FINAL_TYPE (YelpTyphonPanel, yelp_typhon_panel, YELP, TYPHON_PANEL, AdwBin)
++
++/* Reads the health report again (called whenever the page is shown). */
++void yelp_typhon_panel_refresh (YelpTyphonPanel *self);
++
++G_END_DECLS
++
++#endif
+diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x debhelper-build-stamp -x .debhelper -x tmp -x '*.log' -x 'yelp-doc*' -x yelp.1 -x yelp.pot orig/yelp-49.0/src/yelp-window.c yelp-49.0/src/yelp-window.c
+--- orig/yelp-49.0/src/yelp-window.c	2025-09-14 02:38:45.000000000 +0700
++++ yelp-49.0/src/yelp-window.c	2026-12-18 22:40:45.328920187 +0700
+@@ -21,6 +21,7 @@
+ #include "pango/pango-layout.h"
+ #ifdef HAVE_CONFIG_H
+ #include <config.h>
++#include "yelp-typhon-panel.h"
+ #endif
+ 
+ #include <math.h>
+@@ -121,6 +122,8 @@
+                                                    YelpWindow         *window);
+ static void          find_close_clicked           (GtkButton          *button,
+                                                    YelpWindow         *window);
++static void          typhon_button_toggled        (GtkToggleButton    *button,
++                                                   YelpWindow         *window);
+ 
+ static void          view_new_window              (YelpView           *view,
+                                                    YelpUri            *uri,
+@@ -189,6 +192,9 @@
+     GtkWidget *font_adjustment_label;
+     YelpView *view;
+     GtkWidget *bottom_toolbar;
++    GtkWidget *content_stack;
++    GtkWidget *typhon_panel;
++    GtkWidget *typhon_button;
+ 
+     GtkWidget *ctrll_entry;
+ 
+@@ -298,6 +304,7 @@
+                       g_cclosure_marshal_VOID__VOID,
+                       G_TYPE_NONE, 0);
+ 
++    g_type_ensure (YELP_TYPE_TYPHON_PANEL);
+     gtk_widget_class_set_template_from_resource (widget_class, "/org/gnome/yelp/yelp-window.ui");
+ 
+     gtk_widget_class_bind_template_child_private (widget_class, YelpWindow, adaptive_mode_breakpoint);
+@@ -319,6 +326,9 @@
+     gtk_widget_class_bind_template_child_private (widget_class, YelpWindow, view);
+     gtk_widget_class_bind_template_child_private (widget_class, YelpWindow, font_adjustment_label);
+     gtk_widget_class_bind_template_child_private (widget_class, YelpWindow, bottom_toolbar);
++    gtk_widget_class_bind_template_child_private (widget_class, YelpWindow, content_stack);
++    gtk_widget_class_bind_template_child_private (widget_class, YelpWindow, typhon_panel);
++    gtk_widget_class_bind_template_child_private (widget_class, YelpWindow, typhon_button);
+ 
+     gtk_widget_class_bind_template_callback (widget_class, window_resize_signal);
+     gtk_widget_class_bind_template_callback (widget_class, window_search_mode);
+@@ -326,6 +336,7 @@
+     gtk_widget_class_bind_template_callback (widget_class, find_next_clicked);
+     gtk_widget_class_bind_template_callback (widget_class, find_prev_clicked);
+     gtk_widget_class_bind_template_callback (widget_class, find_close_clicked);
++    gtk_widget_class_bind_template_callback (widget_class, typhon_button_toggled);
+     gtk_widget_class_bind_template_callback (widget_class, view_new_window);
+     gtk_widget_class_bind_template_callback (widget_class, view_loaded);
+     gtk_widget_class_bind_template_callback (widget_class, view_is_loading_changed);
+@@ -516,12 +527,46 @@
+     return window;
+ }
+ 
++/* Typhon page: the stack shows either the help documents or the Typhon health/repair page. */
++static void
++typhon_button_toggled (GtkToggleButton *button,
++                       YelpWindow      *window)
++{
++    YelpWindowPrivate *priv = yelp_window_get_instance_private (window);
++    gboolean on = gtk_toggle_button_get_active (button);
++    AdwWindowTitle *title = ADW_WINDOW_TITLE (priv->header_title);
++
++    gtk_stack_set_visible_child_name (GTK_STACK (priv->content_stack), on ? "typhon" : "help");
++    if (on) {
++        /* keep the document's title to put it back when the user returns to the documents */
++        g_object_set_data_full (G_OBJECT (window), "typhon-saved-title",
++                                g_strdup (adw_window_title_get_title (title)), g_free);
++        adw_window_title_set_title (title, "Help — Typhon");
++        yelp_typhon_panel_refresh (YELP_TYPHON_PANEL (priv->typhon_panel));
++    }
++    else {
++        const gchar *saved = g_object_get_data (G_OBJECT (window), "typhon-saved-title");
++        if (saved)
++            adw_window_title_set_title (title, saved);
++    }
++}
++
++void
++yelp_window_show_typhon (YelpWindow *window)
++{
++    YelpWindowPrivate *priv = yelp_window_get_instance_private (window);
++
++    gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (priv->typhon_button), TRUE);
++}
++
+ void
+ yelp_window_load_uri (YelpWindow  *window,
+                       YelpUri     *uri)
+ {
+     YelpWindowPrivate *priv = yelp_window_get_instance_private (window);
+ 
++    /* Opening a document always leaves the Typhon page. */
++    gtk_toggle_button_set_active (GTK_TOGGLE_BUTTON (priv->typhon_button), FALSE);
+     yelp_view_load_uri (priv->view, uri);
+ }
+ 
+diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x debhelper-build-stamp -x .debhelper -x tmp -x '*.log' -x 'yelp-doc*' -x yelp.1 -x yelp.pot orig/yelp-49.0/src/yelp-window.h yelp-49.0/src/yelp-window.h
+--- orig/yelp-49.0/src/yelp-window.h	2025-09-14 02:38:45.000000000 +0700
++++ yelp-49.0/src/yelp-window.h	2026-12-18 22:36:37.818467853 +0700
+@@ -47,6 +47,7 @@
+ 
+ GType             yelp_window_get_type     (void);
+ YelpWindow *      yelp_window_new          (YelpApplication *app);
++void              yelp_window_show_typhon  (YelpWindow      *window);
+ void              yelp_window_load_uri     (YelpWindow      *window,
+                                             YelpUri         *uri);
+ YelpUri *         yelp_window_get_uri      (YelpWindow      *window);
+diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x debhelper-build-stamp -x .debhelper -x tmp -x '*.log' -x 'yelp-doc*' -x yelp.1 -x yelp.pot orig/yelp-49.0/src/yelp-window.ui yelp-49.0/src/yelp-window.ui
+--- orig/yelp-49.0/src/yelp-window.ui	2025-09-14 02:38:45.000000000 +0700
++++ yelp-49.0/src/yelp-window.ui	2026-12-18 22:36:37.816767440 +0700
+@@ -98,6 +98,15 @@
+               </object>
+             </child>
+ 
++            <!-- Typhon: health, repairs, boot-menu repair -->
++            <child type="end">
++              <object class="GtkToggleButton" id="typhon_button">
++                <property name="label">Typhon</property>
++                <property name="tooltip-text">Tình trạng máy và tự sửa lỗi</property>
++                <signal name="toggled" handler="typhon_button_toggled"/>
++              </object>
++            </child>
++
+             <!-- Search -->
+             <child type="end">
+               <object class="GtkToggleButton" id="search_button">
+@@ -132,6 +141,11 @@
+         </child>
+ 
+         <property name="content">
++          <object class="GtkStack" id="content_stack">
++           <child>
++            <object class="GtkStackPage">
++             <property name="name">help</property>
++             <property name="child">
+           <object class="GtkOverlay" id="view_overlay">
+             <!-- Find -->
+             <child type="overlay">
+@@ -206,6 +220,18 @@
+               </object>
+             </child>
+           </object>
++             </property>
++            </object>
++           </child>
++           <child>
++            <object class="GtkStackPage">
++             <property name="name">typhon</property>
++             <property name="child">
++              <object class="YelpTyphonPanel" id="typhon_panel"/>
++             </property>
++            </object>
++           </child>
++          </object>
+         </property>
+ 
+         <child type="bottom">

@@ -1,0 +1,15 @@
+[Unit]
+Description=Typhon repair from the boot menu
+ConditionKernelCommandLine=|typhon.repair
+ConditionKernelCommandLine=|typhon.undo
+After=local-fs.target
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/typhon/boot-repair
+TimeoutStartSec=900
+StandardOutput=journal+console
+
+[Install]
+WantedBy=multi-user.target
