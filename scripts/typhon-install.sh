@@ -13,7 +13,7 @@
 #   5. Installs the Typhon builds of GNOME Shell, Settings and Help (patched .deb files from the release)
 #      when the Ubuntu base version matches, the one-click repair that the GRUB menu offers, and Claude Desktop.
 #   6. Gives your account the Typhon GTK styling (your old files are kept as *.before-typhon).
-# Options: --no-apps (desktop only), --undo.
+# Options: --no-apps (desktop only), --apps-only (the desktop is already there, as on the Typhon ISO), --undo.
 set -euo pipefail
 
 REPO=Love-or-tire/Typhon-Linux
@@ -22,9 +22,11 @@ RETIRED=/usr/share/gnome-shell/extensions-retired
 STOCK=(ubuntu-dock@ubuntu.com ding@rastersoft.com tiling-assistant@ubuntu.com
        snapd-search-provider@canonical.com web-search-provider@ubuntu.com snapd-prompting@canonical.com)
 APPS=1
+APPS_ONLY=0
 for a in "$@"; do
     case $a in
         --no-apps) APPS=0 ;;
+        --apps-only) APPS_ONLY=1 ;;
         --undo) UNDO=1 ;;
         *) echo "unknown option: $a" >&2; exit 2 ;;
     esac
@@ -58,6 +60,7 @@ command -v gnome-shell >/dev/null || { echo "Needs Ubuntu with GNOME." >&2; exit
 WORK=$(mktemp -d)
 trap 'rm -rf -- "$WORK"' EXIT
 
+if [[ $APPS_ONLY == 0 ]]; then
 say "Downloading the Typhon desktop"
 curl -fL --progress-bar -o "$WORK/typhon-desktop.tar.zst" "$REL/typhon-desktop.tar.zst"
 curl -fsSL -o "$WORK/typhon-desktop.tar.zst.sha256" "$REL/typhon-desktop.tar.zst.sha256"
@@ -101,6 +104,8 @@ for u in "${STOCK[@]}"; do
     done < <(find "$d" -type f)
     sudo find "$d" -depth -type d -empty -delete
 done
+
+fi
 
 if [[ $APPS == 1 ]]; then
     say "Installing apps"
@@ -153,6 +158,7 @@ if [[ $APPS == 1 ]]; then
     fi
 fi
 
+if [[ $APPS_ONLY == 0 ]]; then
 say "Styling your account"
 as_user bash -s "$TARGET_HOME" <<'ACCOUNT'
 HOME_DIR=$1
@@ -167,5 +173,7 @@ cp -rn /etc/skel/.config/gtk-4.0/assets /etc/skel/.config/gtk-4.0/windows-assets
 ACCOUNT
 as_user env XDG_RUNTIME_DIR="/run/user/$(id -u "$TARGET_USER")" systemctl --user daemon-reload 2>/dev/null || true
 as_user env XDG_RUNTIME_DIR="/run/user/$(id -u "$TARGET_USER")" systemctl --user enable --now airdrop-byhand.service 2>/dev/null || true
+
+fi
 
 say "Done. Log out and in again to start the Typhon desktop."
