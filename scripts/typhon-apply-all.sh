@@ -7,7 +7,7 @@ set -euo pipefail
 
 HERE="$(dirname "$(readlink -f "$0")")"
 DEBS=/home/phuc/typhon-b1-build
-STAGE=/home/phuc/typhon-stage-20261218-f
+STAGE=/home/phuc/typhon-archive/stages/typhon-stage-20261218-f
 VERSION=50.1-0ubuntu1.5+typhon3
 
 mapfile -t FILES < <(find "$DEBS" -maxdepth 1 -name "gnome-shell*_${VERSION}_*.deb" ! -name '*dbgsym*')

@@ -1,0 +1,1 @@
+/home/phuc/Projects/typhon-admin-scripts/typhon-go-app.sh
