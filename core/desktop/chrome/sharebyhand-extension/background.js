@@ -1,28 +1,42 @@
-// Typhon Share ByHand for Chrome: a right-click item on pages, links and images. The URL goes to the
-// local Share ByHand daemon, which opens the camera and sends it on the hand gesture.
-const MENU = {page: 'Share ByHand: trang này', link: 'Share ByHand: liên kết', image: 'Share ByHand: hình ảnh'};
+// Typhon Share ByHand for Chrome: one right-click item on pages, links, images and videos. The URL goes
+// to the local Share ByHand daemon, which opens the camera and sends it on the hand gesture.
+const CONTEXTS = ['page', 'link', 'image', 'video', 'audio', 'selection', 'frame'];
 
-chrome.runtime.onInstalled.addListener(() => {
+function makeMenu() {
   chrome.contextMenus.removeAll(() => {
-    for (const [ctx, title] of Object.entries(MENU))
-      chrome.contextMenus.create({id: `sbh-${ctx}`, title, contexts: [ctx]});
+    chrome.contextMenus.create({id: 'sbh', title: 'Share ByHand', contexts: CONTEXTS});
   });
-});
+}
+chrome.runtime.onInstalled.addListener(makeMenu);
+chrome.runtime.onStartup.addListener(makeMenu);
 
 const notify = message => chrome.notifications.create({
   type: 'basic', iconUrl: 'icon.png', title: 'Share ByHand', message,
 });
 
+const isWeb = u => typeof u === 'string' && /^https?:/i.test(u);
+
+// What the user pointed at: an image's own file, else the link around it; a video or song as the page
+// that plays it (its src is a blob: on YouTube and most players); otherwise the link or the page.
+function pickUrl(info, tab) {
+  const page = info.pageUrl || tab?.url;
+  const order = info.mediaType === 'image' ? [info.srcUrl, info.linkUrl, page]
+    : info.mediaType ? [info.linkUrl, page, info.srcUrl]
+    : [info.linkUrl, info.frameUrl && info.frameUrl !== page ? info.frameUrl : null, page];
+  return order.find(isWeb);
+}
+
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  const url = info.srcUrl || info.linkUrl || info.pageUrl || tab?.url;
-  if (!url || !/^https?:/i.test(url)) {
+  const url = pickUrl(info, tab);
+  if (!url) {
     notify('Chỉ chia sẻ được liên kết http/https.');
     return;
   }
   try {
     const r = await fetch(`http://127.0.0.1:5890/api/share?url=${encodeURIComponent(url)}`, {method: 'POST'});
     const j = await r.json();
-    notify(j.ok ? 'Camera đã bật: đưa tay ra trước camera để gửi.' : `Không gửi được (${j.error || 'đang tắt'}).`);
+    notify(j.ok ? (j.camera ? 'Camera đã bật: đưa tay ra trước camera để gửi.' : 'Đã nhận, nhưng không mở được camera.')
+      : j.disabled ? 'Share ByHand đang tắt trong Cài đặt.' : `Không gửi được (${j.error || 'lỗi'}).`);
   } catch (_e) {
     notify('Dịch vụ Share ByHand chưa chạy.');
   }

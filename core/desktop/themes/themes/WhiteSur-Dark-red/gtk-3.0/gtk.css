@@ -12215,3 +12215,20 @@ popover.menu separator {
   background-color: rgba(255, 255, 255, 0.11);
 }
 /* typhon-macos-frosted-menu END */
+
+/* Typhon: apps that draw their buttons through GTK (Chrome in its GTK theme, GTK3/GTK4 headerbars)
+ * keep only a clear, clickable slot; the shell's traffic lights are the only thing drawn there. */
+button.titlebutton, button.titlebutton:hover, button.titlebutton:active, button.titlebutton:backdrop,
+headerbar windowcontrols > button, headerbar windowcontrols > button:hover, headerbar windowcontrols > button:backdrop {
+  color: transparent;
+  background: none;
+  background-image: none;
+  border: none;
+  box-shadow: none;
+  outline: none;
+  -gtk-icon-shadow: none;
+}
+button.titlebutton image, headerbar windowcontrols > button image {
+  color: transparent;
+  opacity: 0;
+}
