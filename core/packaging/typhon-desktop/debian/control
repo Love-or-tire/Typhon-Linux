@@ -26,7 +26,7 @@ Architecture: any
 Depends: ${shlibs:Depends},
          ${misc:Depends},
          gnome-shell (>= 45),
-         gnome-shell-ubuntu-extensions | gnome-shell-extension-ubuntu-dock
+         gnome-shell-extension-dashtodock | gnome-shell-ubuntu-extensions
 Recommends: gnome-shell-extension-prefs | gnome-shell-extension-manager,
             python3-gi,
             gir1.2-gtop-2.0,
@@ -34,7 +34,7 @@ Recommends: gnome-shell-extension-prefs | gnome-shell-extension-manager,
 Conflicts: gnome-shell-extension-blur-my-shell
 Replaces: gnome-shell-extension-blur-my-shell
 Description: Giao diện desktop của Typhon Linux
- Lớp giao diện kiểu macOS của Typhon chạy trên GNOME Shell của Ubuntu:
+ Lớp giao diện kiểu macOS của Typhon chạy trên GNOME Shell:
  .
   * Extension: Dynamic Island (isle), Typhon Dock, Typhon User Themes,
     Blur my Shell, hiệu ứng thu nhỏ kiểu đèn thần, Vitals.

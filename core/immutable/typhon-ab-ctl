@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# typhon-ab-ctl — Quản lý phân vùng bất biến A/B, khóa Read-Only, cập nhật OTA và tự động Rollback.
+#
+# Các lệnh hỗ trợ:
+#   typhon-ab-ctl status              # Hiển thị slot đang chạy (A/B), chế độ ro/rw, overlayfs /etc và bộ đếm boot
+#   typhon-ab-ctl check-update        # Kiểm tra bản cập nhật OTA mới từ Cloudflare R2 manifest
+#   typhon-ab-ctl upgrade             # Tải và ghi nguyên tử (atomic) bản OTA mới vào slot không hoạt động (systemd-sysupdate / RAUC)
+#   typhon-ab-ctl rollback            # Chuyển ngay cờ khởi động về slot dự phòng ổn định trước đó
+#   typhon-ab-ctl bless-current-boot  # Xác nhận hệ thống khởi động vào Desktop thành công (gỡ bộ đếm thử nghiệm +3 của systemd-boot)
+
+set -euo pipefail
+
+CMD="${1:-status}"
+MANIFEST_URL="${TYPHON_MANIFEST_URL:-https://raw.githubusercontent.com/Love-or-tire/Typhon-Linux/main/manifest.json}"
+
+active_slot() {
+  local cmdline
+  cmdline="$(cat /proc/cmdline 2>/dev/null || true)"
+  if echo "$cmdline" | grep -q "TYPHON_ROOT_B"; then
+    echo "B"
+  elif echo "$cmdline" | grep -q "TYPHON_ROOT_A"; then
+    echo "A"
+  else
+    echo "DEV-SANDBOX"
+  fi
+}
+
+inactive_slot() {
+  case "$(active_slot)" in
+    A) echo "B" ;;
+    B) echo "A" ;;
+    *) echo "B" ;;
+  esac
+}
+
+case "$CMD" in
+  status)
+    SLOT="$(active_slot)"
+    NEXT="$(inactive_slot)"
+    USR_MODE="$(awk '$2 == "/usr" || $2 == "/" {print $4}' /proc/mounts | tail -n1 | cut -d',' -f1)"
+    ETC_FS="$(awk '$2 == "/etc" {print $3}' /proc/mounts | tail -n1)"
+    echo "=== Trạng thái Hệ điều hành Bất biến Typhon (Immutable A/B) ==="
+    echo "  Slot đang chạy (Active)   : $SLOT"
+    echo "  Slot cập nhật kế tiếp     : $NEXT"
+    echo "  Trạng thái cây hệ thống   : ${USR_MODE:-ro}"
+    echo "  Lớp cấu hình /etc         : ${ETC_FS:-rootfs}"
+    if command -v bootctl >/dev/null 2>&1; then
+      bootctl status 2>/dev/null | head -n 12 || true
+    fi
+    ;;
+
+  check-update)
+    echo "Đang truy vấn manifest OTA từ: $MANIFEST_URL"
+    curl -fsSL "$MANIFEST_URL" | python3 -c '
+import json, sys
+m = json.load(sys.stdin)
+print("Kênh phát hành :", m.get("channel"))
+print("Phiên bản mới  :", m.get("latest_version"))
+print("Bản ISO tối giản:", m.get("iso", {}).get("file"))
+ota = m.get("ota", {})
+if ota:
+    print("Gói OTA A/B    :", ota.get("bundle_url", "N/A"))
+'
+    ;;
+
+  upgrade)
+    if [ "$(id -u)" -ne 0 ]; then
+      echo "Cần quyền root (sudo) để ghi bản cập nhật nguyên tử vào slot $(inactive_slot)." >&2
+      exit 1
+    fi
+    if [ -x /usr/lib/systemd/systemd-sysupdate ]; then
+      exec /usr/lib/systemd/systemd-sysupdate update
+    elif command -v rauc >/dev/null 2>&1; then
+      BUNDLE_URL="$(curl -fsSL "$MANIFEST_URL" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("ota",{}).get("bundle_url",""))')"
+      [ -n "$BUNDLE_URL" ] || { echo "Chưa có bundle OTA mới trên máy chủ." >&2; exit 0; }
+      exec rauc install "$BUNDLE_URL"
+    else
+      echo "Đang ở môi trường Dev Sandbox (chưa phân vùng A/B vật lý). Vui lòng cài từ ISO Immutable để dùng cập nhật A/B."
+    fi
+    ;;
+
+  rollback)
+    if [ "$(id -u)" -ne 0 ]; then
+      echo "Cần quyền root (sudo) để chuyển slot rollback." >&2
+      exit 1
+    fi
+    TARGET="$(inactive_slot)"
+    if command -v rauc >/dev/null 2>&1; then
+      rauc status mark-active other
+    elif command -v bootctl >/dev/null 2>&1; then
+      bootctl set-default "typhon-${TARGET,,}*.conf" 2>/dev/null || true
+    fi
+    echo "Đã đánh dấu khởi động quay lui sang Slot $TARGET cho lần khởi động kế tiếp."
+    ;;
+
+  bless-current-boot)
+    # Kiểm tra các dịch vụ cốt lõi hoạt động lành mạnh trước khi chốt slot hiện tại là Good
+    systemctl is-active --quiet dbus.service
+    if [ -x /usr/lib/systemd/systemd-bless-boot ]; then
+      /usr/lib/systemd/systemd-bless-boot good || true
+    fi
+    if command -v rauc >/dev/null 2>&1; then
+      rauc status mark-good booted 2>/dev/null || true
+    fi
+    echo "[typhon-ab-ctl] Đã xác nhận Slot $(active_slot) khởi động ổn định (Blessed Good)."
+    ;;
+
+  *)
+    echo "Cách dùng: $0 {status|check-update|upgrade|rollback|bless-current-boot}" >&2
+    exit 2
+    ;;
+esac

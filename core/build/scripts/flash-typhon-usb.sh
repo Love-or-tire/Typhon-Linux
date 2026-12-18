@@ -21,7 +21,7 @@ fi
 
 LABEL=$(lsblk -no LABEL "$TARGET" 2>/dev/null | tr -d '[:space:]' || true)
 if [[ "$LABEL" == "P" ]]; then
-  echo "CHẶN AN TOÀN: $TARGET là USB P chứa dữ liệu & backup của bạn! Hãy cắm USB boot Ubuntu riêng."
+  echo "CHẶN AN TOÀN: $TARGET là USB P chứa dữ liệu & backup của bạn! Hãy cắm USB boot Typhon riêng."
   exit 1
 fi
 

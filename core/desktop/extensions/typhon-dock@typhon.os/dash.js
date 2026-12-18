@@ -588,7 +588,23 @@ export const DockDash = GObject.registerClass({
         // Override default AppIcon labelActor, now the
         // accessibleName is set at DashItemContainer.setLabelText
         appIcon.labelActor = null;
-        item.setLabelText(app.get_name());
+        // Filter out transient/background window-backed apps with no matching .desktop entry ("Unknown")
+        // when they have no normal user-visible window or title, preventing phantom 'unknown' dock icons.
+        let labelName = app.get_name();
+        const appId = app.get_id?.() ?? '';
+        if (appId.startsWith('window:') && (!labelName || labelName === 'Unknown')) {
+            const wins = app.get_windows?.() ?? [];
+            const normalWin = wins.find(w => !w.is_skip_taskbar?.() && w.get_title?.());
+            if (!normalWin) {
+                item.visible = false;
+                return item;
+            }
+            labelName = normalWin.get_title();
+        } else if (!labelName || labelName === 'Unknown') {
+            const win = app.get_windows?.()[0];
+            labelName = (win && win.get_title && win.get_title()) || appId || 'Application';
+        }
+        item.setLabelText(labelName);
 
         appIcon.icon.setIconSize(this.iconSize);
         this._hookUpLabel(item, appIcon);

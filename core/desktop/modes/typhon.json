@@ -1,0 +1,14 @@
+{
+    "parentMode": "user",
+    "stylesheetName": "WhiteSur-Dark-red/gnome-shell/gnome-shell.css",
+    "colorScheme": "prefer-dark",
+    "enabledExtensions": [
+        "sharebyhand@typhon.os",
+        "typhon-dock@typhon.os",
+        "typhon-user-theme@typhon.os",
+        "typhon-window-controls@typhon.os",
+        "blur-my-shell@aunetx",
+        "Vitals@CoreCoding.com",
+        "ubuntu-appindicators@ubuntu.com"
+    ]
+}

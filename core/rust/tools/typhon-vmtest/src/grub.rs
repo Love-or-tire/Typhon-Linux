@@ -79,16 +79,16 @@ mod tests {
     const CONFIG: &str = r#"
 set default=0
 menuentry "Typhon" {
-    linux /casper/vmlinuz boot=casper quiet splash ---
-    initrd /casper/initrd
+    linux /live/vmlinuz boot=live components quiet splash
+    initrd /live/initrd
 }
 menuentry "Safe graphics" {
-    linux /casper/vmlinuz boot=casper nomodeset quiet plymouth.enable=0 ---
-    initrd /casper/initrd
+    linux /live/vmlinuz boot=live components nomodeset quiet plymouth.enable=0
+    initrd /live/initrd
 }
 menuentry "Boot log" {
-    linux /casper/vmlinuz boot=casper plymouth.enable=0 systemd.show_status=1 ---
-    initrd /casper/initrd-log
+    linux /live/vmlinuz boot=live components plymouth.enable=0 systemd.show_status=1
+    initrd /live/initrd-log
 }
 "#;
 
@@ -97,9 +97,9 @@ menuentry "Boot log" {
         assert_eq!(
             find(CONFIG),
             Some(Entry {
-                kernel: "/casper/vmlinuz",
-                arguments: "boot=casper plymouth.enable=0 systemd.show_status=1 ---",
-                initrd: "/casper/initrd-log",
+                kernel: "/live/vmlinuz",
+                arguments: "boot=live components plymouth.enable=0 systemd.show_status=1",
+                initrd: "/live/initrd-log",
             })
         );
     }

@@ -1,0 +1,21 @@
+# Typhon Linux Immutable Root Filesystem Layout (SteamOS / Fedora Silverblue Model)
+#
+# Partition Layout (GPT + UEFI):
+#   PARTLABEL=TYPHON_ESP      -> /boot/efi (vfat, 512 MiB, systemd-boot + UKI/kernels)
+#   PARTLABEL=TYPHON_ROOT_A   -> Atomic Root Slot A (erofs / squashfs or ext4 ro, 10 GiB)
+#   PARTLABEL=TYPHON_ROOT_B   -> Atomic Root Slot B (erofs / squashfs or ext4 ro, 10 GiB)
+#   PARTLABEL=TYPHON_VAR      -> Mutable system state, Flatpaks, logs, /etc overlay upperdir (btrfs/ext4, 16+ GiB)
+#   PARTLABEL=TYPHON_HOME     -> Strictly isolated user data (/home) (btrfs/ext4, remaining disk)
+#
+# Active slot is selected via kernel cmdline `root=PARTLABEL=TYPHON_ROOT_A ro` (or B) managed by systemd-boot
+# boot counting (`typhon-a+3.conf`) for automatic hardware-level rollback on boot failure.
+
+PARTLABEL=TYPHON_ESP     /boot/efi  vfat     umask=0077,shortname=winnt                                   0 2
+PARTLABEL=TYPHON_VAR     /var       ext4     rw,relatime,commit=30,errors=remount-ro                      0 2
+PARTLABEL=TYPHON_HOME    /home      ext4     rw,relatime,nodev,nosuid                                     0 2
+
+# Mutable /etc mounted via overlayfs over the immutable active rootfs /usr/share/factory/etc (lowerdir)
+overlay                  /etc       overlay  rw,relatime,lowerdir=/sysroot/etc,upperdir=/var/lib/typhon-etc/upper,workdir=/var/lib/typhon-etc/work,x-systemd.requires-mounts-for=/var  0 0
+
+# Ephemeral /tmp in RAM
+tmpfs                    /tmp       tmpfs    rw,nosuid,nodev,size=50%,mode=1777                           0 0

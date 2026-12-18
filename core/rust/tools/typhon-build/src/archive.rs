@@ -1,36 +1,34 @@
-//! Reads package versions from snapshot.ubuntu.com to show what a new snapshot changes. This is a
+//! Reads package versions from snapshot.debian.org to show what a new snapshot changes. This is a
 //! report only: during a build apt checks the archive signatures itself.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::Read;
 use std::path::Path;
 use std::process::Command;
 
 use anyhow::{ensure, Context, Result};
-use flate2::read::MultiGzDecoder;
 
 use crate::debver;
 
-/// apt takes nothing from -backports on its own, so it does not decide any version.
-const POCKETS: [&str; 3] = ["", "-updates", "-security"];
-const COMPONENTS: [&str; 4] = ["main", "restricted", "universe", "multiverse"];
+/// Archive and suite suffix, as in the sources typhon-build.sh writes.
+const POCKETS: [(&str, &str); 3] = [
+    ("debian", ""),
+    ("debian", "-updates"),
+    ("debian-security", "-security"),
+];
+const COMPONENTS: [&str; 4] = ["main", "contrib", "non-free", "non-free-firmware"];
 
 type Versions = BTreeMap<String, String>;
 
 /// Newest version of every amd64 package in `suite` at `snapshot`.
 pub fn candidates(suite: &str, snapshot: &str) -> Result<Versions> {
     let mut versions = Versions::new();
-    for pocket in POCKETS {
+    for (archive, pocket) in POCKETS {
         for component in COMPONENTS {
             let url = format!(
-                "https://snapshot.ubuntu.com/ubuntu/{snapshot}/dists/{suite}{pocket}/{component}/binary-amd64/Packages.gz"
+                "https://snapshot.debian.org/archive/{archive}/{snapshot}/dists/{suite}{pocket}/{component}/binary-amd64/Packages.xz"
             );
-            let mut index = String::new();
-            MultiGzDecoder::new(download(&url)?.as_slice())
-                .read_to_string(&mut index)
-                .with_context(|| format!("unpack {url}"))?;
-            add_index(&mut versions, &index);
+            add_index(&mut versions, &download_xz(&url)?);
         }
     }
     ensure!(!versions.is_empty(), "no packages in {suite} at {snapshot}");
@@ -92,6 +90,14 @@ pub fn download(url: &str) -> Result<Vec<u8>> {
         .with_context(|| format!("download {url}"))
 }
 
+/// snapshot.debian.org has the indexes of the small suites as .xz only.
+fn download_xz(url: &str) -> Result<String> {
+    const SCRIPT: &str = r#"set -o pipefail; curl -fsSL --retry 3 -- "$1" | xz -dc"#;
+    let index = output(Command::new("bash").args(["-c", SCRIPT, "bash", url]))
+        .with_context(|| format!("download {url}"))?;
+    String::from_utf8(index).with_context(|| format!("read {url}"))
+}
+
 /// Today at 00:00 UTC, as a snapshot name.
 pub fn today() -> Result<String> {
     let stdout = output(Command::new("date").args(["-u", "+%Y%m%dT000000Z"]))?;
@@ -121,9 +127,9 @@ mod tests {
             &mut versions,
             "Package: bash\nArchitecture: amd64\nVersion: 5.3-1\n\nPackage: vim\nVersion: 2:9.1\n",
         );
-        add_index(&mut versions, "Package: bash\nVersion: 5.3-1ubuntu0.1\n");
+        add_index(&mut versions, "Package: bash\nVersion: 5.3-1+deb14u1\n");
         add_index(&mut versions, "Package: bash\nVersion: 5.2-9\n");
-        assert_eq!(versions["bash"], "5.3-1ubuntu0.1");
+        assert_eq!(versions["bash"], "5.3-1+deb14u1");
         assert_eq!(versions["vim"], "2:9.1");
     }
 

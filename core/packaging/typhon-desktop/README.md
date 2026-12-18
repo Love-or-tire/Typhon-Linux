@@ -24,7 +24,7 @@ tắt bằng `systemctl --user disable --now airdrop-byhand`.
 
 Không cài:
 
-- `ding`, `tiling-assistant`, `ubuntu-appindicators`: giống từng byte với gói Ubuntu, nên dùng luôn gói Ubuntu.
+- `ding`, `tiling-assistant`, `ubuntu-appindicators`: bản gốc chưa sửa, không cần cho giao diện Typhon.
 - `isled`, `typhon-airdropd`, `typhon-power-guard` và unit của chúng (`isled`, `isle-airshare`,
   `power-guard`): repo chưa có mã nguồn của ba chương trình này.
 - Icon theme `WhiteSur-dark` (`icon-theme` trong override): gói Debian không được tải gì lúc build, nên
@@ -46,14 +46,14 @@ Gói chọn cách 2. Hệ quả:
 
 - Phiên Ubuntu luôn nạp `ubuntu-dock@ubuntu.com`. File override đưa uuid này vào
   `disabled-extensions`, và khoá này được ưu tiên hơn danh sách của phiên. Vì vậy chỉ một dock chạy.
-- `typhon-dock` dùng schema `org.gnome.shell.extensions.dash-to-dock` của gói Ubuntu. Do đó gói
-  phụ thuộc `gnome-shell-ubuntu-extensions` (Ubuntu 25.04 trở đi) hoặc
-  `gnome-shell-extension-ubuntu-dock` (bản cũ hơn).
+- `typhon-dock` dùng schema `org.gnome.shell.extensions.dash-to-dock`. Do đó gói phụ thuộc
+  `gnome-shell-extension-dashtodock` của Debian (cùng bộ khoá), hoặc `gnome-shell-ubuntu-extensions`
+  trên máy còn chạy Ubuntu.
 - `appIcons.js` của dock được sửa để coi uuid mới như Ubuntu Dock (không bật menu bằng nhấn giữ).
 
 ## Dựng gói
 
-Cần Ubuntu (hoặc Debian) có Rust 1.87 trở lên, vì `zbus` 5 đòi hỏi phiên bản này.
+Cần Debian có Rust 1.87 trở lên, vì `zbus` 5 đòi hỏi phiên bản này.
 
 ```bash
 sudo apt-get install debhelper libxcb1-dev pkg-config libglib2.0-bin libglib2.0-dev \

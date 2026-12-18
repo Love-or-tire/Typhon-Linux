@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Typhon Remote Control</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 480px;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 24px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 28px;
+            margin-bottom: 8px;
+        }
+
+        .status {
+            display: inline-block;
+            padding: 6px 12px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .status.connected {
+            background: #4ade80;
+            color: white;
+        }
+
+        .status.disconnected {
+            background: #ef4444;
+            color: white;
+        }
+
+        .content {
+            padding: 24px;
+            overflow-y: auto;
+            flex: 1;
+        }
+
+        .command-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+
+        .cmd-btn {
+            padding: 16px;
+            border: none;
+            border-radius: 12px;
+            background: #f3f4f6;
+            border: 2px solid #e5e7eb;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .cmd-btn:active {
+            transform: scale(0.95);
+            background: #667eea;
+            color: white;
+            border-color: #667eea;
+        }
+
+        .cmd-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .search-box {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+
+        .search-box input {
+            flex: 1;
+            padding: 12px;
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: border-color 0.2s;
+        }
+
+        .search-box input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .search-box button {
+            padding: 12px 20px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .search-box button:active {
+            background: #764ba2;
+        }
+
+        .results {
+            background: #f9fafb;
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 16px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .result-item {
+            padding: 12px;
+            background: white;
+            border-radius: 8px;
+            margin-bottom: 8px;
+            border-left: 4px solid #667eea;
+            font-size: 14px;
+        }
+
+        .result-item:last-child {
+            margin-bottom: 0;
+        }
+
+        .message {
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 8px;
+            font-size: 14px;
+            animation: slideIn 0.3s ease-out;
+        }
+
+        .message.success {
+            background: #dcfce7;
+            color: #15803d;
+            border: 1px solid #bbf7d0;
+        }
+
+        .message.error {
+            background: #fee2e2;
+            color: #991b1b;
+            border: 1px solid #fecaca;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .qr-btn {
+            position: absolute;
+            top: 16px;
+            right: 16px;
+            background: rgba(255, 255, 255, 0.2);
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .qr-btn:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        .qr-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .qr-modal.active {
+            display: flex;
+        }
+
+        .qr-modal-content {
+            background: white;
+            border-radius: 20px;
+            padding: 32px;
+            text-align: center;
+            max-width: 400px;
+        }
+
+        .qr-modal-content h2 {
+            margin-bottom: 24px;
+            color: #111;
+        }
+
+        .qr-image {
+            width: 250px;
+            height: 250px;
+            margin: 0 auto 24px;
+            border: 2px solid #e5e7eb;
+            border-radius: 12px;
+            padding: 8px;
+            background: white;
+        }
+
+        .qr-modal-content p {
+            font-size: 14px;
+            color: #666;
+            margin-bottom: 16px;
+        }
+
+        .qr-modal-buttons {
+            display: flex;
+            gap: 12px;
+            margin-top: 24px;
+        }
+
+        .qr-modal-buttons button {
+            flex: 1;
+            padding: 12px;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .qr-modal-buttons .close-btn {
+            background: #e5e7eb;
+            color: #111;
+        }
+
+        .qr-modal-buttons .close-btn:hover {
+            background: #d1d5db;
+        }
+
+        .footer {
+            padding: 16px 24px;
+            background: #f9fafb;
+            border-top: 1px solid #e5e7eb;
+            font-size: 12px;
+            color: #6b7280;
+            text-align: center;
+        }
+
+        @media (max-height: 600px) {
+            .command-grid {
+                grid-template-columns: 1fr 1fr 1fr 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🏠 Điều Khiển</h1>
+            <div class="status" id="connectionStatus">Đang kết nối...</div>
+            <button class="qr-btn" id="qrToggle" title="Scan QR code or view setup">QR Code</button>
+        </div>
+
+        <div class="content">
+            <div id="messageContainer"></div>
+
+            <div class="command-grid">
+                <button class="cmd-btn" id="wakeBtn" style="background: #fef3c7; border-color: #fbbf24;">
+                    <span>⚡</span>
+                    Thức dậy
+                </button>
+                <button class="cmd-btn" id="screenOnBtn" style="background: #dcfce7; border-color: #bbf7d0;">
+                    <span>🌟</span>
+                    Giữ sáng
+                </button>
+                <button class="cmd-btn" id="pingBtn">
+                    <span>🔌</span>
+                    Kiểm tra
+                </button>
+                <button class="cmd-btn" id="listBtn">
+                    <span>📋</span>
+                    Danh sách
+                </button>
+                <button class="cmd-btn" id="doctorBtn">
+                    <span>🏥</span>
+                    Chẩn đoán
+                </button>
+                <button class="cmd-btn" id="fixBtn">
+                    <span>🔧</span>
+                    Sửa
+                </button>
+            </div>
+
+            <div class="search-box">
+                <input type="text" id="searchInput" placeholder="Tìm kiếm ứng dụng...">
+                <button id="searchBtn">Tìm</button>
+            </div>
+            <div id="results"></div>
+
+            <div class="command-grid">
+                <button class="cmd-btn" id="installBtn">
+                    <span>⬇️</span>
+                    Cài đặt
+                </button>
+                <button class="cmd-btn" id="removeBtn">
+                    <span>🗑️</span>
+                    Gỡ
+                </button>
+                <button class="cmd-btn" id="runBtn">
+                    <span>▶️</span>
+                    Chạy
+                </button>
+            </div>
+        </div>
+
+        <div class="footer">
+            <p>Typhon Remote Control • Kết nối liên tục từ xa</p>
+        </div>
+    </div>
+
+    <!-- QR Modal -->
+    <div class="qr-modal" id="qrModal">
+        <div class="qr-modal-content">
+            <h2>📱 Quét để kết nối</h2>
+            <img class="qr-image" id="qrImage" src="/api/qr" alt="QR Code">
+            <p>Quét mã QR để điều khiển từ điện thoại</p>
+            <p style="font-size: 12px; color: #999;">Token: <code id="tokenDisplay"></code></p>
+            <div class="qr-modal-buttons">
+                <button class="close-btn" onclick="document.getElementById('qrModal').classList.remove('active')">Đóng</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const WS_URL = 'ws://localhost:9000';
+        // Get token from localStorage or prompt user
+        let AUTH_TOKEN = localStorage.getItem('typhon-token');
+        if (!AUTH_TOKEN) {
+            AUTH_TOKEN = prompt('Nhập Device Token (xem terminal khi chạy typhon-control):');
+            if (AUTH_TOKEN) {
+                localStorage.setItem('typhon-token', AUTH_TOKEN);
+            }
+        }
+        let ws = null;
+        let messageQueue = [];
+        let isConnected = false;
+        let isAuthenticated = false;
+        let reconnectDelay = 1000;
+        let heartbeatInterval = null;
+        let lastHeartbeat = Date.now();
+
+        const statusEl = document.getElementById('connectionStatus');
+        const messageContainer = document.getElementById('messageContainer');
+
+        function connect() {
+            ws = new WebSocket(WS_URL);
+
+            ws.onopen = () => {
+                console.log('WebSocket connected, authenticating...');
+                reconnectDelay = 1000;
+                lastHeartbeat = Date.now();
+                ws.send(JSON.stringify({ token: AUTH_TOKEN }));
+            };
+
+            ws.onmessage = (event) => {
+                try {
+                    lastHeartbeat = Date.now();
+                    const response = JSON.parse(event.data);
+
+                    if (response.type === 'auth') {
+                        if (response.success) {
+                            isAuthenticated = true;
+                            isConnected = true;
+                            updateStatus(true);
+                            showMessage('✓ Xác thực thành công', 'success');
+                            startHeartbeat();
+                            messageQueue.forEach(msg => ws.send(msg));
+                            messageQueue = [];
+                        } else {
+                            showMessage('✗ Xác thực thất bại', 'error');
+                            ws.close();
+                        }
+                        return;
+                    }
+
+                    if (response.success) {
+                        if (response.type !== 'heartbeat') {
+                            showMessage('✓ Thành công', 'success');
+                        }
+                        if (response.data) {
+                            console.log('Response:', response.data);
+                        }
+                    } else {
+                        showMessage('✗ Lỗi: ' + response.error, 'error');
+                    }
+                } catch (e) {
+                    console.error('Parse error:', e);
+                }
+            };
+
+            ws.onclose = () => {
+                isConnected = false;
+                isAuthenticated = false;
+                updateStatus(false);
+                stopHeartbeat();
+                showMessage(`Mất kết nối, reconnect sau ${reconnectDelay/1000}s...`, 'error');
+                setTimeout(connect, reconnectDelay);
+                reconnectDelay = Math.min(reconnectDelay * 2, 30000);
+            };
+
+            ws.onerror = (err) => {
+                console.error('WebSocket error:', err);
+                updateStatus(false);
+            };
+        }
+
+        function startHeartbeat() {
+            if (heartbeatInterval) clearInterval(heartbeatInterval);
+            heartbeatInterval = setInterval(() => {
+                if (isAuthenticated && ws && ws.readyState === WebSocket.OPEN) {
+                    ws.send(JSON.stringify({ type: 'ping' }));
+                }
+            }, 30000);
+        }
+
+        function stopHeartbeat() {
+            if (heartbeatInterval) {
+                clearInterval(heartbeatInterval);
+                heartbeatInterval = null;
+            }
+        }
+
+        function updateStatus(connected) {
+            if (connected) {
+                statusEl.textContent = '● Đã kết nối';
+                statusEl.className = 'status connected';
+            } else {
+                statusEl.textContent = '● Mất kết nối';
+                statusEl.className = 'status disconnected';
+            }
+        }
+
+        function showMessage(text, type) {
+            const msg = document.createElement('div');
+            msg.className = `message ${type}`;
+            msg.textContent = text;
+            messageContainer.insertBefore(msg, messageContainer.firstChild);
+
+            setTimeout(() => msg.remove(), 3000);
+        }
+
+        function sendCommand(command) {
+            const msg = JSON.stringify(command);
+            if (isAuthenticated && ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(msg);
+            } else if (isConnected && ws && ws.readyState === WebSocket.OPEN) {
+                messageQueue.push(msg);
+                showMessage('Chờ xác thực...', 'error');
+            } else {
+                messageQueue.push(msg);
+                showMessage('Offline mode: Lệnh sẽ được gửi sau khi kết nối', 'error');
+            }
+        }
+
+        // Button handlers
+        document.getElementById('wakeBtn').addEventListener('click', () => {
+            sendCommand({ type: 'wake' });
+            showMessage('⚡ Đang thức máy dậy...', 'success');
+        });
+
+        document.getElementById('screenOnBtn').addEventListener('click', () => {
+            sendCommand({ type: 'screen_on', duration_secs: 3600 });
+            showMessage('🌟 Giữ màn hình sáng 1 giờ', 'success');
+        });
+
+        document.getElementById('pingBtn').addEventListener('click', () => {
+            sendCommand({ type: 'ping' });
+        });
+
+        document.getElementById('listBtn').addEventListener('click', () => {
+            sendCommand({ type: 'list' });
+        });
+
+        document.getElementById('doctorBtn').addEventListener('click', () => {
+            sendCommand({ type: 'doctor' });
+        });
+
+        document.getElementById('fixBtn').addEventListener('click', () => {
+            sendCommand({ type: 'fix', action: 'auto' });
+        });
+
+        document.getElementById('searchBtn').addEventListener('click', () => {
+            const query = document.getElementById('searchInput').value;
+            if (query) {
+                sendCommand({ type: 'search', query });
+            }
+        });
+
+        document.getElementById('installBtn').addEventListener('click', () => {
+            const pkg = prompt('Nhập ID gói cần cài:');
+            if (pkg) {
+                sendCommand({ type: 'install', package_id: pkg });
+            }
+        });
+
+        document.getElementById('removeBtn').addEventListener('click', () => {
+            const pkg = prompt('Nhập ID gói cần gỡ:');
+            if (pkg) {
+                sendCommand({ type: 'remove', package_id: pkg });
+            }
+        });
+
+        document.getElementById('runBtn').addEventListener('click', () => {
+            const pkg = prompt('Nhập ID gói cần chạy:');
+            if (pkg) {
+                sendCommand({ type: 'run', package_id: pkg });
+            }
+        });
+
+        // QR Code handler
+        document.getElementById('qrToggle').addEventListener('click', () => {
+            const modal = document.getElementById('qrModal');
+            modal.classList.add('active');
+            if (AUTH_TOKEN) {
+                document.getElementById('tokenDisplay').textContent = AUTH_TOKEN.substring(0, 16) + '...';
+            }
+        });
+
+        // Close modal on background click
+        document.getElementById('qrModal').addEventListener('click', (e) => {
+            if (e.target.id === 'qrModal') {
+                e.target.classList.remove('active');
+            }
+        });
+
+        // Connect on load
+        connect();
+    </script>
+</body>
+</html>

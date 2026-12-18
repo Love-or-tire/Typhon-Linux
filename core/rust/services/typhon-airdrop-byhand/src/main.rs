@@ -584,7 +584,11 @@ fn read_clipboard_raw() -> String {
         &["--no-newline", "--type", "text/uri-list"][..],
         &["--no-newline"][..],
     ] {
-        if let Ok(out) = Command::new("wl-paste")
+        // GNOME has no wlr-data-control: wl-paste falls back to a hidden 1x1 window that waits for focus,
+        // shows up in the dock as "unknown" and steals focus. Never let one hang: 1 s at most.
+        if let Ok(out) = Command::new("timeout")
+            .arg("1")
+            .arg("wl-paste")
             .args(args)
             .stderr(Stdio::null())
             .output()
@@ -1346,18 +1350,23 @@ fn main() {
     // Clipboard watcher loop (respects live settings!)
     let clip_state = Arc::clone(&state);
     thread::spawn(move || {
-        let mut last = read_clipboard_raw();
+        // Only read the clipboard while the feature is on (each read briefly maps a hidden window).
+        let mut last: Option<String> = None;
         loop {
             thread::sleep(Duration::from_millis(550));
             let cfg = load_config();
             if !cfg.enabled || !cfg.auto_clipboard_cam {
+                last = None;
                 continue;
             }
             let cur = read_clipboard_raw();
+            let Some(prev) = last.replace(cur.clone()) else {
+                continue;
+            };
+            let last = prev;
             if cur.is_empty() || cur == last {
                 continue;
             }
-            last = cur.clone();
             let first = cur.lines().next().unwrap_or("").trim();
             let is_file = first.starts_with("file://") || Path::new(first).is_file();
             if !is_http_url(first) && !is_file {

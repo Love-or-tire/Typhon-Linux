@@ -1,19 +1,26 @@
-# Typhon 1.0.1: gói cài vào rootfs của typhon-build.sh (debootstrap Ubuntu stonking).
+# Typhon 1.0.1: gói cài vào rootfs của typhon-build.sh (debootstrap Debian forky).
 # Rút từ core/build-info/packages.txt (danh sách gói của máy dựng 1.0.0), bỏ:
 #   - công cụ pentest (aircrack-ng, bettercap, nmap, hydra, john, sqlmap, wireshark...),
 #   - công cụ lập trình (build-essential, golang-go, nodejs, *-dev, rust...),
-#   - kernel tự build 7.3.1-macos, snap (firefox, thunderbird), app không có trong kho Ubuntu
+#   - kernel tự build 7.3.1-macos, snap (firefox, thunderbird), app không có trong kho Debian
 #     (claude-*, hunchly, ble.sh), LibreOffice và VLC (giữ ISO dưới ~3 GiB, cài từ Typhon Center).
 # google-chrome-stable lấy từ kho của Google (TYPHON_CHROME=1 trong typhon-build.sh), không ở đây.
+# 2026-12-12 (theo yêu cầu người dùng): công cụ lập trình được đưa lại vào ISO, gồm git,
+# build-essential, golang-go, nodejs, npm, python3-pip, python3-venv, python3-tk.
+# Kernel 7.3.1-macos: CHƯA đưa vào (chờ file .deb); bản này dùng kernel của Debian.
 # Mỗi dòng một gói; gói không có trong kho làm build dừng.
 # Cài với --no-install-recommends.
 
 # Khởi động, kernel, live
 initramfs-tools
-linux-generic
-casper
+linux-image-amd64
+live-boot
+live-boot-initramfs-tools
+live-config
+live-config-systemd
+user-setup
 plymouth
-plymouth-theme-spinner
+plymouth-themes
 plymouth-label
 grub-efi-amd64-bin
 grub-efi-amd64-signed
@@ -23,34 +30,60 @@ shim-signed
 efibootmgr
 mokutil
 os-prober
-ubuntu-minimal
-ubuntu-standard
 locales
-language-pack-en
-language-pack-gnome-en
-language-pack-vi
-language-pack-gnome-vi
-zram-config
+cryptsetup-initramfs
+systemd-zram-generator
 systemd-oomd
+systemd-resolved
+systemd-timesyncd
+dbus-user-session
+libpam-systemd
+polkitd
+apparmor
 sudo
 
-# Desktop GNOME (tương đương ubuntu-desktop-minimal)
-ubuntu-desktop-minimal
+# Firmware và microcode (kernel Debian không kèm firmware)
+amd64-microcode
+intel-microcode
+firmware-linux-free
+firmware-misc-nonfree
+firmware-amd-graphics
+firmware-intel-graphics
+firmware-intel-misc
+firmware-intel-sound
+firmware-nvidia-graphics
+firmware-sof-signed
+firmware-cirrus
+firmware-iwlwifi
+firmware-realtek
+firmware-atheros
+firmware-brcm80211
+firmware-mediatek
+
+# Desktop GNOME
+gnome-session
 gdm3
 gnome-shell
-gnome-shell-extension-ubuntu-dock
+gnome-shell-extension-dashtodock
 gnome-shell-extension-appindicator
 gnome-shell-extension-prefs
 gnome-session-canberra
+gnome-software
 gnome-settings-daemon
 gnome-control-center
 gnome-menus
 gnome-keyring
 libpam-gnome-keyring
 gnome-initial-setup
-gsettings-ubuntu-schemas
-ubuntu-settings
-policykit-desktop-privileges
+gsettings-desktop-schemas
+gvfs-backends
+gvfs-fuse
+colord
+iio-sensor-proxy
+switcheroo-control
+cups-pk-helper
+desktop-file-utils
+libglib2.0-bin
 xdg-desktop-portal-gnome
 xdg-user-dirs
 xdg-user-dirs-gtk
@@ -61,10 +94,9 @@ at-spi2-core
 libatk-adaptor
 orca
 speech-dispatcher
-yaru-theme-gnome-shell
+adwaita-icon-theme
+sound-theme-freedesktop
 yaru-theme-gtk
-yaru-theme-icon
-yaru-theme-sound
 gnome-themes-extra
 dmz-cursor-theme
 xcursor-themes
@@ -73,7 +105,8 @@ fonts-liberation
 fonts-noto-core
 fonts-noto-color-emoji
 fonts-noto-cjk
-fonts-ubuntu
+fonts-cantarell
+fonts-adwaita
 fontconfig
 ibus
 ibus-gtk3
@@ -83,7 +116,6 @@ im-config
 
 # App mặc định
 nautilus
-nautilus-sendto
 ptyxis
 gnome-text-editor
 gnome-calculator
@@ -101,13 +133,12 @@ papers
 showtime
 seahorse
 yelp
-ubuntu-docs
+gnome-user-docs
 file-roller
-evince
 
 # Phần cứng, mạng, âm thanh, in
 network-manager
-network-manager-config-connectivity-ubuntu
+network-manager-config-connectivity-debian
 network-manager-openvpn-gnome
 wpasupplicant
 modemmanager
@@ -119,12 +150,15 @@ gnome-bluetooth-sendto
 libspa-0.2-bluetooth
 pipewire-pulse
 wireplumber
-alsa-base
+alsa-ucm-conf
 alsa-utils
 pulseaudio-utils
 gstreamer1.0-alsa
 gstreamer1.0-packagekit
+gstreamer1.0-pipewire
 gstreamer1.0-plugins-base-apps
+gstreamer1.0-plugins-good
+gstreamer1.0-libav
 cups
 cups-bsd
 cups-client
@@ -132,7 +166,6 @@ cups-filters
 openprinting-ppds
 foomatic-db-compressed-ppds
 printer-driver-brlaser
-hplip
 avahi-daemon
 libnss-mdns
 wsdd
@@ -142,7 +175,6 @@ fwupd
 fwupd-signed
 power-profiles-daemon
 powertop
-ubuntu-drivers-common
 intel-media-va-driver-non-free
 spice-vdagent
 v4l-utils
@@ -172,6 +204,19 @@ zenity
 pkexec
 
 # Tiện ích
+less
+nano
+man-db
+wget
+lsof
+psmisc
+file
+pciutils
+usbutils
+parted
+dosfstools
+ntfs-3g
+btrfs-progs
 curl
 ca-certificates
 gnupg
@@ -188,3 +233,19 @@ lynx
 whois
 bind9-dnsutils
 netcat-openbsd
+
+# Công cụ lập trình (2026-12-12, theo yêu cầu người dùng)
+git
+build-essential
+golang-go
+nodejs
+npm
+python3-pip
+python3-venv
+python3-tk
+
+# Trình cài lên ổ cứng (core/build/installer)
+calamares
+qt6-wayland
+qml6-module-qtquick
+qml6-module-qtquick-window

@@ -1,5 +1,8 @@
 # M2: build ISO tái lập được và VM test hằng đêm
 
+> 2026-12-13: nền đã chuyển từ Ubuntu `stonking` sang Debian `forky`. Chỗ nào dưới đây ghi
+> snapshot.ubuntu.com thì nay là snapshot.debian.org; xem `docs/BUILD-ISO.md`.
+
 Trạng thái: bản nháp, 13/12/2026. Bổ sung cho [RUST-PLAN.md](RUST-PLAN.md) (mục 5 dòng B1, T1; mục 8; mục 9 dòng M2).
 Viết theo cây làm việc tại commit `19d61f0`, cộng các thay đổi chưa commit ở `typhon-build.sh` và danh sách gói lúc đọc.
 

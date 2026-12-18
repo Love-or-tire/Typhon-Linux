@@ -47,7 +47,7 @@ jobs:
 
   deb:
     runs-on: ubuntu-latest
-    container: ubuntu:26.10@sha256:29ac5e68db830ab61b7d77c1ffdb78c73f0631de88a5d77bf4399868f64f38dd
+    container: debian:forky@sha256:f3671d5a279b1ae356c7318ce6cdb84c600c2063d708ee97d3cce607bebfb85a
     timeout-minutes: 60
     env:
       DEBIAN_FRONTEND: noninteractive
@@ -82,16 +82,25 @@ jobs:
 
   iso:
     needs: [scripts, deb]
+    # GitHub's runner is only the host: GRUB, squashfs-tools and debootstrap come from Debian.
     runs-on: ubuntu-latest
+    container:
+      image: debian:forky@sha256:f3671d5a279b1ae356c7318ce6cdb84c600c2063d708ee97d3cce607bebfb85a
+      options: --privileged
+      volumes: ["/:/host", "/mnt:/mnt"]
     timeout-minutes: 150
     steps:
+      - name: Tools
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends git ca-certificates curl build-essential rustup
+
       - uses: actions/checkout@v4
 
       - name: Free disk space
         run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/local/.ghcup \
-                      /opt/hostedtoolcache/CodeQL /usr/share/swift
-          sudo docker image prune -af >/dev/null 2>&1 || true
+          rm -rf /host/usr/share/dotnet /host/opt/ghc /host/usr/local/lib/android \
+                 /host/usr/local/.ghcup /host/opt/hostedtoolcache/CodeQL /host/usr/share/swift
           df -h / /mnt
 
       - uses: actions/download-artifact@v4
@@ -115,10 +124,9 @@ jobs:
           if [ "$(df --output=avail -BG /mnt | tail -n 1 | tr -dc 0-9)" -ge 30 ]; then work=/mnt/typhon-build; fi
           echo "work dir: $work"
           deb=$(ls "$PWD"/deb/typhon-desktop_*.deb | head -n 1)
-          sudo env TYPHON_DESKTOP_DEB="$deb" TYPHON_WORK_DIR="$work" TYPHON_OUT_DIR="$PWD/out" \
+          TYPHON_DESKTOP_DEB="$deb" TYPHON_WORK_DIR="$work" TYPHON_OUT_DIR="$PWD/out" \
             bash core/build/scripts/typhon-build.sh
-          sudo rm -rf "$work"
-          sudo chown -R "$(id -u):$(id -g)" out
+          rm -rf "$work"
 
       - name: Split into parts
         run: |
@@ -151,8 +159,17 @@ jobs:
   reproducible:
     needs: iso
     runs-on: ubuntu-latest
+    container:
+      image: debian:forky@sha256:f3671d5a279b1ae356c7318ce6cdb84c600c2063d708ee97d3cce607bebfb85a
+      options: --privileged
+      volumes: ["/mnt:/mnt"]
     timeout-minutes: 120
     steps:
+      - name: Tools
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends git ca-certificates curl build-essential rustup
+
       - uses: actions/checkout@v4
 
       - uses: actions/download-artifact@v4
@@ -171,7 +188,7 @@ jobs:
           work=/var/tmp/typhon-build
           if [ "$(df --output=avail -BG /mnt | tail -n 1 | tr -dc 0-9)" -ge 20 ]; then work=/mnt/typhon-build; fi
           deb=$(ls "$PWD"/deb/typhon-desktop_*.deb | head -n 1)
-          sudo env TYPHON_DESKTOP_DEB="$deb" TYPHON_WORK_DIR="$work" TYPHON_OUT_DIR="$PWD/second" \
+          TYPHON_DESKTOP_DEB="$deb" TYPHON_WORK_DIR="$work" TYPHON_OUT_DIR="$PWD/second" \
             TYPHON_MANIFEST_ONLY=1 bash core/build/scripts/typhon-build.sh
 
       - name: Compare the manifests

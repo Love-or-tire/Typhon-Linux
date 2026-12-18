@@ -1,5 +1,5 @@
 # The one place that says which Rust builds Typhon (RUST-PLAN M2, D5). CI reads the channel from
-# here. 1.93.1 is also the rustc Ubuntu 26.10 ships, so builds without rustup use the same compiler.
+# here.
 [toolchain]
 channel = "1.93.1"
 profile = "minimal"

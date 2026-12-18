@@ -10,6 +10,12 @@ if [ "$(id -u)" -ne 0 ]; then
   exit 1
 fi
 
+# The ISO is a copy of this system, so an Ubuntu host would give an Ubuntu ISO.
+if grep -qs '^Origin: Ubuntu' /var/lib/apt/lists/*InRelease; then
+  echo "LỖI: máy này dùng kho Ubuntu. Typhon dựng trên Debian: dùng typhon-build.sh" >&2
+  exit 1
+fi
+
 # The build tree is the folder above this script, so any user (or CI) can build.
 BUILD_SRC="$(cd "$(dirname "$0")/.." && pwd)"
 SIGN_USER="${SUDO_USER:-root}"
@@ -21,15 +27,15 @@ TYPHON_VERSION="${TYPHON_VERSION:-1.0.1}"
 ISO_NAME="typhon-$TYPHON_VERSION-amd64.iso"
 VOLID="TYPHON_${TYPHON_VERSION//./_}"
 
-mkdir -p "$ROOTFS" "$ISO_DIR/casper" "$ISO_DIR/boot/grub" "$OUT_DIR"
+mkdir -p "$ROOTFS" "$ISO_DIR/live" "$ISO_DIR/boot/grub" "$OUT_DIR"
 # Shared rootfs steps (identity, typhon-desktop, icons, live hygiene, squashfs, GRUB menu).
 # shellcheck source=lib-typhon-rootfs.sh
 . "$BUILD_SRC/scripts/lib-typhon-rootfs.sh"
 
 echo "=== [1/7] Kiểm tra công cụ build ISO ==="
 apt-get update -qq
-apt-get install -y --no-install-recommends squashfs-tools xorriso mtools grub-efi-amd64-bin grub-pc-bin grub-common ovmf casper 2>/dev/null || \
-  apt-get install -y --no-install-recommends squashfs-tools xorriso mtools grub-efi-amd64-bin grub-pc-bin grub-common casper
+apt-get install -y --no-install-recommends squashfs-tools xorriso mtools grub-efi-amd64-bin grub-pc-bin grub-common ovmf live-boot live-config live-config-systemd user-setup 2>/dev/null || \
+  apt-get install -y --no-install-recommends squashfs-tools xorriso mtools grub-efi-amd64-bin grub-pc-bin grub-common live-boot live-config live-config-systemd user-setup
 
 echo "=== [2/7] Tạo bản sao sạch hệ thống vào chroot (không đụng máy thật) ==="
 rsync -aHAX --delete \
@@ -67,8 +73,8 @@ install -Dm644 "$BUILD_SRC/assets/typhon-wallpaper.png" "$ROOTFS/usr/share/backg
 
 # AdGuard DNS + Chrome uBlock Origin Lite Policy
 install -Dm644 "$BUILD_SRC/configs/99-typhon-adblock.conf" "$ROOTFS/etc/systemd/resolved.conf.d/99-typhon-adblock.conf"
-rm -f "$ROOTFS/etc/systemd/resolved.conf.d/95-ubuntu-macos-dns.conf"
 install -Dm644 "$BUILD_SRC/configs/95-typhon-adblock.json" "$ROOTFS/etc/opt/chrome/policies/managed/95-typhon-adblock.json"
+install -Dm644 "$BUILD_SRC/configs/chrome-policies/typhon.json" "$ROOTFS/etc/opt/chrome/policies/managed/typhon.json"
 
 # Exclusive Typhon Boot Animation (Plymouth)
 rm -rf "$ROOTFS/usr/share/plymouth/themes/typhon-boot"
@@ -124,15 +130,52 @@ typhon_desktop_entries
 if [ -f "$ROOTFS/etc/systemd/system/macos-hw-power-boot.service" ]; then
   mv "$ROOTFS/etc/systemd/system/macos-hw-power-boot.service" "$ROOTFS/etc/systemd/system/typhon-power-boot.service"
 fi
-if [ -f "$ROOTFS/etc/systemd/system/ubuntu-macos-sleep-wakeups.service" ]; then
-  mv "$ROOTFS/etc/systemd/system/ubuntu-macos-sleep-wakeups.service" "$ROOTFS/etc/systemd/system/typhon-sleep-wakeups.service"
-fi
 
 # Pseudo filesystems for the chroot. Mounted here already because installing the typhon-desktop
 # package below runs its maintainer scripts inside the chroot.
 typhon_chroot_mount
 trap cleanup_mounts EXIT
 
+# Dock pins Nautilus, Settings and Chrome. The rootfs is a copy of this host, which has none of
+# them, so install them into the chroot. Any failure stops the build (set -e).
+in_chroot() { chroot "$ROOTFS" env DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8 "$@"; }
+# DNS inside the chroot: on WSL the host resolv.conf links into /mnt/wsl, which does not exist in
+# the chroot, so apt failed to resolve the mirror. Use a real copy for the apt steps.
+RESOLV_LINK="$(readlink "$ROOTFS/etc/resolv.conf" || true)"
+rm -f "$ROOTFS/etc/resolv.conf"
+cp -L /etc/resolv.conf "$ROOTFS/etc/resolv.conf" 2>/dev/null || true
+grep -q '^nameserver' "$ROOTFS/etc/resolv.conf" 2>/dev/null || \
+  printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > "$ROOTFS/etc/resolv.conf"
+in_chroot apt-get update
+in_chroot apt-get install -y --no-install-recommends nautilus gnome-control-center yaru-theme-gtk
+
+# Chrome from Google's repository (same source as typhon-build.sh). Policy 95-typhon-adblock.json
+# force-installs uBlock Origin Lite into it.
+mkdir -p "$ROOTFS/usr/share/keyrings" "$ROOTFS/etc/apt/sources.list.d"
+curl -fsSL --retry 3 https://dl.google.com/linux/linux_signing_key.pub \
+  -o "$ROOTFS/usr/share/keyrings/google-chrome.asc"
+printf 'Types: deb\nURIs: https://dl.google.com/linux/chrome/deb/\nSuites: stable\nComponents: main\nArchitectures: amd64\nSigned-By: /usr/share/keyrings/google-chrome.asc\n' \
+  > "$ROOTFS/etc/apt/sources.list.d/google-chrome.sources"
+in_chroot apt-get update
+in_chroot apt-get install -y --no-install-recommends google-chrome-stable
+# Chrome's postinst adds its own .list for the same repository; keep one source.
+rm -f "$ROOTFS/etc/apt/sources.list.d/google-chrome.list"
+
+# The live ISO needs a kernel and initrd. WSL has no /boot kernel (it boots Windows' kernel), so
+# the chroot has none. linux-image-amd64 is signed by Debian and gives a Secure Boot kernel.
+in_chroot apt-get install -y --no-install-recommends linux-image-amd64
+ls "$ROOTFS"/boot/vmlinuz-*-amd64 >/dev/null 2>&1 || { echo "LỖI: chưa có kernel Debian trong chroot" >&2; exit 1; }
+ls "$ROOTFS"/boot/initrd.img-*-amd64 >/dev/null 2>&1 || { echo "LỖI: chưa có initrd Debian trong chroot" >&2; exit 1; }
+
+# Put the original resolv.conf link back (same as typhon-build.sh).
+rm -f "$ROOTFS/etc/resolv.conf"
+if [ -n "$RESOLV_LINK" ]; then
+  ln -s "$RESOLV_LINK" "$ROOTFS/etc/resolv.conf"
+else
+  ln -s ../run/systemd/resolve/stub-resolv.conf "$ROOTFS/etc/resolv.conf"
+fi
+
+typhon_vendor_art
 typhon_ext_vars
 TYPHON_DESKTOP_DEB="${TYPHON_DESKTOP_DEB:-}"
 
@@ -180,6 +223,7 @@ typhon_check_image strict
 
 # Without the package: default user skeleton auto-enables the AirDrop ByHand user service (1.0.0).
 if [ -z "$TYPHON_DESKTOP_DEB" ]; then
+  mkdir -p "$ROOTFS/etc/skel/.config/systemd/user"
   cat > "$ROOTFS/etc/skel/.config/systemd/user/airdrop-byhand.service" <<'EOF'
 [Unit]
 Description=Typhon AirDrop ByHand Daemon (Rust)
@@ -199,7 +243,8 @@ EOF
   ln -sf ../airdrop-byhand.service "$ROOTFS/etc/skel/.config/systemd/user/graphical-session.target.wants/airdrop-byhand.service"
 fi
 
-typhon_whitesur_icons
+# No WhiteSur icon theme in this image (imitation-style theme; it ships third-party logos).
+# The default icon theme is Adwaita, pulled in by gnome-control-center and nautilus above.
 
 echo "=== [4/7] Chroot: Gỡ toàn bộ app bảo mật & chỉnh sửa chuyên nghiệp, cập nhật Plymouth & initramfs ==="
 
@@ -233,21 +278,21 @@ mv "$KERNEL.signed" "$KERNEL"
 install -Dm644 "$KEY_DIR/typhon-mok.der" "$ISO_DIR/typhon-mok.der"
 install -Dm644 "$KEY_DIR/typhon-mok.der" "$ROOTFS/usr/share/typhon/typhon-mok.der"
 
-# With Secure Boot on, firmware trusts only Microsoft-signed shim -> Canonical-signed GRUB ->
-# a kernel signed by Canonical or an enrolled MOK. A fresh PC has no Typhon MOK yet, so the
-# live ISO boots Ubuntu's signed generic kernel when one is installed; the installed system
+# With Secure Boot on, firmware trusts only Microsoft-signed shim -> Debian-signed GRUB ->
+# a kernel signed by Debian or an enrolled MOK. A fresh PC has no Typhon MOK yet, so the
+# live ISO boots Debian's signed kernel when one is installed; the installed system
 # keeps the MOK-signed Typhon kernel above.
 LIVE_KERNEL="$KERNEL"; LIVE_INITRD="$INITRD"
 if [ "${TYPHON_SECUREBOOT:-0}" = 1 ]; then
-  GENERIC=$(ls -1 "$ROOTFS"/boot/vmlinuz-*-generic 2>/dev/null | sort -V | tail -n 1 || true)
-  if [ -n "$GENERIC" ] && [ -f "$ROOTFS/boot/initrd.img-${GENERIC##*/vmlinuz-}" ]; then
-    LIVE_KERNEL="$GENERIC"; LIVE_INITRD="$ROOTFS/boot/initrd.img-${GENERIC##*/vmlinuz-}"
+  SIGNED=$(ls -1 "$ROOTFS"/boot/vmlinuz-*-amd64 2>/dev/null | sort -V | tail -n 1 || true)
+  if [ -n "$SIGNED" ] && [ -f "$ROOTFS/boot/initrd.img-${SIGNED##*/vmlinuz-}" ]; then
+    LIVE_KERNEL="$SIGNED"; LIVE_INITRD="$ROOTFS/boot/initrd.img-${SIGNED##*/vmlinuz-}"
   else
-    echo "CẢNH BÁO: không có kernel generic đã ký; ISO chỉ boot Secure Boot khi đã enroll typhon-mok.der" >&2
+    echo "CẢNH BÁO: không có kernel Debian đã ký; ISO chỉ boot Secure Boot khi đã enroll typhon-mok.der" >&2
   fi
 fi
-cp "$LIVE_KERNEL" "$ISO_DIR/casper/vmlinuz"
-cp "$LIVE_INITRD" "$ISO_DIR/casper/initrd"
+cp "$LIVE_KERNEL" "$ISO_DIR/live/vmlinuz"
+cp "$LIVE_INITRD" "$ISO_DIR/live/initrd"
 
 # Signed GRUB finds the ISO by this file; the 1.0.0 ISO had it, the script did not.
 mkdir -p "$ISO_DIR/.disk"
@@ -262,7 +307,7 @@ echo "=== [6/7] Tạo file ISO boot UEFI + BIOS ($ISO_NAME) ==="
 if [ "${TYPHON_SECUREBOOT:-0}" != 1 ]; then
   grub-mkrescue -o "$OUT_DIR/$ISO_NAME" "$ISO_DIR" -- -volid "$VOLID"
 else
-  # Secure Boot ISO: shim (Microsoft-signed) + Canonical-signed GRUB in the EFI image,
+  # Secure Boot ISO: shim (Microsoft-signed) + Debian-signed GRUB in the EFI image,
   # GRUB BIOS core for legacy boot, hybrid so it also works written to a USB stick.
   apt-get install -y --no-install-recommends shim-signed grub-efi-amd64-signed grub-pc-bin dosfstools mtools xorriso
   pick() { for f in "$@"; do [ -f "$f" ] && { echo "$f"; return; }; done; echo "Thiếu: $*" >&2; exit 1; }
@@ -273,13 +318,13 @@ else
   EFI_IMG="$WORK_DIR/efiboot.img"
   rm -f "$EFI_IMG"
   mkfs.vfat -C "$EFI_IMG" 10240 >/dev/null
-  mmd -i "$EFI_IMG" ::/EFI ::/EFI/BOOT ::/EFI/ubuntu
+  mmd -i "$EFI_IMG" ::/EFI ::/EFI/BOOT ::/EFI/debian
   mcopy -i "$EFI_IMG" "$SHIM" ::/EFI/BOOT/BOOTX64.EFI
   mcopy -i "$EFI_IMG" "$SGRUB" ::/EFI/BOOT/grubx64.efi
   mcopy -i "$EFI_IMG" "$MOKMGR" ::/EFI/BOOT/mmx64.efi
-  # Fallback in case the signed GRUB looks under /EFI/ubuntu for its first config.
+  # Fallback in case the signed GRUB looks under /EFI/debian for its first config.
   printf 'search --no-floppy --set=root --file /.disk/info\nset prefix=($root)/boot/grub\nconfigfile $prefix/grub.cfg\n' > "$WORK_DIR/efi-grub.cfg"
-  mcopy -i "$EFI_IMG" "$WORK_DIR/efi-grub.cfg" ::/EFI/ubuntu/grub.cfg
+  mcopy -i "$EFI_IMG" "$WORK_DIR/efi-grub.cfg" ::/EFI/debian/grub.cfg
   mcopy -i "$EFI_IMG" "$WORK_DIR/efi-grub.cfg" ::/EFI/BOOT/grub.cfg
 
   grub-mkstandalone -O i386-pc --format=i386-pc --install-modules="linux normal iso9660 biosdisk search part_msdos part_gpt all_video" \

@@ -3,12 +3,19 @@
 # running system) and typhon-build.sh (debootstrap from a package list). Not run on its own.
 # The caller sets: BUILD_SRC (core/build), ROOTFS, ISO_DIR, WORK_DIR, TYPHON_VERSION.
 
+# typhon_divert <file>: package updates leave the Typhon version of a packaged file alone.
+typhon_divert() {
+  chroot "$ROOTFS" dpkg-divert --local --rename --divert "$1.distrib" --add "$1"
+}
+
 # Branding and OS identity: os-release, hostname, issue, lsb-release, GRUB defaults, motd.
 typhon_rootfs_identity() {
-  install -Dm644 "$BUILD_SRC/configs/os-release" "$ROOTFS/etc/os-release"
+  # base-files owns os-release and would put Debian's name back with its next update.
+  typhon_divert /usr/lib/os-release
   install -Dm644 "$BUILD_SRC/configs/os-release" "$ROOTFS/usr/lib/os-release"
   sed -i "s/^\(PRETTY_NAME=\"Typhon \|VERSION_ID=\"\|VERSION=\"\)[0-9.]*/\1$TYPHON_VERSION/" \
-    "$ROOTFS/etc/os-release" "$ROOTFS/usr/lib/os-release"
+    "$ROOTFS/usr/lib/os-release"
+  ln -sf ../usr/lib/os-release "$ROOTFS/etc/os-release"
   echo "typhon" > "$ROOTFS/etc/hostname"
   # Everything the user reads says Typhon: login banner, lsb_release, the GRUB menu.
   printf 'Typhon %s \\n \\l\n\n' "$TYPHON_VERSION" > "$ROOTFS/etc/issue"
@@ -16,7 +23,7 @@ typhon_rootfs_identity() {
   cat > "$ROOTFS/etc/lsb-release" <<EOF
 DISTRIB_ID=Typhon
 DISTRIB_RELEASE=$TYPHON_VERSION
-DISTRIB_CODENAME=stonking
+DISTRIB_CODENAME=$(sed -n 's/^VERSION_CODENAME=//p' "$BUILD_SRC/configs/os-release")
 DISTRIB_DESCRIPTION="Typhon $TYPHON_VERSION"
 EOF
   if [ -f "$ROOTFS/etc/default/grub" ]; then
@@ -26,9 +33,47 @@ EOF
     sed -i '/^#\?GRUB_DISABLE_OS_PROBER=/d; /^GRUB_TIMEOUT_STYLE=/d; /^GRUB_TIMEOUT=/d' "$ROOTFS/etc/default/grub"
     printf 'GRUB_DISABLE_OS_PROBER=false\nGRUB_TIMEOUT_STYLE=menu\nGRUB_TIMEOUT=5\n' >> "$ROOTFS/etc/default/grub"
   fi
-  # Ubuntu's message-of-the-day news and ads have no place on Typhon.
-  rm -f "$ROOTFS/etc/update-motd.d/10-help-text" "$ROOTFS/etc/update-motd.d/50-motd-news" \
-        "$ROOTFS/etc/update-motd.d/91-contract-ua-esm-status"
+  # No message of the day: the stock one introduces another distribution.
+  : > "$ROOTFS/etc/motd"
+  rm -f "$ROOTFS/etc/update-motd.d/10-uname"
+}
+
+# Typhon's logo where GDM, Plymouth and the apps show the distribution's, and no Debian wallpapers
+# in Settings. GNOME Settings depends on desktop-base, so that package stays. The chroot needs
+# python3-pil. Package updates keep all of this.
+typhon_vendor_art() {
+  local logo=/usr/share/icons/hicolor/512x512/apps/typhon-logo.png f
+  if [ ! -f "$ROOTFS$logo" ]; then
+    echo "CẢNH BÁO: thiếu logo Typhon, màn hình đăng nhập giữ logo Debian" >&2
+    return 0
+  fi
+  typhon_divert /usr/share/plymouth/debian-logo.png
+  for f in "$ROOTFS"/usr/share/gnome-background-properties/debian-*.xml; do
+    if [ -f "$f" ]; then typhon_divert "${f#"$ROOTFS"}"; fi
+  done
+  chroot "$ROOTFS" python3 - "$logo" <<'PY_EOF'
+import base64, sys
+from pathlib import Path
+from PIL import Image
+
+source = Path(sys.argv[1])
+logo = Image.open(source).convert("RGBA")
+out = Path("/usr/share/typhon/vendor-logos")
+out.mkdir(parents=True, exist_ok=True)
+svg = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><image width="512" height="512" '
+    f'href="data:image/png;base64,{base64.b64encode(source.read_bytes()).decode()}"/></svg>\n'
+)
+# The names desktop-base uses.
+for name in ("logo", "logo-text", "logo-text-version"):
+    for size in (64, 128, 256):
+        logo.resize((size, size), Image.LANCZOS).save(out / f"{name}-{size}.png")
+    (out / f"{name}.svg").write_text(svg)
+logo.resize((128, 128), Image.LANCZOS).save("/usr/share/plymouth/debian-logo.png")
+PY_EOF
+  chroot "$ROOTFS" update-alternatives --install /usr/share/images/vendor-logos vendor-logos \
+    /usr/share/typhon/vendor-logos 100
+  chroot "$ROOTFS" update-alternatives --set vendor-logos /usr/share/typhon/vendor-logos
 }
 
 # Menu entries for the Typhon apps (files installed by the caller or by typhon-desktop).
@@ -247,32 +292,32 @@ if command -v dconf >/dev/null && [ -d /etc/dconf/db/local.d ]; then
 fi
 
 # The build machine's own accounts (1.0.0 shipped "typhon", uid 1002, with no home) must not
-# ship. casper's adduser skips a user that already exists, so the live user never got a home
+# ship. live-config skips a user that already exists, so the live user would get no home
 # from /etc/skel: no Desktop, no GTK theme files, no per-user services.
 for u in $(awk -F: '$3 >= 1000 && $3 < 60000 {print $1}' /etc/passwd); do
   userdel -f "$u" || true
 done
 rm -f /var/lib/AccountsService/users/* /var/lib/AccountsService/icons/*
-# casper's 15autologin only fills in the commented defaults; installs must not log in a deleted user.
-if [ -f /etc/gdm3/custom.conf ]; then
-  sed -i -E 's/^AutomaticLoginEnable *=.*/#  AutomaticLoginEnable = true/; s/^AutomaticLogin *=.*/#  AutomaticLogin = user1/' /etc/gdm3/custom.conf
+# live-config turns autologin on in the live session; installs must not log in a deleted user.
+if [ -f /etc/gdm3/daemon.conf ]; then
+  sed -i -E 's/^AutomaticLoginEnable *=.*/#  AutomaticLoginEnable = true/; s/^AutomaticLogin *=.*/#  AutomaticLogin = user1/' /etc/gdm3/daemon.conf
 fi
 
 # The live session runs from a RAM overlay. Indexers, updaters, telemetry, tuning made for the
 # build laptop and VPN/VM daemons only slow it down, so they wait until Typhon is installed.
 LIVE_OFF_SYSTEM=(
-  kdump-tools.service grub-initrd-fallback.service apport.service
+  kdump-tools.service
   tyhelp-telemetry.timer typhon-adshield-update.timer
   apt-daily.timer apt-daily-upgrade.timer unattended-upgrades.service fwupd-refresh.timer
-  man-db.timer update-notifier-download.timer update-notifier-motd.timer motd-news.timer ua-timer.timer
+  man-db.timer
   anacron.service anacron.timer dpkg-db-backup.timer sysstat.service
   tor.service openvpn.service qemu-kvm.service
   typhon-power-boot.service typhon-sleep-wakeups.service dell-ac-bypass-charge.service typhon-share-ble.service
 )
-LIVE_OFF_USER=(localsearch-3.service ubuntu-insights-collect.timer ubuntu-insights-upload.timer)
+LIVE_OFF_USER=(localsearch-3.service)
 live_off() {
   mkdir -p "$1/$2.d"
-  printf '[Unit]\n# Typhon live session: start only on an installed system.\nConditionKernelCommandLine=!boot=casper\n' \
+  printf '[Unit]\n# Typhon live session: start only on an installed system.\nConditionKernelCommandLine=!boot=live\n' \
     > "$1/$2.d/typhon-live.conf"
 }
 for u in "${LIVE_OFF_SYSTEM[@]}"; do live_off /etc/systemd/system "$u"; done
@@ -284,10 +329,6 @@ if [ ! -f /etc/sssd/sssd.conf ]; then
   rm -rf /etc/systemd/system/sssd.service.wants
   rm -f /etc/systemd/system/multi-user.target.wants/sssd.service
 fi
-# Units that start snaps (/snap is not shipped) fail at every boot and every login.
-rm -f /etc/systemd/system/snap.* /etc/systemd/system/*.wants/snap.* \
-      /etc/systemd/user/snap.* /etc/systemd/user/*.wants/snap.*
-
 # Plymouth must never hold the screen forever: if nothing has taken it over 120 s after the
 # animation started (GDM failed, a unit hangs), close it so the text console shows why.
 cat > /etc/systemd/system/typhon-plymouth-watchdog.service <<'UNIT'
@@ -317,12 +358,9 @@ printf '[Service]\nTimeoutStartSec=60s\n' > /etc/systemd/system/plymouth-quit-wa
 # Activate Typhon Plymouth boot animation as default. Its images are not in git; without the
 # theme the distribution's spinner (or text) theme stays.
 if [ -f /usr/share/plymouth/themes/typhon-boot/typhon-boot.plymouth ]; then
-  update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth \
-    /usr/share/plymouth/themes/typhon-boot/typhon-boot.plymouth 200
-  update-alternatives --set default.plymouth \
-    /usr/share/plymouth/themes/typhon-boot/typhon-boot.plymouth
+  plymouth-set-default-theme typhon-boot
 else
-  echo "CẢNH BÁO: không có theme Plymouth typhon-boot, giữ theme: $(readlink -f /usr/share/plymouth/themes/default.plymouth 2>/dev/null || echo none)" >&2
+  echo "CẢNH BÁO: không có theme Plymouth typhon-boot, giữ theme: $(plymouth-set-default-theme 2>/dev/null || echo none)" >&2
 fi
 
 # Every install must get its own SSH host keys, not the build machine's.
@@ -343,30 +381,27 @@ WantedBy=multi-user.target
 UNIT
 mkdir -p /etc/systemd/system/multi-user.target.wants
 ln -sf ../typhon-ssh-hostkeys.service /etc/systemd/system/multi-user.target.wants/typhon-ssh-hostkeys.service
-# The live-session sudo rule must not reach installed systems (casper adds its own at live boot).
+# The live-session sudo rule must not reach installed systems (live-config adds its own).
 rm -f /etc/sudoers.d/typhon-live
-# Snap mount units from the build machine, without their .snap files, fail at every boot.
-rm -f /etc/systemd/system/snap-*.mount /etc/systemd/system/*.wants/snap-*.mount
-rm -f /etc/apt/sources.list.d/*.curtin.orig
 
 # Clean machine-id & personal logs for release
 truncate -s 0 /etc/machine-id
 rm -f /var/lib/dbus/machine-id
 rm -rf /var/log/journal/* /tmp/*
 
-# Regenerate initramfs with casper & typhon-boot Plymouth theme
+# Regenerate initramfs with live-boot & typhon-boot Plymouth theme
 update-initramfs -u -k all
 CHROOT_EOF
 }
 
-# casper/filesystem.squashfs (zstd) and casper/filesystem.size.
+# live/filesystem.squashfs (zstd) and live/filesystem.size.
 typhon_make_squashfs() {
-  mksquashfs "$ROOTFS" "$ISO_DIR/casper/filesystem.squashfs" \
+  mksquashfs "$ROOTFS" "$ISO_DIR/live/filesystem.squashfs" \
     -comp zstd -Xcompression-level 12 -b 1M -noappend -processors "$(nproc)"
-  printf "%s" "$(du -sx --block-size=1 "$ROOTFS" | cut -f1)" > "$ISO_DIR/casper/filesystem.size"
+  printf "%s" "$(du -sx --block-size=1 "$ROOTFS" | cut -f1)" > "$ISO_DIR/live/filesystem.size"
 }
 
-# md5sum.txt at the ISO root, read by casper-md5check at live boot (it fails without it).
+# md5sum.txt at the ISO root, to check a written USB stick.
 typhon_write_md5sums() {
   (cd "$ISO_DIR" && find . -type f ! -name md5sum.txt ! -name boot.catalog -print0 | sort -z |
     xargs -0 md5sum > md5sum.txt)
@@ -382,24 +417,24 @@ set timeout=3
 set default=0
 
 menuentry "Khởi động Typhon @TYPHON_VERSION@" {
-    linux /casper/vmlinuz boot=casper quiet splash ---
-    initrd /casper/initrd
+    linux /live/vmlinuz boot=live components quiet splash
+    initrd /live/initrd
 }
 
 menuentry "Typhon @TYPHON_VERSION@ (Chế độ đồ họa an toàn)" {
-    linux /casper/vmlinuz boot=casper nomodeset quiet plymouth.enable=0 ---
-    initrd /casper/initrd
+    linux /live/vmlinuz boot=live components nomodeset quiet plymouth.enable=0
+    initrd /live/initrd
 }
 
 # No boot animation, every boot message on screen: use this when boot hangs on the logo.
 menuentry "Typhon @TYPHON_VERSION@ (Chẩn đoán khởi động, hiện log)" {
-    linux /casper/vmlinuz boot=casper plymouth.enable=0 systemd.show_status=1 ---
-    initrd /casper/initrd
+    linux /live/vmlinuz boot=live components plymouth.enable=0 systemd.show_status=1
+    initrd /live/initrd
 }
 
 menuentry "Typhon @TYPHON_VERSION@ - TyHelp Recovery Console (Root Repair)" {
-    linux /casper/vmlinuz boot=casper systemd.unit=rescue.target ---
-    initrd /casper/initrd
+    linux /live/vmlinuz boot=live components systemd.unit=rescue.target
+    initrd /live/initrd
 }
 
 # Other systems on this PC: each entry appears only if its boot loader is found.
@@ -413,10 +448,10 @@ if [ "$grub_platform" = "efi" ]; then
       chainloader /EFI/Microsoft/Boot/bootmgfw.efi
     }
   fi
-  if search --no-floppy --set=lnxroot --file /EFI/ubuntu/shimx64.efi; then
+  if search --no-floppy --set=lnxroot --file /EFI/debian/shimx64.efi; then
     menuentry "Typhon / Linux installed on this PC" {
-      search --no-floppy --set=root --file /EFI/ubuntu/shimx64.efi
-      chainloader /EFI/ubuntu/shimx64.efi
+      search --no-floppy --set=root --file /EFI/debian/shimx64.efi
+      chainloader /EFI/debian/shimx64.efi
     }
   fi
   menuentry "UEFI Firmware Settings (BIOS)" {

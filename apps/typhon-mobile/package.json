@@ -1,0 +1,25 @@
+{
+  "name": "typhon-control",
+  "version": "1.0.1",
+  "main": "node_modules/expo/AppEntry.js",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "build:android": "eas build --platform android --local",
+    "build": "eas build --platform all"
+  },
+  "dependencies": {
+    "react": "^18.2.0",
+    "react-native": "^0.73.0",
+    "expo": "^51.0.0",
+    "expo-camera": "^14.0.0",
+    "react-native-qrcode-scanner": "^1.4.1",
+    "@react-native-camera/camera": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.2.0",
+    "@types/react-native": "^0.73.0",
+    "typescript": "^5.0.0"
+  }
+}

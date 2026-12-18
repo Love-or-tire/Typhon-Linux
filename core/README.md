@@ -1,6 +1,6 @@
 # Typhon core
 
-System pieces that run on top of the Ubuntu 26.10 / GNOME base of Typhon Linux.
+System pieces that run on top of the Debian forky / GNOME 51 base of Typhon Linux.
 
 | Folder | What it is | Installed to |
 |---|---|---|

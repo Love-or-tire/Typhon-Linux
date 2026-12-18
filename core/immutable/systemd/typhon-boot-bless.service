@@ -1,0 +1,14 @@
+[Unit]
+Description=Typhon Atomic A/B Boot Health Verification & Slot Blessing
+Documentation=https://github.com/Love-or-tire/Typhon-Linux
+After=graphical.target dbus.service NetworkManager.service
+Requires=graphical.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Verify critical desktop & system services before blessing the newly booted A/B slot
+ExecStart=/usr/libexec/typhon/typhon-ab-ctl bless-current-boot
+
+[Install]
+WantedBy=graphical.target

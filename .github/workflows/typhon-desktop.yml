@@ -1,7 +1,7 @@
 name: typhon-desktop package
 
 # Builds the typhon-desktop .deb (core/packaging/typhon-desktop), runs lintian, installs it on a
-# clean system and checks what it put there. The job runs in ubuntu:rolling, the Ubuntu release
+# clean system and checks what it put there. The job runs in debian:forky, the Debian release
 # the ISO is based on, so GNOME Shell, GTK 4 and the dock schema match the image.
 on:
   push:
@@ -30,7 +30,7 @@ permissions:
 jobs:
   deb:
     runs-on: ubuntu-latest
-    container: ubuntu:26.10@sha256:29ac5e68db830ab61b7d77c1ffdb78c73f0631de88a5d77bf4399868f64f38dd
+    container: debian:forky@sha256:f3671d5a279b1ae356c7318ce6cdb84c600c2063d708ee97d3cce607bebfb85a
     timeout-minutes: 60
     env:
       DEBIAN_FRONTEND: noninteractive
@@ -102,8 +102,6 @@ jobs:
           enabled="$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell enabled-extensions)"
           echo "enabled-extensions: $enabled"
           case "$enabled" in *typhon-dock@typhon.os*) ;; *) fail "override not applied to org.gnome.shell" ;; esac
-          disabled="$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell disabled-extensions)"
-          case "$disabled" in *ubuntu-dock@ubuntu.com*) ;; *) fail "ubuntu-dock is not disabled" ;; esac
           pos="$(GSETTINGS_BACKEND=memory gsettings get org.gnome.shell.extensions.dash-to-dock dock-position)"
           [ "$pos" = "'BOTTOM'" ] || fail "dash-to-dock dock-position is $pos"
           # typhon-user-theme's own schema defaults the shell theme to WhiteSur-Dark-red.

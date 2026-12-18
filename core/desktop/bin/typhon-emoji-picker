@@ -1,0 +1,907 @@
+#!/usr/bin/env python3
+"""
+Typhon Emoji & Symbols Picker (Super + .)
+Khung chọn Emoji, Ký tự đặc biệt và Kaomoji kiểu Windows 11 / macOS cho Typhon OS.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import unicodedata
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk
+
+RECENT_FILE = os.path.expanduser("~/.cache/typhon-emoji-recent.json")
+MAX_RECENT = 36
+
+# Danh mục Emoji: (char, category, keywords)
+EMOJI_DATA = [
+    # Cảm xúc (smileys)
+    ("😀", "smileys", "cuoi vui smile grin happy"),
+    ("😃", "smileys", "cuoi vui smile happy"),
+    ("😄", "smileys", "cuoi tuoi smile laugh"),
+    ("😁", "smileys", "cuoi nhe rang grin"),
+    ("😆", "smileys", "cuoi haha laugh xd"),
+    ("😅", "smileys", "cuoi guong mo hoi sweat smile"),
+    ("🤣", "smileys", "cuoi lan lon rofl haha"),
+    ("😂", "smileys", "cuoi ra nuoc mat joy haha lol"),
+    ("🙂", "smileys", "cuoi nhe slight smile"),
+    ("🙃", "smileys", "nguoc upside down"),
+    ("😉", "smileys", "nhay mat wink"),
+    ("😊", "smileys", "cuoi hien blush happy"),
+    ("😇", "smileys", "thien than angel innocent"),
+    ("🥰", "smileys", "yeu thuong love hearts"),
+    ("😍", "smileys", "me man heart eyes love"),
+    ("🤩", "smileys", "ngo ngang star struck wow"),
+    ("😘", "smileys", "hon kiss love"),
+    ("😗", "smileys", "hon kiss"),
+    ("😚", "smileys", "hon kiss blush"),
+    ("😋", "smileys", "ngon yum delicious"),
+    ("😛", "smileys", "le luoi tongue"),
+    ("😜", "smileys", "nhay mat le luoi wink tongue"),
+    ("🤪", "smileys", "dien khung zany crazy"),
+    ("😝", "smileys", "le luoi squinting tongue"),
+    ("🤑", "smileys", "tien money rich"),
+    ("🤗", "smileys", "om hug"),
+    ("🤭", "smileys", "che mieng giggle"),
+    ("🤫", "smileys", "suyt im lang shush quiet"),
+    ("🤔", "smileys", "suy nghi think hmm"),
+    ("🤐", "smileys", "khoa mieng zipper quiet"),
+    ("🤨", "smileys", "nghi ngo raised eyebrow"),
+    ("😐", "smileys", "binh thuong neutral"),
+    ("😑", "smileys", "chan nan expressionless"),
+    ("😶", "smileys", "khong noi no mouth"),
+    ("😏", "smileys", "cuoi deu smirk"),
+    ("😒", "smileys", "chan khong vui unamused"),
+    ("🙄", "smileys", "dao mat eye roll"),
+    ("😬", "smileys", "nhan mat grimace awkward"),
+    ("😮‍💨", "smileys", "tho dai exhale sigh"),
+    ("🤥", "smileys", "noi doi lying"),
+    ("😌", "smileys", "nhe nhom relieved"),
+    ("😔", "smileys", "buon pensive sad"),
+    ("😪", "smileys", "buon ngu sleepy"),
+    ("🤤", "smileys", "chay nuoc mieng drool"),
+    ("😴", "smileys", "ngu sleeping zzz"),
+    ("😷", "smileys", "khau trang mask sick"),
+    ("🤒", "smileys", "sot om thermometer sick"),
+    ("🤕", "smileys", "dau bi thuong bandage"),
+    ("🤢", "smileys", "buon non nauseated"),
+    ("🤮", "smileys", "non vomiting"),
+    ("🤧", "smileys", "hat xi sneeze"),
+    ("🥵", "smileys", "nong hot"),
+    ("🥶", "smileys", "lanh cold freezing"),
+    ("🥴", "smileys", "choang woozy drunk"),
+    ("😵", "smileys", "chong mat dizzy"),
+    ("🤯", "smileys", "no nao mind blown"),
+    ("🤠", "smileys", "cao boi cowboy"),
+    ("🥳", "smileys", "tiec tung party celebrate"),
+    ("🥸", "smileys", "hoa trang disguised"),
+    ("😎", "smileys", "ngau kinh ram cool sunglasses"),
+    ("🤓", "smileys", "mot sach nerd"),
+    ("🧐", "smileys", "soi xet monocle"),
+    ("😕", "smileys", "boi roi confused"),
+    ("😟", "smileys", "lo lang worried"),
+    ("🙁", "smileys", "buon frown sad"),
+    ("😮", "smileys", "ngac nhien open mouth wow"),
+    ("😯", "smileys", "ngac nhien hushed"),
+    ("😲", "smileys", "kinh ngac astonished"),
+    ("😳", "smileys", "ngai do mat flushed"),
+    ("🥺", "smileys", "nan ni pleading cute"),
+    ("😦", "smileys", "ngo ngang frowning"),
+    ("😧", "smileys", "lo au anguished"),
+    ("😨", "smileys", "so hai fearful"),
+    ("😰", "smileys", "lo so mo hoi anxious"),
+    ("😥", "smileys", "buon nhe sad relieved"),
+    ("😢", "smileys", "khoc cry sad"),
+    ("😭", "smileys", "khoc to sob cry"),
+    ("😱", "smileys", "het len scream shock"),
+    ("😖", "smileys", "kho chiu confounded"),
+    ("😣", "smileys", "co gang persevere"),
+    ("😞", "smileys", "that vong disappointed"),
+    ("😓", "smileys", "met moi downcast sweat"),
+    ("😩", "smileys", "met moi weary"),
+    ("😫", "smileys", "kiet suc tired"),
+    ("🥱", "smileys", "ngap yawn sleepy"),
+    ("😤", "smileys", "tuc gian triumph huff"),
+    ("😡", "smileys", "gian du angry mad"),
+    ("😠", "smileys", "tuc angry"),
+    ("🤬", "smileys", "chui the swearing mad"),
+    ("😈", "smileys", "ac quy smiling imp"),
+    ("💀", "smileys", "dau lau skull dead"),
+    ("☠️", "smileys", "dau lau xuong cheo skull crossbones"),
+    ("💩", "smileys", "cuc phan poop"),
+    ("🤡", "smileys", "chu he clown"),
+    ("👻", "smileys", "con ma ghost"),
+    ("👽", "smileys", "nguoi ngoai hanh tinh alien"),
+    ("🤖", "smileys", "robot bot ai"),
+    # Cử chỉ & Bàn tay (hands)
+    ("👋", "hands", "vay tay chao wave hello bye"),
+    ("🤚", "hands", "gio tay raised back hand"),
+    ("🖐️", "hands", "ban tay hand five"),
+    ("✋", "hands", "dung lai stop hand"),
+    ("👌", "hands", "ok chuan"),
+    ("🤌", "hands", "ngon tuyet pinched fingers"),
+    ("🤏", "hands", "mot chut pinching"),
+    ("✌️", "hands", "chien thang peace victory"),
+    ("🤞", "hands", "cau may crossed fingers luck"),
+    ("🤟", "hands", "yeu love you"),
+    ("🤘", "hands", "rock metal"),
+    ("🤙", "hands", "goi dien call me"),
+    ("👈", "hands", "chi trai point left"),
+    ("👉", "hands", "chi phai point right"),
+    ("👆", "hands", "chi len point up"),
+    ("👇", "hands", "chi xuong point down"),
+    ("👍", "hands", "thich like thumbs up ok"),
+    ("👎", "hands", "khong thich dislike thumbs down"),
+    ("✊", "hands", "nam dam fist"),
+    ("👊", "hands", "dam punch"),
+    ("👏", "hands", "vo tay clap bravo"),
+    ("🙌", "hands", "hoan ho raising hands"),
+    ("🤝", "hands", "bat tay handshake"),
+    ("🙏", "hands", "cam on cau nguyen pray thanks"),
+    ("💪", "hands", "khoe manh muscle strong"),
+    ("👀", "hands", "nhin eyes look"),
+    ("🧠", "hands", "nao brain smart"),
+    # Trái tim & Cảm xúc (hearts)
+    ("❤️", "hearts", "tim do yeu heart love red"),
+    ("🧡", "hearts", "tim cam orange heart"),
+    ("💛", "hearts", "tim vang yellow heart"),
+    ("💚", "hearts", "tim xanh la green heart"),
+    ("💙", "hearts", "tim xanh duong blue heart"),
+    ("💜", "hearts", "tim tim purple heart"),
+    ("🖤", "hearts", "tim den black heart"),
+    ("🤍", "hearts", "tim trang white heart"),
+    ("💔", "hearts", "tan vo broken heart"),
+    ("❤️‍🔥", "hearts", "tim lua heart fire"),
+    ("💯", "hearts", "100 diem hundred perfect"),
+    ("💢", "hearts", "tuc gian anger"),
+    ("💥", "hearts", "no boom collision"),
+    ("💫", "hearts", "sao dizzy star"),
+    ("💦", "hearts", "giot nuoc sweat drops"),
+    ("🔥", "hearts", "lua chay hot fire lit"),
+    ("✨", "hearts", "lap lanh sparkles magic"),
+    ("⭐", "hearts", "ngoi sao star"),
+    ("🌟", "hearts", "sao sang glowing star"),
+    ("⚡", "hearts", "set nhanh zap lightning"),
+    ("🎉", "hearts", "phao giay chuc mung party tada"),
+    ("🎊", "hearts", "phao hoa confetti"),
+    ("🎁", "hearts", "qua tang gift present"),
+    ("🏆", "hearts", "cup chien thang trophy win"),
+    ("🎯", "hearts", "muc tieu target bullseye"),
+    # Công nghệ & Công việc (tech)
+    ("💻", "tech", "laptop may tinh computer"),
+    ("🖥️", "tech", "may tinh desktop monitor"),
+    ("📱", "tech", "dien thoai phone mobile"),
+    ("⌨️", "tech", "ban phim keyboard"),
+    ("🖱️", "tech", "chuot mouse"),
+    ("🔒", "tech", "khoa lock security"),
+    ("🔓", "tech", "mo khoa unlock"),
+    ("🔑", "tech", "chia khoa key"),
+    ("⚙️", "tech", "cai dat gear settings"),
+    ("🛠️", "tech", "cong cu tools fix"),
+    ("📌", "tech", "ghim pin"),
+    ("📎", "tech", "kep giay paperclip"),
+    ("📝", "tech", "ghi chu note memo"),
+    ("📁", "tech", "thu muc folder"),
+    ("📅", "tech", "lich calendar"),
+    ("⏰", "tech", "dong ho alarm clock"),
+    ("🔍", "tech", "tim kiem search"),
+    ("💡", "tech", "y tuong bulb idea"),
+    ("🚀", "tech", "ten lua rocket launch"),
+    ("✅", "tech", "tich xanh dung check done ok"),
+    ("❌", "tech", "sai xoa cross no"),
+    ("⚠️", "tech", "canh bao warning"),
+    ("❗", "tech", "chu y exclamation"),
+    ("❓", "tech", "hoi cham question"),
+    ("➕", "tech", "cong plus add"),
+    ("➖", "tech", "tru minus"),
+    ("🎵", "tech", "nhac music note"),
+    ("🎧", "tech", "tai nghe headphones"),
+    ("📷", "tech", "may anh camera photo"),
+    ("🎬", "tech", "video phim movie"),
+    # Đời sống & Thiên nhiên (nature)
+    ("☕", "nature", "ca phe coffee"),
+    ("🍵", "nature", "tra tea"),
+    ("🍺", "nature", "bia beer"),
+    ("🍕", "nature", "pizza"),
+    ("🍜", "nature", "pho mi noodles"),
+    ("🎂", "nature", "banh sinh nhat cake birthday"),
+    ("🌸", "nature", "hoa dao blossom flower"),
+    ("🌹", "nature", "hoa hong rose"),
+    ("☀️", "nature", "mat troi nang sun"),
+    ("🌙", "nature", "mat trang moon"),
+    ("🌧️", "nature", "mua rain"),
+    ("🌈", "nature", "cau vong rainbow"),
+    ("🐶", "nature", "cho dog"),
+    ("🐱", "nature", "meo cat"),
+    ("🐻", "nature", "gau bear"),
+    ("🦊", "nature", "cao fox"),
+    ("🐼", "nature", "gau truc panda"),
+    ("🦋", "nature", "buom butterfly"),
+    ("🇻🇳", "nature", "viet nam vn flag co"),
+]
+
+EMOJI_CATS = [
+    ("all", "Tất cả"),
+    ("smileys", "Cảm xúc"),
+    ("hands", "Cử chỉ"),
+    ("hearts", "Tim & Lửa"),
+    ("tech", "Công việc"),
+    ("nature", "Đời sống"),
+]
+
+SYMBOL_DATA = [
+    ("→", "mui ten phai arrow right"),
+    ("←", "mui ten trai arrow left"),
+    ("↑", "mui ten len arrow up"),
+    ("↓", "mui ten xuong arrow down"),
+    ("↔", "mui ten hai chieu left right"),
+    ("↕", "mui ten len xuong up down"),
+    ("↗", "mui ten cheo len phai"),
+    ("↘", "mui ten cheo xuong phai"),
+    ("↙", "mui ten cheo xuong trai"),
+    ("↖", "mui ten cheo len trai"),
+    ("⇒", "suy ra double arrow right"),
+    ("⇐", "double arrow left"),
+    ("⇔", "tuong duong iff double arrow"),
+    ("➜", "mui ten dam arrow"),
+    ("➤", "mui ten tam giac arrow"),
+    ("↩", "quay lai return arrow"),
+    ("↪", "chuyen tiep forward arrow"),
+    ("↻", "xoay phai refresh reload"),
+    ("↺", "xoay trai undo"),
+    ("✓", "tich dung check tick"),
+    ("✔", "tich dam check bold"),
+    ("✗", "x sai cross"),
+    ("✘", "x dam cross bold"),
+    ("★", "sao den star"),
+    ("☆", "sao rong star outline"),
+    ("•", "cham tron bullet dot"),
+    ("·", "cham giua middle dot"),
+    ("◦", "vong tron nho bullet"),
+    ("▪", "o vuong nho square"),
+    ("▫", "o vuong rong square"),
+    ("◆", "hinh thoi diamond"),
+    ("◇", "hinh thoi rong diamond"),
+    ("▸", "tam giac phai triangle"),
+    ("▾", "tam giac xuong triangle"),
+    ("▴", "tam giac len triangle"),
+    ("…", "ba cham ellipsis"),
+    ("—", "gach ngang dai em dash"),
+    ("–", "gach ngang en dash"),
+    ("±", "cong tru plus minus math"),
+    ("×", "nhan multiply math"),
+    ("÷", "chia divide math"),
+    ("≠", "khac not equal math"),
+    ("≈", "xap xi approx math"),
+    ("≤", "nho hon hoac bang leq math"),
+    ("≥", "lon hon hoac bang geq math"),
+    ("∞", "vo cuc infinity math"),
+    ("√", "can bac hai sqrt math"),
+    ("∑", "tong sigma sum math"),
+    ("∏", "tich product math"),
+    ("∫", "tich phan integral math"),
+    ("∂", "dao ham partial math"),
+    ("∆", "delta tam giac math"),
+    ("∈", "thuoc in set math"),
+    ("∉", "khong thuoc not in math"),
+    ("⊂", "tap con subset math"),
+    ("∪", "hop union math"),
+    ("∩", "giao intersection math"),
+    ("∀", "voi moi forall math"),
+    ("∃", "ton tai exists math"),
+    ("°", "do degree nhiet do"),
+    ("‰", "phan nghin permille"),
+    ("²", "binh phuong mu 2 superscript"),
+    ("³", "lap phuong mu 3 superscript"),
+    ("½", "mot phan hai fraction"),
+    ("¼", "mot phan tu fraction"),
+    ("¾", "ba phan tu fraction"),
+    ("₫", "dong vnd vietnam tien currency"),
+    ("$", "do la usd dollar tien"),
+    ("€", "euro tien currency"),
+    ("£", "bang anh pound gbp tien"),
+    ("¥", "yen nhan dan te jpy cny tien"),
+    ("₩", "won han quoc krw tien"),
+    ("₹", "rupee an do inr tien"),
+    ("₿", "bitcoin btc crypto tien"),
+    ("¢", "cent xu tien"),
+    ("©", "ban quyen copyright"),
+    ("®", "thuong hieu registered"),
+    ("™", "trademark tm"),
+    ("§", "muc section"),
+    ("¶", "doan paragraph"),
+    ("†", "dagger"),
+    ("‡", "double dagger"),
+    ("⌘", "command mac cmd"),
+    ("⌥", "option alt mac"),
+    ("⇧", "shift"),
+    ("⌃", "control ctrl"),
+    ("⌫", "backspace delete"),
+    ("⏎", "enter return"),
+    ("α", "alpha hy lap greek"),
+    ("β", "beta hy lap greek"),
+    ("γ", "gamma hy lap greek"),
+    ("δ", "delta hy lap greek"),
+    ("ε", "epsilon hy lap greek"),
+    ("θ", "theta hy lap greek"),
+    ("λ", "lambda hy lap greek"),
+    ("μ", "mu micro hy lap greek"),
+    ("π", "pi 3.14 hy lap greek"),
+    ("σ", "sigma hy lap greek"),
+    ("φ", "phi hy lap greek"),
+    ("ω", "omega hy lap greek"),
+    ("Ω", "omega ohm dien tro greek"),
+    ("①", "so 1 mot circle"),
+    ("②", "so 2 hai circle"),
+    ("③", "so 3 ba circle"),
+    ("④", "so 4 bon circle"),
+    ("⑤", "so 5 nam circle"),
+    ("⑥", "so 6 sau circle"),
+    ("⑦", "so 7 bay circle"),
+    ("⑧", "so 8 tam circle"),
+    ("⑨", "so 9 chin circle"),
+    ("⑩", "so 10 muoi circle"),
+]
+
+KAOMOJI_DATA = [
+    ("¯\\_(ツ)_/¯", "nhun vai shrug"),
+    ("(•‿•)", "cuoi smile cute"),
+    ("(⌒‿⌒)", "vui happy"),
+    ("(｡◕‿◕｡)", "de thuong cute"),
+    ("(づ｡◕‿‿◕｡)づ", "om hug"),
+    ("(っ˘ω˘ς )", "om nhe hug"),
+    ("(≧▽≦)", "rat vui excited"),
+    ("(✿◠‿◠)", "hoa cute flower"),
+    ("(☞ﾟヮﾟ)☞", "chi ban point cool"),
+    ("(⌐■_■)", "ngau deo kinh cool"),
+    ("(¬‿¬)", "cuoi deu smirk"),
+    ("(ಠ_ಠ)", "nhin cham cham stare"),
+    ("(╯°□°）╯︵ ┻━┻", "lat ban flip table angry"),
+    ("┬─┬ノ( º _ ºノ)", "dat lai ban calm"),
+    ("(ಥ﹏ಥ)", "khoc buon cry sad"),
+    ("(T_T)", "khoc cry sad"),
+    ("(;_;)", "buon cry"),
+    ("(⊙_⊙;)", "ngac nhien shock"),
+    ("(°ロ°)", "kinh ngac wow"),
+    ("ʕ•ᴥ•ʔ", "gau bear cute"),
+    ("(=^･ω･^=)", "meo cat cute"),
+    ("(ﾉ◕ヮ◕)ﾉ*:･ﾟ✧", "phep thuat sparkle"),
+    ("♪(´▽｀)", "nhac music happy"),
+    ("(ง'̀-'́)ง", "co len fight"),
+]
+
+CSS_DARK = b"""
+window.typhon-emoji-win {
+    background-color: rgba(24, 24, 30, 0.90);
+    border-radius: 18px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+}
+.typhon-emoji-header { padding: 12px 12px 6px 12px; }
+.typhon-emoji-search {
+    min-height: 36px;
+    border-radius: 11px;
+    background-color: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+    font-size: 13px;
+}
+.typhon-emoji-tabs { padding: 2px 12px 6px 12px; }
+.typhon-emoji-cats { padding: 0px 12px 6px 12px; }
+.typhon-tab-btn {
+    min-height: 30px;
+    padding: 2px 10px;
+    border-radius: 10px;
+    background-color: transparent;
+    color: rgba(255, 255, 255, 0.66);
+    font-size: 12.5px;
+    font-weight: 600;
+}
+.typhon-tab-btn:hover { background-color: rgba(255, 255, 255, 0.10); color: #ffffff; }
+.typhon-tab-btn.active { background-color: rgba(225, 29, 72, 0.28); color: #fda4af; }
+.typhon-cat-btn {
+    min-height: 24px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.05);
+    color: rgba(255, 255, 255, 0.68);
+    font-size: 11.5px;
+    font-weight: 600;
+}
+.typhon-cat-btn:hover { background-color: rgba(255, 255, 255, 0.12); color: #fff; }
+.typhon-cat-btn.active { background-color: rgba(255, 255, 255, 0.18); color: #ffffff; }
+.typhon-emoji-btn {
+    min-width: 40px; min-height: 40px; padding: 2px;
+    border-radius: 10px; background-color: transparent; font-size: 21px;
+}
+.typhon-emoji-btn:hover { background-color: rgba(255, 255, 255, 0.15); }
+.typhon-symbol-btn {
+    min-width: 40px; min-height: 38px; padding: 2px;
+    border-radius: 10px; background-color: transparent;
+    color: #f4f4f5; font-size: 17px; font-weight: 500;
+}
+.typhon-symbol-btn:hover { background-color: rgba(255, 255, 255, 0.15); }
+.typhon-kaomoji-btn {
+    min-height: 36px; padding: 4px 10px; border-radius: 10px;
+    background-color: rgba(255, 255, 255, 0.06); color: #f4f4f5; font-size: 13px;
+}
+.typhon-kaomoji-btn:hover { background-color: rgba(255, 255, 255, 0.16); }
+.typhon-emoji-footer {
+    padding: 7px 12px 9px 12px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.56);
+    font-size: 11.5px;
+}
+"""
+
+CSS_LIGHT = b"""
+window.typhon-emoji-win {
+    background-color: rgba(248, 248, 252, 0.92);
+    border-radius: 18px;
+    border: 1px solid rgba(0, 0, 0, 0.10);
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.18);
+}
+.typhon-emoji-header { padding: 12px 12px 6px 12px; }
+.typhon-emoji-search {
+    min-height: 36px;
+    border-radius: 11px;
+    background-color: rgba(0, 0, 0, 0.05);
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    color: #18181b;
+    font-size: 13px;
+}
+.typhon-emoji-tabs { padding: 2px 12px 6px 12px; }
+.typhon-emoji-cats { padding: 0px 12px 6px 12px; }
+.typhon-tab-btn {
+    min-height: 30px; padding: 2px 10px; border-radius: 10px;
+    background-color: transparent; color: rgba(24, 24, 27, 0.65);
+    font-size: 12.5px; font-weight: 600;
+}
+.typhon-tab-btn:hover { background-color: rgba(0, 0, 0, 0.07); color: #18181b; }
+.typhon-tab-btn.active { background-color: rgba(225, 29, 72, 0.14); color: #be123c; }
+.typhon-cat-btn {
+    min-height: 24px; padding: 2px 8px; border-radius: 999px;
+    background-color: rgba(0, 0, 0, 0.05); color: rgba(24, 24, 27, 0.68);
+    font-size: 11.5px; font-weight: 600;
+}
+.typhon-cat-btn:hover { background-color: rgba(0, 0, 0, 0.10); color: #18181b; }
+.typhon-cat-btn.active { background-color: rgba(0, 0, 0, 0.15); color: #09090b; }
+.typhon-emoji-btn {
+    min-width: 40px; min-height: 40px; padding: 2px;
+    border-radius: 10px; background-color: transparent; font-size: 21px;
+}
+.typhon-emoji-btn:hover { background-color: rgba(0, 0, 0, 0.08); }
+.typhon-symbol-btn {
+    min-width: 40px; min-height: 38px; padding: 2px;
+    border-radius: 10px; background-color: transparent;
+    color: #18181b; font-size: 17px; font-weight: 500;
+}
+.typhon-symbol-btn:hover { background-color: rgba(0, 0, 0, 0.08); }
+.typhon-kaomoji-btn {
+    min-height: 36px; padding: 4px 10px; border-radius: 10px;
+    background-color: rgba(0, 0, 0, 0.05); color: #18181b; font-size: 13px;
+}
+.typhon-kaomoji-btn:hover { background-color: rgba(0, 0, 0, 0.12); }
+.typhon-emoji-footer {
+    padding: 7px 12px 9px 12px;
+    border-top: 1px solid rgba(0, 0, 0, 0.08);
+    color: rgba(24, 24, 27, 0.60);
+    font-size: 11.5px;
+}
+"""
+
+
+def strip_accents(text: str) -> str:
+    nfd = unicodedata.normalize("NFD", text.lower().replace("đ", "d"))
+    return "".join(c for c in nfd if unicodedata.category(c) != "Mn")
+
+
+def load_recent() -> list[str]:
+    try:
+        with open(RECENT_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            if isinstance(data, list):
+                return [str(x) for x in data[:MAX_RECENT]]
+    except Exception:
+        pass
+    return ["😀", "😂", "❤️", "👍", "🔥", "🎉", "✅", "→", "₫", "°", "✓", "¯\\_(ツ)_/¯"]
+
+
+def save_recent(char: str) -> None:
+    recent = load_recent()
+    if char in recent:
+        recent.remove(char)
+    recent.insert(0, char)
+    recent = recent[:MAX_RECENT]
+    try:
+        os.makedirs(os.path.dirname(RECENT_FILE), exist_ok=True)
+        with open(RECENT_FILE, "w", encoding="utf-8") as f:
+            json.dump(recent, f, ensure_ascii=False)
+    except Exception:
+        pass
+
+
+def copy_to_clipboard(text: str) -> None:
+    try:
+        display = Gdk.Display.get_default()
+        if display is not None:
+            display.get_clipboard().set(text)
+    except Exception:
+        pass
+
+    try:
+        if os.environ.get("WAYLAND_DISPLAY") and shutil.which("wl-copy"):
+            subprocess.Popen(
+                ["wl-copy", "--", text],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        elif shutil.which("xclip"):
+            p = subprocess.Popen(
+                ["xclip", "-selection", "clipboard"],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            if p.stdin:
+                p.stdin.write(text.encode("utf-8"))
+                p.stdin.close()
+    except Exception:
+        pass
+
+
+def try_auto_paste() -> bool:
+    """Thử dán tự động nếu môi trường hỗ trợ (X11 xdotool hoặc ydotool daemon)."""
+    if os.environ.get("XDG_SESSION_TYPE") == "x11" and shutil.which("xdotool"):
+        try:
+            subprocess.Popen(
+                ["sh", "-c", "sleep 0.08 && xdotool key --clearmodifiers ctrl+v"],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            return True
+        except Exception:
+            pass
+    if shutil.which("ydotool") and (
+        os.path.exists("/tmp/.ydotool_socket")
+        or os.path.exists(f"/run/user/{os.getuid()}/.ydotool_socket")
+    ):
+        try:
+            subprocess.Popen(
+                ["sh", "-c", "sleep 0.08 && ydotool key 29:1 47:1 47:0 29:0"],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            return True
+        except Exception:
+            pass
+    return False
+
+
+class EmojiPickerWindow(Adw.ApplicationWindow):
+    def __init__(self, app: Adw.Application, daemon_mode: bool = False) -> None:
+        super().__init__(application=app)
+        self.set_title("Biểu tượng & Ký tự")
+        self.set_default_size(404, 468)
+        self.set_resizable(False)
+        self.set_decorated(False)
+        self.add_css_class("typhon-emoji-win")
+
+        self._daemon_mode = daemon_mode
+        self._active_tab = "emoji"
+        self._active_cat = "all"
+        self._tab_buttons: dict[str, Gtk.Button] = {}
+        self._cat_buttons: dict[str, Gtk.Button] = {}
+        self._current_items: list[tuple[str, str]] = []
+        self._has_been_active = False
+        self._arm_timer_id = 0
+
+        key_ctrl = Gtk.EventControllerKey()
+        key_ctrl.connect("key-pressed", self._on_key_pressed)
+        self.add_controller(key_ctrl)
+
+        self.connect("notify::is-active", self._on_active_changed)
+        self.connect("close-request", self._on_close_request)
+
+        self._toast_overlay = Adw.ToastOverlay()
+        self.set_content(self._toast_overlay)
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self._toast_overlay.set_child(root)
+
+        header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        header.add_css_class("typhon-emoji-header")
+
+        self._search = Gtk.SearchEntry()
+        self._search.set_placeholder_text("Tìm emoji, ký tự... (vd: cười, tim, mũi tên)")
+        self._search.set_hexpand(True)
+        self._search.add_css_class("typhon-emoji-search")
+        self._search.connect("search-changed", lambda _e: self._rebuild_grid())
+        self._search.connect("activate", self._on_search_activate)
+        header.append(self._search)
+
+        close_btn = Gtk.Button(label="✕")
+        close_btn.add_css_class("typhon-tab-btn")
+        close_btn.set_tooltip_text("Đóng (Esc)")
+        close_btn.connect("clicked", lambda _b: self._dismiss())
+        header.append(close_btn)
+        root.append(header)
+
+        tabs = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        tabs.add_css_class("typhon-emoji-tabs")
+        for key, label_text in [
+            ("recent", "🕒 Gần đây"),
+            ("emoji", "😀 Emoji"),
+            ("symbols", "Ω Ký tự"),
+            ("kaomoji", "ツ Kaomoji"),
+        ]:
+            btn = Gtk.Button(label=label_text)
+            btn.add_css_class("typhon-tab-btn")
+            btn.connect("clicked", lambda _b, k=key: self._select_tab(k))
+            self._tab_buttons[key] = btn
+            tabs.append(btn)
+        root.append(tabs)
+
+        self._cats_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        self._cats_box.add_css_class("typhon-emoji-cats")
+        for cat_key, cat_label in EMOJI_CATS:
+            cbtn = Gtk.Button(label=cat_label)
+            cbtn.add_css_class("typhon-cat-btn")
+            cbtn.connect("clicked", lambda _b, c=cat_key: self._select_cat(c))
+            self._cat_buttons[cat_key] = cbtn
+            self._cats_box.append(cbtn)
+        root.append(self._cats_box)
+
+        self._scroll = Gtk.ScrolledWindow()
+        self._scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self._scroll.set_vexpand(True)
+
+        self._flow = Gtk.FlowBox()
+        self._flow.set_selection_mode(Gtk.SelectionMode.NONE)
+        self._flow.set_valign(Gtk.Align.START)
+        self._flow.set_row_spacing(4)
+        self._flow.set_column_spacing(4)
+        self._flow.set_margin_start(10)
+        self._flow.set_margin_end(10)
+        self._flow.set_margin_top(2)
+        self._flow.set_margin_bottom(8)
+        self._scroll.set_child(self._flow)
+        root.append(self._scroll)
+
+        self._status = Gtk.Label(
+            label="Bấm để chép (Ctrl+V để dán) · Giữ Shift chọn nhiều · Esc đóng"
+        )
+        self._status.set_halign(Gtk.Align.START)
+        self._status.set_ellipsize(3)
+        self._status.add_css_class("typhon-emoji-footer")
+        root.append(self._status)
+
+        self._select_cat("all", rebuild=False)
+        self._select_tab("emoji")
+        self.prepare_show()
+
+    def prepare_show(self) -> None:
+        self._has_been_active = False
+        if self._arm_timer_id:
+            GLib.source_remove(self._arm_timer_id)
+            self._arm_timer_id = 0
+        self._search.set_text("")
+        if self._active_tab == "recent":
+            self._rebuild_grid()
+        GLib.idle_add(self._focus_search)
+
+    def _focus_search(self) -> bool:
+        self._search.grab_focus()
+        return GLib.SOURCE_REMOVE
+
+    def _on_active_changed(self, _win, _pspec) -> None:
+        if self.is_active():
+            self._has_been_active = True
+            return
+        if self._has_been_active and self.is_visible():
+            self._dismiss()
+
+    def _on_close_request(self, _win) -> bool:
+        if self._daemon_mode:
+            self.set_visible(False)
+            return True
+        return False
+
+    def _dismiss(self) -> None:
+        if self._daemon_mode:
+            self.set_visible(False)
+        else:
+            self.close()
+
+    def _on_key_pressed(self, _ctrl, keyval, _keycode, state) -> bool:
+        if keyval == Gdk.KEY_Escape:
+            self._dismiss()
+            return True
+        if state & Gdk.ModifierType.CONTROL_MASK:
+            tab_map = {
+                Gdk.KEY_1: "recent",
+                Gdk.KEY_2: "emoji",
+                Gdk.KEY_3: "symbols",
+                Gdk.KEY_4: "kaomoji",
+            }
+            if keyval in tab_map:
+                self._select_tab(tab_map[keyval])
+                return True
+        return False
+
+    def _on_search_activate(self, _entry) -> None:
+        if self._current_items:
+            self._pick_char(self._current_items[0][0])
+
+    def _select_tab(self, tab_key: str) -> None:
+        self._active_tab = tab_key
+        for k, btn in self._tab_buttons.items():
+            if k == tab_key:
+                btn.add_css_class("active")
+            else:
+                btn.remove_css_class("active")
+        self._cats_box.set_visible(tab_key == "emoji" and not self._search.get_text().strip())
+        self._rebuild_grid()
+
+    def _select_cat(self, cat_key: str, rebuild: bool = True) -> None:
+        self._active_cat = cat_key
+        for k, btn in self._cat_buttons.items():
+            if k == cat_key:
+                btn.add_css_class("active")
+            else:
+                btn.remove_css_class("active")
+        if rebuild:
+            self._rebuild_grid()
+
+    def _rebuild_grid(self) -> None:
+        while True:
+            child = self._flow.get_first_child()
+            if child is None:
+                break
+            self._flow.remove(child)
+
+        raw_query = self._search.get_text().strip()
+        query = strip_accents(raw_query)
+        items: list[tuple[str, str]] = []
+        mode = self._active_tab
+
+        self._cats_box.set_visible(mode == "emoji" and not query)
+
+        if query:
+            for ch, _cat, kw in EMOJI_DATA:
+                if query in kw or raw_query in ch:
+                    items.append((ch, "emoji"))
+            for ch, kw in SYMBOL_DATA:
+                if query in kw or raw_query in ch:
+                    items.append((ch, "symbols"))
+            for ch, kw in KAOMOJI_DATA:
+                if query in kw or raw_query in ch:
+                    items.append((ch, "kaomoji"))
+            self._flow.set_max_children_per_line(8)
+        elif mode == "recent":
+            for ch in load_recent():
+                kind = "kaomoji" if len(ch) > 3 else "emoji"
+                items.append((ch, kind))
+            self._flow.set_max_children_per_line(8)
+        elif mode == "emoji":
+            items = [
+                (ch, "emoji")
+                for ch, cat, _ in EMOJI_DATA
+                if self._active_cat == "all" or cat == self._active_cat
+            ]
+            self._flow.set_max_children_per_line(8)
+        elif mode == "symbols":
+            items = [(ch, "symbols") for ch, _ in SYMBOL_DATA]
+            self._flow.set_max_children_per_line(8)
+        elif mode == "kaomoji":
+            items = [(ch, "kaomoji") for ch, _ in KAOMOJI_DATA]
+            self._flow.set_max_children_per_line(3)
+
+        self._current_items = items
+        for ch, kind in items:
+            btn = Gtk.Button(label=ch)
+            if kind == "kaomoji":
+                btn.add_css_class("typhon-kaomoji-btn")
+            elif kind == "symbols":
+                btn.add_css_class("typhon-symbol-btn")
+            else:
+                btn.add_css_class("typhon-emoji-btn")
+            btn.connect("clicked", self._on_pick, ch)
+            self._flow.append(btn)
+
+    def _on_pick(self, _btn, char: str) -> None:
+        self._pick_char(char)
+
+    def _pick_char(self, char: str) -> None:
+        copy_to_clipboard(char)
+        save_recent(char)
+
+        display = Gdk.Display.get_default()
+        seat = display.get_default_seat() if display else None
+        keyboard = seat.get_keyboard() if seat else None
+        shift_held = False
+        if keyboard is not None:
+            shift_held = bool(keyboard.get_modifier_state() & Gdk.ModifierType.SHIFT_MASK)
+
+        if shift_held:
+            self._status.set_text(f"Đã chép: {char} (chọn tiếp hoặc Esc để đóng)")
+            toast = Adw.Toast.new(f"Đã chép {char}")
+            toast.set_timeout(1)
+            self._toast_overlay.add_toast(toast)
+        else:
+            pasted = try_auto_paste()
+            self._status.set_text(
+                f"Đã dán {char}" if pasted else f"Đã chép {char} vào Clipboard"
+            )
+            self._dismiss()
+
+
+class TyphonEmojiApp(Adw.Application):
+    def __init__(self, daemon_mode: bool = False) -> None:
+        super().__init__(
+            application_id="os.typhon.EmojiPicker",
+            flags=Gio.ApplicationFlags.FLAGS_NONE,
+        )
+        self._daemon_mode = daemon_mode
+        self._provider: Gtk.CssProvider | None = None
+        self._win: EmojiPickerWindow | None = None
+
+    def _apply_theme_css(self) -> None:
+        if self._provider is None:
+            return
+        dark = Adw.StyleManager.get_default().get_dark()
+        self._provider.load_from_data(CSS_DARK if dark else CSS_LIGHT)
+
+    def do_startup(self) -> None:
+        Adw.Application.do_startup(self)
+        style_mgr = Adw.StyleManager.get_default()
+        style_mgr.set_color_scheme(Adw.ColorScheme.DEFAULT)
+        self._provider = Gtk.CssProvider()
+        self._apply_theme_css()
+        style_mgr.connect("notify::dark", lambda _m, _p: self._apply_theme_css())
+        display = Gdk.Display.get_default()
+        if display is not None:
+            Gtk.StyleContext.add_provider_for_display(
+                display, self._provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+            )
+        if self._daemon_mode:
+            self.hold()
+            self._win = EmojiPickerWindow(self, daemon_mode=True)
+
+    def do_activate(self) -> None:
+        if self._win is None:
+            self._win = self.get_active_window() or EmojiPickerWindow(
+                self, daemon_mode=self._daemon_mode
+            )
+        if self._win.is_visible() and self._win.is_active():
+            self._win._dismiss()
+            return
+        self._win.prepare_show()
+        self._win.present()
+
+
+def main() -> int:
+    daemon_mode = "--daemon" in sys.argv
+    args = [a for a in sys.argv if a != "--daemon"]
+    app = TyphonEmojiApp(daemon_mode=daemon_mode)
+    return app.run(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

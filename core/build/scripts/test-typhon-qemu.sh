@@ -3,7 +3,7 @@
 set -euo pipefail
 ISO="${1:-$(cd "$(dirname "$0")/.." && pwd)/release/typhon-${TYPHON_VERSION:-1.0.1}-amd64.iso}"
 if [ ! -f "$ISO" ]; then
-  echo "Chưa thấy file ISO tại $ISO — hãy chạy build-typhon-iso.sh trước."
+  echo "Chưa thấy file ISO tại $ISO — hãy chạy typhon-build.sh trước."
   exit 1
 fi
 KVM_OPT=""

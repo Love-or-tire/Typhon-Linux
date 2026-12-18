@@ -35,6 +35,14 @@ pub enum ControlCommand {
     /// Ping to check connection
     #[serde(rename = "ping")]
     Ping,
+
+    /// Wake computer from sleep
+    #[serde(rename = "wake")]
+    Wake,
+
+    /// Screen on (prevent sleep)
+    #[serde(rename = "screen_on")]
+    ScreenOn { duration_secs: u32 },
 }
 
 /// Response from control daemon

@@ -47,7 +47,7 @@ impl Lock {
         let lock: Self = toml::from_str(text)?;
         ensure!(
             !lock.suite.is_empty() && lock.suite.bytes().all(|b| b.is_ascii_lowercase()),
-            "suite {:?} is not an Ubuntu codename",
+            "suite {:?} is not a Debian codename",
             lock.suite
         );
         validate_snapshot(&lock.snapshot)?;
@@ -78,7 +78,7 @@ fn shell_value<'a>(text: &'a str, key: &str) -> Option<&'a str> {
     values.next().is_none().then_some(value)
 }
 
-/// Accepts YYYYMMDDTHHMMSSZ, the form snapshot.ubuntu.com uses in its URLs.
+/// Accepts YYYYMMDDTHHMMSSZ, the form snapshot.debian.org uses in its URLs.
 pub fn validate_snapshot(snapshot: &str) -> Result<()> {
     let bytes = snapshot.as_bytes();
     let shape = bytes.len() == 16
@@ -161,13 +161,18 @@ fn check_toolchain(text: &str) -> Result<()> {
     Ok(())
 }
 
-/// Images of `container: <image>` lines that name no digest.
+/// Images of `container: <image>` lines, and of the `image: <image>` lines below a bare
+/// `container:`, that name no digest.
 fn unpinned_images(workflow: &str) -> Vec<&str> {
     workflow
         .lines()
-        .filter_map(|line| line.trim().strip_prefix("container:"))
+        .map(str::trim)
+        .filter_map(|line| {
+            line.strip_prefix("container:")
+                .or_else(|| line.strip_prefix("image:"))
+        })
         .map(|image| image.split(" #").next().unwrap_or_default().trim())
-        .filter(|image| !image.contains("@sha256:"))
+        .filter(|image| !image.is_empty() && !image.contains("@sha256:"))
         .collect()
 }
 
@@ -175,7 +180,7 @@ fn unpinned_images(workflow: &str) -> Vec<&str> {
 mod tests {
     use super::*;
 
-    const GOOD: &str = "# note\nsuite = \"stonking\"\nsnapshot = \"20261212T000000Z\"\n\n[manifest]\nfloating = [\"google-chrome-stable\"]\n";
+    const GOOD: &str = "# note\nsuite = \"forky\"\nsnapshot = \"20261212T000000Z\"\n\n[manifest]\nfloating = [\"google-chrome-stable\"]\n";
 
     fn repo_root() -> &'static Path {
         Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../.."))
@@ -190,7 +195,7 @@ mod tests {
     #[test]
     fn parses_a_lock() {
         let lock = Lock::parse(GOOD).unwrap();
-        assert_eq!(lock.suite, "stonking");
+        assert_eq!(lock.suite, "forky");
         assert_eq!(lock.manifest.floating, ["google-chrome-stable"]);
         assert!(lock.assets.base_url.is_none());
     }
@@ -198,7 +203,7 @@ mod tests {
     #[test]
     fn rejects_bad_locks() {
         for (from, to) in [
-            ("stonking", "Stonking; rm"),
+            ("forky", "Forky; rm"),
             ("20261212T000000Z", "latest"),
             ("20261212T000000Z", "20261312T000000Z"),
             ("20261212T000000Z", "20261212T250000Z"),
@@ -231,7 +236,7 @@ mod tests {
 
     #[test]
     fn finds_images_without_a_digest() {
-        let workflow = "jobs:\n  a:\n    container: ubuntu:rolling\n  b:\n    container: ubuntu:26.10@sha256:29ac # note\n";
-        assert_eq!(unpinned_images(workflow), ["ubuntu:rolling"]);
+        let workflow = "jobs:\n  a:\n    container: debian:forky\n  b:\n    container: debian:forky@sha256:f367 # note\n  c:\n    container:\n      image: debian:sid\n";
+        assert_eq!(unpinned_images(workflow), ["debian:forky", "debian:sid"]);
     }
 }

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Word
+Comment=Soạn thảo và xem tài liệu Word (Electron)
+Exec=env CHROME_DESKTOP=typhon-word.desktop /home/phuc/Applications/Typhon-Office/node_modules/.bin/electron --no-sandbox --class=typhon-word --name=typhon-word /home/phuc/Applications/Typhon-Office/main.js --app=word %U
+Icon=/home/phuc/Applications/Typhon-Office/icons/word.svg
+Terminal=false
+StartupNotify=false
+Type=Application
+Categories=Office;WordProcessor;
+MimeType=application/msword;application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/rtf;text/rtf;application/vnd.oasis.opendocument.text;
+StartupWMClass=typhon-word

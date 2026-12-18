@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Excel
+Comment=Bảng tính và phân tích dữ liệu Excel (Electron)
+Exec=env CHROME_DESKTOP=typhon-excel.desktop /home/phuc/Applications/Typhon-Office/node_modules/.bin/electron --no-sandbox --class=typhon-excel --name=typhon-excel /home/phuc/Applications/Typhon-Office/main.js --app=excel %U
+Icon=/home/phuc/Applications/Typhon-Office/icons/excel.svg
+Terminal=false
+StartupNotify=false
+Type=Application
+Categories=Office;Spreadsheet;
+MimeType=application/vnd.ms-excel;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;text/csv;application/csv;text/tab-separated-values;application/vnd.oasis.opendocument.spreadsheet;
+StartupWMClass=typhon-excel

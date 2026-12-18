@@ -1,52 +1,50 @@
-# Typhon system defaults. The build script checks that every favorite-apps entry
-# and every enabled extension is present in the image.
+# Typhon system defaults — OS-native macOS-grade Desktop, Dynamic Island, Dock, Emoji & Wallpapers
 [org.gnome.desktop.background]
-picture-uri='file:///usr/share/backgrounds/typhon/typhon-wallpaper.png'
-picture-uri-dark='file:///usr/share/backgrounds/typhon/typhon-wallpaper.png'
+picture-uri='file:///usr/share/backgrounds/typhon/typhon-sequoia-sunrise.png'
+picture-uri-dark='file:///usr/share/backgrounds/typhon/typhon-sequoia-midnight.png'
 picture-options='zoom'
 
 [org.gnome.desktop.background:ubuntu]
-picture-uri='file:///usr/share/backgrounds/typhon/typhon-wallpaper.png'
-picture-uri-dark='file:///usr/share/backgrounds/typhon/typhon-wallpaper.png'
+picture-uri='file:///usr/share/backgrounds/typhon/typhon-sequoia-sunrise.png'
+picture-uri-dark='file:///usr/share/backgrounds/typhon/typhon-sequoia-midnight.png'
 picture-options='zoom'
 
 [org.gnome.desktop.screensaver]
-picture-uri='file:///usr/share/backgrounds/typhon/typhon-wallpaper.png'
+picture-uri='file:///usr/share/backgrounds/typhon/typhon-sequoia-midnight.png'
 
 [org.gnome.desktop.screensaver:ubuntu]
-picture-uri='file:///usr/share/backgrounds/typhon/typhon-wallpaper.png'
+picture-uri='file:///usr/share/backgrounds/typhon/typhon-sequoia-midnight.png'
 
 [org.gnome.desktop.interface]
 color-scheme='prefer-dark'
-accent-color='red'
-gtk-theme='Yaru-red-dark'
-icon-theme='WhiteSur-dark'
+accent-color='blue'
+gtk-theme='WhiteSur-Dark-red'
+icon-theme='WhiteSur-macOS'
 cursor-theme='Typhon-Crimson'
 cursor-size=28
 show-battery-percentage=true
 clock-show-weekday=true
-# macOS has no top-left hot corner.
 enable-hot-corners=false
 
 [org.gnome.desktop.interface:ubuntu]
 color-scheme='prefer-dark'
-accent-color='red'
-gtk-theme='Yaru-red-dark'
-icon-theme='WhiteSur-dark'
+accent-color='blue'
+gtk-theme='WhiteSur-Dark-red'
+icon-theme='WhiteSur-macOS'
 cursor-theme='Typhon-Crimson'
 cursor-size=28
 show-battery-percentage=true
 clock-show-weekday=true
 enable-hot-corners=false
 
-# Traffic lights on the left, macOS order: close, minimize, maximize.
+# Mutter buttons hidden while typhon-window-controls draws unified 12px macOS Traffic Lights + green-button Tiling
 [org.gnome.desktop.wm.preferences]
-button-layout='close,minimize,maximize:'
+button-layout=':'
 
 [org.gnome.desktop.wm.preferences:ubuntu]
-button-layout='close,minimize,maximize:'
+button-layout=':'
 
-# New windows open centered, as on macOS.
+# New windows open centered, as on macOS
 [org.gnome.mutter]
 center-new-windows=true
 
@@ -71,24 +69,24 @@ show-create-link=true
 [org.gnome.Ptyxis.Profile]
 palette='Typhon Jade-Amethyst'
 
+# Permanent Super+. Windows-like Emoji Picker shortcut & Super+I Settings
 [org.gnome.settings-daemon.plugins.media-keys]
 control-center=['<Super>i']
+custom-keybindings=['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/']
 
+[org.freedesktop.ibus.panel.emoji]
+hotkey=@as []
+
+# OS-native Typhon Shell components (Ubuntu Dock & legacy Ubuntu clutter permanently purged)
 [org.gnome.shell]
-favorite-apps=['org.gnome.Nautilus.desktop', 'google-chrome.desktop', 'typhon-center.desktop', 'typhon-facebook.desktop', 'org.gnome.Settings.desktop', 'tyhelp.desktop']
-enabled-extensions=['isle@zickrian.github.io', 'typhon-user-theme@typhon.os', 'blur-my-shell@aunetx', 'compiz-alike-magic-lamp-effect@hermes83.github.com', 'typhon-dock@typhon.os', 'Vitals@CoreCoding.com']
-# typhon-dock and typhon-user-theme are Ubuntu Dock and User Themes under Typhon uuids (package
-# typhon-desktop). The Ubuntu session mode always loads ubuntu-dock@ubuntu.com, so it is listed
-# in disabled-extensions, which wins over the session mode; otherwise two docks would run.
-disabled-extensions=['ubuntu-dock@ubuntu.com', 'user-theme@gnome-shell-extensions.gcampax.github.com']
-# WARNING: 1.0.0 also loads these same four (from /usr/share/typhon/core) through
-# typhonCore.js in the G_RESOURCE_OVERLAYS shell overlay (/etc/environment.d/90-typhon-core.conf).
-# Keep only ONE loader, or every one of them runs twice. See docs/UI-ADBLOCK-NOTES.md.
+favorite-apps=['org.gnome.Nautilus.desktop', 'google-chrome.desktop', 'org.gnome.Ptyxis.desktop', 'io.typhon.Settings.desktop']
+enabled-extensions=['sharebyhand@typhon.os', 'typhon-user-theme@typhon.os', 'typhon-window-controls@typhon.os', 'blur-my-shell@aunetx', 'typhon-dock@typhon.os', 'Vitals@CoreCoding.com', 'ubuntu-appindicators@ubuntu.com']
+disabled-extensions=['ubuntu-dock@ubuntu.com', 'user-theme@gnome-shell-extensions.gcampax.github.com', 'tiling-assistant@ubuntu.com', 'ding@rastersoft.com', 'snapd-prompting@canonical.com', 'snapd-search-provider@canonical.com', 'web-search-provider@ubuntu.com', 'compiz-alike-magic-lamp-effect@hermes83.github.com']
 
 [org.gnome.shell:ubuntu]
-favorite-apps=['org.gnome.Nautilus.desktop', 'google-chrome.desktop', 'typhon-center.desktop', 'typhon-facebook.desktop', 'org.gnome.Settings.desktop', 'tyhelp.desktop']
-enabled-extensions=['isle@zickrian.github.io', 'typhon-user-theme@typhon.os', 'blur-my-shell@aunetx', 'compiz-alike-magic-lamp-effect@hermes83.github.com', 'typhon-dock@typhon.os', 'Vitals@CoreCoding.com']
-disabled-extensions=['ubuntu-dock@ubuntu.com', 'user-theme@gnome-shell-extensions.gcampax.github.com']
+favorite-apps=['org.gnome.Nautilus.desktop', 'google-chrome.desktop', 'org.gnome.Ptyxis.desktop', 'io.typhon.Settings.desktop']
+enabled-extensions=['sharebyhand@typhon.os', 'typhon-user-theme@typhon.os', 'typhon-window-controls@typhon.os', 'blur-my-shell@aunetx', 'typhon-dock@typhon.os', 'Vitals@CoreCoding.com', 'ubuntu-appindicators@ubuntu.com']
+disabled-extensions=['ubuntu-dock@ubuntu.com', 'user-theme@gnome-shell-extensions.gcampax.github.com', 'tiling-assistant@ubuntu.com', 'ding@rastersoft.com', 'snapd-prompting@canonical.com', 'snapd-search-provider@canonical.com', 'web-search-provider@ubuntu.com', 'compiz-alike-magic-lamp-effect@hermes83.github.com']
 
 [org.gnome.shell.extensions.dash-to-dock]
 dock-position='BOTTOM'
@@ -96,7 +94,7 @@ extend-height=false
 dock-fixed=false
 autohide=true
 intellihide=false
-dash-max-icon-size=48
+dash-max-icon-size=56
 always-center-icons=true
 show-show-apps-button=false
 show-mounts=false
@@ -104,9 +102,9 @@ show-trash=true
 running-indicator-style='DOTS'
 apply-glossy-effect=true
 transparency-mode='FIXED'
-background-opacity=0.0
-animation-time=0.22
-hide-delay=0.12
+background-opacity=0.35
+animation-time=0.20
+hide-delay=0.10
 show-delay=0.02
 require-pressure-to-show=false
 click-action='focus-minimize-or-previews'
@@ -117,7 +115,7 @@ extend-height=false
 dock-fixed=false
 autohide=true
 intellihide=false
-dash-max-icon-size=48
+dash-max-icon-size=56
 always-center-icons=true
 show-show-apps-button=false
 show-mounts=false
@@ -125,9 +123,22 @@ show-trash=true
 running-indicator-style='DOTS'
 apply-glossy-effect=true
 transparency-mode='FIXED'
-background-opacity=0.0
-animation-time=0.22
-hide-delay=0.12
+background-opacity=0.35
+animation-time=0.20
+hide-delay=0.10
 show-delay=0.02
 require-pressure-to-show=false
 click-action='focus-minimize-or-previews'
+
+# Lightweight low-CPU sensor interval for top-bar CPU/RAM/Temp monitor
+[org.gnome.shell.extensions.vitals]
+update-time=4
+include-public-ip=false
+show-fan=false
+show-voltage=false
+show-gpu=false
+show-battery=false
+show-processor=true
+show-memory=true
+show-temperature=true
+hot-sensors=['_processor_usage_', '_memory_usage_', '__temperature_avg__']

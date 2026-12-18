@@ -1,0 +1,20 @@
+# systemd-sysupdate Transfer Definition 10: Atomic Rootfs A/B Partition Slot
+# Pulls signed, compressed OTA rootfs images directly from Cloudflare R2 Free-Tier CDN
+# and writes atomically into the inactive slot (TYPHON_ROOT_A or TYPHON_ROOT_B).
+
+[Transfer]
+ProtectVersion=%A
+Verify=true
+
+[Source]
+Type=url-file
+Path=https://r2.typhonlinux.org/ota/stable/
+MatchPattern=typhon-rootfs_@v_%a.raw.zst
+
+[Target]
+Type=partition
+Path=auto
+MatchPartitionType=root
+MatchPattern=TYPHON_ROOT_@v
+ReadOnly=true
+InstancesMax=2

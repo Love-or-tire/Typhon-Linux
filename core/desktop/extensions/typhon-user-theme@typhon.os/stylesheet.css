@@ -1,0 +1,11 @@
+/* Typhon top bar: transparent, uranium green (added 2026-12-13) */
+#panel, #panel.solid, #panel:overview, #panel:windowopen, #panel.unlock-screen, #panel.login-screen {
+  background-color: transparent; background-image: none; box-shadow: none; border: none;
+}
+#panel StLabel, #panel StIcon, #panel .panel-button, #panel .panel-button StLabel, #panel .panel-button StIcon,
+#panel .panel-button .clock, #panel .panel-button .system-status-icon {
+  color: #8cff2e;
+  text-shadow: 0 0 3px rgba(0, 0, 0, 0.9);
+  icon-shadow: 0 0 3px rgba(0, 0, 0, 0.9);
+}
+#panel .workspace-dot { background-color: #8cff2e; }

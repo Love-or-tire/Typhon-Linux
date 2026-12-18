@@ -28,7 +28,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Pinned versions: Ubuntu snapshot, Rust toolchain, CI images
+    /// Pinned versions: Debian snapshot, Rust toolchain, CI images
     #[command(subcommand)]
     Lock(LockCommand),
     /// Logo, wallpaper and Plymouth theme, pinned by SHA-256 in core/build/assets.sha256
@@ -43,7 +43,7 @@ enum Command {
 enum LockCommand {
     /// Check that every input is pinned (offline)
     Check,
-    /// Move to another Ubuntu snapshot and print the packages that change
+    /// Move to another Debian snapshot and print the packages that change
     Update {
         /// Snapshot such as 20261212T000000Z; today at 00:00 UTC when missing
         #[arg(long)]

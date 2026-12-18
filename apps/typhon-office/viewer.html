@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:;">
+<title>Typhon Office</title>
+<style>
+  :root {
+    --bg: #16171b;
+    --surface: #1f2128;
+    --surface-2: #272a33;
+    --border: rgba(255, 255, 255, 0.11);
+    --text: #eef0f5;
+    --muted: #9aa2b2;
+    --accent: #185abd;
+    --accent-hover: #246ce0;
+    --paper: #ffffff;
+    --paper-text: #1c1e24;
+  }
+  body.theme-excel { --accent: #107c41; --accent-hover: #179450; }
+  body.theme-powerpoint { --accent: #c43e1c; --accent-hover: #d84d2a; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", system-ui, sans-serif;
+    overflow: hidden;
+  }
+  .app { display: flex; flex-direction: column; height: 100vh; }
+
+  /* Top Toolbar */
+  .toolbar {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 14px; background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    min-height: 48px; flex-shrink: 0;
+  }
+  .brand-pill {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 4px 10px; border-radius: 7px;
+    background: var(--accent); color: #fff;
+    font-weight: 600; font-size: 13px; letter-spacing: 0.2px;
+  }
+  .file-tabs {
+    display: flex; align-items: center; gap: 6px;
+    overflow-x: auto; flex: 1; min-width: 0;
+  }
+  .file-tab {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 10px; border-radius: 7px;
+    background: transparent; border: 1px solid transparent;
+    color: var(--muted); font-size: 13px; cursor: pointer;
+    max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .file-tab.active {
+    background: var(--surface-2); border-color: var(--border); color: var(--text);
+  }
+  .file-tab:hover { background: rgba(255,255,255,0.06); color: var(--text); }
+  .toolbar-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+  button.btn {
+    border: 1px solid var(--border); background: var(--surface-2);
+    color: var(--text); border-radius: 7px; padding: 6px 11px;
+    font-size: 12.5px; font-weight: 500; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px;
+    transition: background 120ms ease, border-color 120ms ease;
+  }
+  button.btn:hover { background: rgba(255,255,255,0.12); }
+  button.btn:disabled { opacity: 0.45; cursor: default; }
+  button.btn.primary {
+    background: var(--accent); border-color: transparent; color: #fff;
+  }
+  button.btn.primary:hover { background: var(--accent-hover); }
+  button.btn.save-dirty {
+    background: #0a84ff; border-color: transparent; color: #fff;
+  }
+
+  /* Subbar (Formula bar / Word stats / PPT controls) */
+  .subbar {
+    display: none; align-items: center; gap: 10px;
+    padding: 6px 14px; background: #1a1c22;
+    border-bottom: 1px solid var(--border);
+    font-size: 12.5px; color: var(--muted); flex-shrink: 0;
+  }
+  .subbar.visible { display: flex; }
+  .formula-cell {
+    min-width: 54px; padding: 3px 8px; border-radius: 5px;
+    background: var(--surface-2); color: var(--text);
+    text-align: center; font-weight: 600; font-family: monospace;
+  }
+  .formula-input {
+    flex: 1; background: var(--surface-2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 5px;
+    padding: 4px 9px; font-size: 12.5px; font-family: inherit;
+    outline: none;
+  }
+  .formula-input:focus { border-color: #0a84ff; }
+
+  /* Main Stage */
+  .stage { flex: 1; min-height: 0; overflow: auto; position: relative; }
+
+  /* Word View */
+  .word-wrap {
+    padding: 28px 24px 60px; display: flex; justify-content: center;
+  }
+  .word-paper {
+    width: 100%; max-width: 820px; min-height: 920px;
+    background: var(--paper); color: var(--paper-text);
+    border-radius: 8px; padding: 54px 62px;
+    box-shadow: 0 12px 36px rgba(0,0,0,0.45);
+    line-height: 1.6; font-size: 15px;
+  }
+  .word-paper h1 { font-size: 26px; margin: 18px 0 10px; color: #111; }
+  .word-paper h2 { font-size: 21px; margin: 16px 0 8px; color: #185abd; }
+  .word-paper h3 { font-size: 17px; margin: 14px 0 6px; color: #222; }
+  .word-paper p { margin: 0 0 10px; min-height: 1em; }
+  .word-paper p.list-item { padding-left: 20px; position: relative; }
+  .word-paper p.list-item::before {
+    content: "•"; position: absolute; left: 6px; color: #444;
+  }
+  .word-paper table {
+    width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px;
+  }
+  .word-paper td {
+    border: 1px solid #d0d5dd; padding: 7px 10px; vertical-align: top;
+  }
+  .word-paper img { max-width: 100%; height: auto; border-radius: 4px; margin: 6px 0; }
+  .word-paper a { color: #185abd; }
+
+  /* Excel / CSV Grid */
+  .excel-wrap { display: flex; flex-direction: column; height: 100%; }
+  .grid-scroll { flex: 1; overflow: auto; background: #141519; }
+  table.sheet-grid {
+    border-collapse: collapse; table-layout: fixed; font-size: 13px;
+    color: var(--text);
+  }
+  table.sheet-grid th, table.sheet-grid td {
+    border: 1px solid rgba(255,255,255,0.09);
+    padding: 0; height: 27px;
+  }
+  table.sheet-grid thead th {
+    position: sticky; top: 0; z-index: 3;
+    background: #23262f; color: var(--muted);
+    font-weight: 600; text-align: center; min-width: 110px;
+    user-select: none;
+  }
+  table.sheet-grid thead th.corner {
+    left: 0; z-index: 4; min-width: 48px; width: 48px;
+  }
+  table.sheet-grid tbody th.row-hdr {
+    position: sticky; left: 0; z-index: 2;
+    background: #23262f; color: var(--muted);
+    font-weight: 500; text-align: center; width: 48px; min-width: 48px;
+    user-select: none;
+  }
+  table.sheet-grid td.cell {
+    min-width: 110px; max-width: 280px;
+    padding: 3px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    cursor: cell; background: #181a20;
+  }
+  table.sheet-grid td.cell.num { text-align: right; font-variant-numeric: tabular-nums; }
+  table.sheet-grid td.cell.selected {
+    outline: 2px solid #0a84ff; outline-offset: -2px;
+    background: rgba(10, 132, 255, 0.12);
+  }
+  table.sheet-grid td.cell input.cell-edit {
+    width: 100%; height: 100%; border: none; outline: none;
+    background: #0f1116; color: #fff; font: inherit; padding: 0;
+  }
+  .sheet-tabs {
+    display: flex; align-items: center; gap: 6px; padding: 6px 12px;
+    background: var(--surface); border-top: 1px solid var(--border);
+    overflow-x: auto; flex-shrink: 0;
+  }
+  .sheet-tab {
+    padding: 4px 11px; border-radius: 6px; border: 1px solid transparent;
+    background: transparent; color: var(--muted); cursor: pointer; font-size: 12.5px;
+  }
+  .sheet-tab.active {
+    background: var(--surface-2); border-color: var(--border); color: #4ade80; font-weight: 600;
+  }
+
+  /* PowerPoint View */
+  .ppt-wrap { display: flex; height: 100%; }
+  .ppt-sidebar {
+    width: 210px; overflow-y: auto; padding: 10px;
+    background: #181a20; border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 10px; flex-shrink: 0;
+  }
+  .ppt-thumb {
+    border: 2px solid transparent; border-radius: 7px; padding: 6px;
+    background: #23262f; cursor: pointer;
+  }
+  .ppt-thumb.active { border-color: #c43e1c; background: #2c2829; }
+  .ppt-thumb-num { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+  .ppt-thumb-preview {
+    aspect-ratio: 16/9; background: #fff; color: #111; border-radius: 4px;
+    padding: 5px; font-size: 9px; overflow: hidden; line-height: 1.25;
+  }
+  .ppt-main {
+    flex: 1; display: flex; flex-direction: column; align-items: center;
+    justify-content: space-between; padding: 20px; overflow: auto;
+  }
+  .ppt-slide {
+    position: relative; width: min(960px, 92%); aspect-ratio: 16 / 9;
+    background: #ffffff; color: #18191e; border-radius: 8px;
+    box-shadow: 0 16px 40px rgba(0,0,0,0.5); overflow: hidden;
+  }
+  .ppt-el { position: absolute; overflow: hidden; }
+  .ppt-el p { margin: 0 0 6px; line-height: 1.3; }
+  .ppt-el img { width: 100%; height: 100%; object-fit: contain; }
+  .ppt-el table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .ppt-el td { border: 1px solid #cbd5e1; padding: 4px 6px; }
+  .ppt-notes {
+    width: min(960px, 92%); margin-top: 12px; padding: 10px 14px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 7px; font-size: 13px; color: var(--muted);
+    max-height: 110px; overflow-y: auto;
+  }
+
+  /* Notice & Status */
+  .banner {
+    padding: 8px 14px; background: rgba(245, 158, 11, 0.14);
+    border-bottom: 1px solid rgba(245, 158, 11, 0.35);
+    color: #fcd34d; font-size: 12.5px; display: none;
+  }
+  .banner.visible { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .statusbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 4px 14px; background: var(--surface);
+    border-top: 1px solid var(--border);
+    font-size: 11.5px; color: var(--muted); flex-shrink: 0;
+  }
+  .empty-state {
+    padding: 48px; text-align: center; color: var(--muted);
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="toolbar">
+    <div class="brand-pill" id="brandPill">Word</div>
+    <div class="file-tabs" id="fileTabs"></div>
+    <div class="toolbar-actions">
+      <button class="btn" id="btnSave" style="display:none;">Lưu (Ctrl+S)</button>
+      <button class="btn" id="btnExportCsv" style="display:none;">Xuất CSV</button>
+      <button class="btn primary" id="btnWeb">Mở trên Microsoft 365 Web</button>
+      <button class="btn" id="btnOpenOther">Mở tệp khác</button>
+      <button class="btn" id="btnReveal">Thư mục</button>
+    </div>
+  </div>
+
+  <div class="banner" id="legacyBanner">
+    <span id="legacyBannerText"></span>
+    <button class="btn" id="btnBannerCopy">Chép đường dẫn</button>
+  </div>
+
+  <div class="subbar" id="subbar"></div>
+
+  <div class="stage" id="stage">
+    <div class="empty-state">Đang tải tài liệu…</div>
+  </div>
+
+  <div class="statusbar">
+    <span id="statusLeft">Sẵn sàng</span>
+    <span id="statusRight"></span>
+  </div>
+</div>
+
+<script>
+(() => {
+  const APP_META = {
+    word: { label: 'Word', cls: 'theme-word' },
+    excel: { label: 'Excel', cls: 'theme-excel' },
+    powerpoint: { label: 'PowerPoint', cls: 'theme-powerpoint' },
+  };
+
+  let state = {
+    appKey: 'word',
+    docs: [],
+    activeIndex: 0,
+    activeSheet: 0,
+    activeSlide: 0,
+    selectedCell: { r: 0, c: 0 },
+    dirty: false,
+  };
+
+  const els = {
+    brandPill: document.getElementById('brandPill'),
+    fileTabs: document.getElementById('fileTabs'),
+    btnSave: document.getElementById('btnSave'),
+    btnExportCsv: document.getElementById('btnExportCsv'),
+    btnWeb: document.getElementById('btnWeb'),
+    btnOpenOther: document.getElementById('btnOpenOther'),
+    btnReveal: document.getElementById('btnReveal'),
+    legacyBanner: document.getElementById('legacyBanner'),
+    legacyBannerText: document.getElementById('legacyBannerText'),
+    btnBannerCopy: document.getElementById('btnBannerCopy'),
+    subbar: document.getElementById('subbar'),
+    stage: document.getElementById('stage'),
+    statusLeft: document.getElementById('statusLeft'),
+    statusRight: document.getElementById('statusRight'),
+  };
+
+  function currentDoc() {
+    return state.docs[state.activeIndex] || null;
+  }
+
+  function applyTheme(kind) {
+    const key = APP_META[kind] ? kind : state.appKey;
+    document.body.className = APP_META[key].cls;
+    els.brandPill.textContent = APP_META[key].label;
+  }
+
+  function colName(idx) {
+    let n = idx + 1, s = '';
+    while (n > 0) {
+      const r = (n - 1) % 26;
+      s = String.fromCharCode(65 + r) + s;
+      n = Math.floor((n - 1) / 26);
+    }
+    return s;
+  }
+
+  function formatBytes(n) {
+    if (!n && n !== 0) return '';
+    if (n < 1024) return `${n} B`;
+    if (n < 1048576) return `${(n / 1024).toFixed(1)} KB`;
+    return `${(n / 1048576).toFixed(2)} MB`;
+  }
+
+  function renderTabs() {
+    els.fileTabs.innerHTML = '';
+    state.docs.forEach((doc, idx) => {
+      const btn = document.createElement('button');
+      btn.className = 'file-tab' + (idx === state.activeIndex ? ' active' : '');
+      btn.textContent = doc.filename || doc.path || `Tài liệu ${idx + 1}`;
+      btn.title = doc.path || '';
+      btn.onclick = () => {
+        state.activeIndex = idx;
+        state.activeSheet = 0;
+        state.activeSlide = 0;
+        state.selectedCell = { r: 0, c: 0 };
+        state.dirty = false;
+        renderCurrent();
+      };
+      els.fileTabs.appendChild(btn);
+    });
+  }
+
+  function renderCurrent() {
+    renderTabs();
+    const doc = currentDoc();
+    if (!doc) {
+      els.stage.innerHTML = '<div class="empty-state">Chưa có tệp nào được chọn.</div>';
+      return;
+    }
+
+    const kind = doc.kind || state.appKey;
+    applyTheme(kind);
+    document.title = `${doc.filename} — ${APP_META[kind]?.label || 'Typhon Office'}`;
+
+    els.statusLeft.textContent = doc.path || '';
+    els.statusRight.textContent = `${(doc.format || '').toUpperCase()} • ${formatBytes(doc.sizeBytes)}`;
+
+    if (doc.legacyFallback) {
+      els.legacyBannerText.textContent =
+        `Định dạng nhị phân cũ (.${doc.format}) đang hiển thị bản trích xuất văn bản. Nhấn "Mở trên Microsoft 365 Web" để chỉnh sửa đầy đủ.`;
+      els.legacyBanner.classList.add('visible');
+    } else if (!doc.ok) {
+      els.legacyBannerText.textContent = `Không thể đọc trực tiếp tệp: ${doc.error || 'Lỗi không xác định'}`;
+      els.legacyBanner.classList.add('visible');
+    } else {
+      els.legacyBanner.classList.remove('visible');
+    }
+
+    els.btnSave.style.display = (kind === 'excel' && doc.editable) ? 'inline-flex' : 'none';
+    els.btnSave.className = state.dirty ? 'btn save-dirty' : 'btn';
+    els.btnExportCsv.style.display = (kind === 'excel' && doc.ok) ? 'inline-flex' : 'none';
+    els.subbar.className = 'subbar';
+    els.subbar.innerHTML = '';
+
+    if (!doc.ok) {
+      els.stage.innerHTML = `<div class="empty-state"><p>Không thể hiển thị bản xem trước cho <b>${escapeHtml(doc.filename)}</b>.</p><p>Bạn vẫn có thể nhấn <b>Mở trên Microsoft 365 Web</b> để tự động tải tệp lên.</p></div>`;
+      return;
+    }
+
+    if (kind === 'word') renderWord(doc);
+    else if (kind === 'excel') renderExcel(doc);
+    else if (kind === 'powerpoint') renderPowerPoint(doc);
+  }
+
+  function escapeHtml(s) {
+    return String(s ?? '').replace(/[&<>"']/g, ch => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[ch]));
+  }
+
+  function renderWord(doc) {
+    const stats = doc.stats || {};
+    els.statusRight.textContent = `${stats.words || 0} từ • ${stats.paragraphs || 0} đoạn • ${formatBytes(doc.sizeBytes)}`;
+    const wrap = document.createElement('div');
+    wrap.className = 'word-wrap';
+    const paper = document.createElement('div');
+    paper.className = 'word-paper';
+
+    const renderPara = (p) => {
+      const style = (p.style || '').toLowerCase();
+      let tag = 'p';
+      if (style.includes('heading1') || style === 'title') tag = 'h1';
+      else if (style.includes('heading2') || style === 'subtitle') tag = 'h2';
+      else if (style.includes('heading3') || style.includes('heading4')) tag = 'h3';
+
+      const el = document.createElement(tag);
+      if (p.isList) {
+        el.className = 'list-item';
+        el.style.marginLeft = `${(p.listLevel || 0) * 18}px`;
+      }
+      if (p.align && p.align !== 'left') el.style.textAlign = p.align;
+
+      if (!p.runs || !p.runs.length) {
+        el.innerHTML = '&nbsp;';
+        return el;
+      }
+      for (const r of p.runs) {
+        if (r.type === 'br') {
+          el.appendChild(document.createElement('br'));
+        } else if (r.type === 'image' && r.src) {
+          const img = document.createElement('img');
+          img.src = r.src;
+          el.appendChild(img);
+        } else if (r.type === 'text') {
+          const node = r.href ? document.createElement('a') : document.createElement('span');
+          if (r.href) {
+            node.href = r.href;
+            node.target = '_blank';
+          }
+          node.textContent = r.text || '';
+          if (r.bold) node.style.fontWeight = '700';
+          if (r.italic) node.style.fontStyle = 'italic';
+          if (r.underline) node.style.textDecoration = 'underline';
+          if (r.strike) node.style.textDecoration = (node.style.textDecoration ? node.style.textDecoration + ' ' : '') + 'line-through';
+          if (r.color) node.style.color = r.color;
+          if (r.sizePt) node.style.fontSize = `${r.sizePt}pt`;
+          el.appendChild(node);
+        }
+      }
+      return el;
+    };
+
+    for (const blk of (doc.blocks || [])) {
+      if (blk.type === 'paragraph') {
+        paper.appendChild(renderPara(blk));
+      } else if (blk.type === 'table') {
+        const tbl = document.createElement('table');
+        for (const row of (blk.rows || [])) {
+          const tr = document.createElement('tr');
+          for (const cell of row) {
+            const td = document.createElement('td');
+            for (const p of cell) td.appendChild(renderPara(p));
+            tr.appendChild(td);
+          }
+          tbl.appendChild(tr);
+        }
+        paper.appendChild(tbl);
+      }
+    }
+    wrap.appendChild(paper);
+    els.stage.innerHTML = '';
+    els.stage.appendChild(wrap);
+  }
+
+  function renderExcel(doc) {
+    const sheets = doc.sheets || [];
+    const sh = sheets[state.activeSheet] || { name: 'Sheet1', rows: [[{ v: '', f: '' }]] };
+    const rows = sh.rows || [];
+    const colCount = Math.max(1, ...rows.map(r => r.length));
+
+    els.subbar.className = 'subbar visible';
+    els.subbar.innerHTML = `
+      <span class="formula-cell" id="cellRef">A1</span>
+      <span style="font-weight:700;color:#4ade80;">fx</span>
+      <input class="formula-input" id="formulaInput" placeholder="Giá trị hoặc công thức ô đang chọn">
+      <button class="btn" id="btnAddRow">+ Thêm dòng</button>
+    `;
+    const cellRefEl = document.getElementById('cellRef');
+    const formulaInput = document.getElementById('formulaInput');
+    document.getElementById('btnAddRow').onclick = () => {
+      rows.push(Array.from({ length: colCount }, () => ({ v: '', f: '' })));
+      state.dirty = true;
+      renderExcel(doc);
+    };
+
+    const wrap = document.createElement('div');
+    wrap.className = 'excel-wrap';
+    const scroll = document.createElement('div');
+    scroll.className = 'grid-scroll';
+    const table = document.createElement('table');
+    table.className = 'sheet-grid';
+
+    const thead = document.createElement('thead');
+    const hr = document.createElement('tr');
+    const corner = document.createElement('th');
+    corner.className = 'corner';
+    hr.appendChild(corner);
+    for (let c = 0; c < colCount; c++) {
+      const th = document.createElement('th');
+      th.textContent = colName(c);
+      hr.appendChild(th);
+    }
+    thead.appendChild(hr);
+    table.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+    const updateSelectionInfo = (r, c) => {
+      state.selectedCell = { r, c };
+      cellRefEl.textContent = `${colName(c)}${r + 1}`;
+      const cell = (rows[r] && rows[r][c]) || { v: '', f: '' };
+      formulaInput.value = cell.f || cell.v || '';
+      formulaInput.readOnly = !doc.editable;
+    };
+
+    formulaInput.onkeydown = (e) => {
+      if (e.key === 'Enter' && doc.editable) {
+        const { r, c } = state.selectedCell;
+        const val = formulaInput.value;
+        if (!rows[r]) rows[r] = Array.from({ length: colCount }, () => ({ v: '', f: '' }));
+        rows[r][c] = val.startsWith('=') ? { v: val, f: val } : { v: val, f: '' };
+        state.dirty = true;
+        els.btnSave.className = 'btn save-dirty';
+        renderExcel(doc);
+      }
+    };
+
+    rows.forEach((row, rIdx) => {
+      const tr = document.createElement('tr');
+      const rh = document.createElement('th');
+      rh.className = 'row-hdr';
+      rh.textContent = String(rIdx + 1);
+      tr.appendChild(rh);
+
+      for (let cIdx = 0; cIdx < colCount; cIdx++) {
+        const cell = row[cIdx] || { v: '', f: '' };
+        const td = document.createElement('td');
+        td.className = 'cell';
+        if (cell.v !== '' && !isNaN(Number(cell.v))) td.classList.add('num');
+        if (state.selectedCell.r === rIdx && state.selectedCell.c === cIdx) td.classList.add('selected');
+        td.textContent = cell.v ?? '';
+        td.title = cell.f ? `${cell.f} => ${cell.v}` : String(cell.v ?? '');
+
+        td.onclick = () => {
+          table.querySelectorAll('td.cell.selected').forEach(el => el.classList.remove('selected'));
+          td.classList.add('selected');
+          updateSelectionInfo(rIdx, cIdx);
+        };
+        if (doc.editable) {
+          td.ondblclick = () => {
+            if (td.querySelector('input')) return;
+            const inp = document.createElement('input');
+            inp.className = 'cell-edit';
+            inp.value = cell.f || cell.v || '';
+            td.textContent = '';
+            td.appendChild(inp);
+            inp.focus();
+            inp.select();
+            const commit = () => {
+              const nv = inp.value;
+              rows[rIdx][cIdx] = nv.startsWith('=') ? { v: nv, f: nv } : { v: nv, f: '' };
+              state.dirty = true;
+              els.btnSave.className = 'btn save-dirty';
+              renderExcel(doc);
+            };
+            inp.onblur = commit;
+            inp.onkeydown = (e) => {
+              if (e.key === 'Enter') { inp.blur(); }
+              if (e.key === 'Escape') { renderExcel(doc); }
+            };
+          };
+        }
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    scroll.appendChild(table);
+    wrap.appendChild(scroll);
+
+    const sheetTabs = document.createElement('div');
+    sheetTabs.className = 'sheet-tabs';
+    sheets.forEach((s, idx) => {
+      const b = document.createElement('button');
+      b.className = 'sheet-tab' + (idx === state.activeSheet ? ' active' : '');
+      b.textContent = s.name || `Sheet ${idx + 1}`;
+      b.onclick = () => {
+        state.activeSheet = idx;
+        state.selectedCell = { r: 0, c: 0 };
+        renderExcel(doc);
+      };
+      sheetTabs.appendChild(b);
+    });
+    wrap.appendChild(sheetTabs);
+
+    els.stage.innerHTML = '';
+    els.stage.appendChild(wrap);
+    updateSelectionInfo(state.selectedCell.r, state.selectedCell.c);
+  }
+
+  function renderPowerPoint(doc) {
+    const slides = doc.slides || [];
+    if (!slides.length) {
+      els.stage.innerHTML = '<div class="empty-state">Bản trình chiếu không có slide nào.</div>';
+      return;
+    }
+    state.activeSlide = Math.max(0, Math.min(state.activeSlide, slides.length - 1));
+    const slide = slides[state.activeSlide];
+
+    els.subbar.className = 'subbar visible';
+    els.subbar.innerHTML = `
+      <button class="btn" id="btnPrevSlide">◀ Trước</button>
+      <span style="color:var(--text);font-weight:600;">Slide ${state.activeSlide + 1} / ${slides.length}</span>
+      <button class="btn" id="btnNextSlide">Sau ▶</button>
+      <button class="btn" id="btnPresent">Trình chiếu toàn màn hình</button>
+    `;
+    document.getElementById('btnPrevSlide').onclick = () => {
+      if (state.activeSlide > 0) { state.activeSlide--; renderPowerPoint(doc); }
+    };
+    document.getElementById('btnNextSlide').onclick = () => {
+      if (state.activeSlide < slides.length - 1) { state.activeSlide++; renderPowerPoint(doc); }
+    };
+    document.getElementById('btnPresent').onclick = () => {
+      const stageEl = document.getElementById('pptSlideStage');
+      if (stageEl && stageEl.requestFullscreen) stageEl.requestFullscreen();
+    };
+
+    const wrap = document.createElement('div');
+    wrap.className = 'ppt-wrap';
+
+    const sidebar = document.createElement('div');
+    sidebar.className = 'ppt-sidebar';
+    slides.forEach((s, idx) => {
+      const item = document.createElement('div');
+      item.className = 'ppt-thumb' + (idx === state.activeSlide ? ' active' : '');
+      const num = document.createElement('div');
+      num.className = 'ppt-thumb-num';
+      num.textContent = `Slide ${idx + 1}`;
+      const prev = document.createElement('div');
+      prev.className = 'ppt-thumb-preview';
+      const firstText = (s.elements || [])
+        .filter(e => e.type === 'text')
+        .flatMap(e => e.paragraphs || [])
+        .map(p => (p.runs || []).map(r => r.text).join(''))
+        .slice(0, 3)
+        .join(' — ');
+      prev.textContent = firstText || `Slide ${idx + 1}`;
+      item.appendChild(num);
+      item.appendChild(prev);
+      item.onclick = () => { state.activeSlide = idx; renderPowerPoint(doc); };
+      sidebar.appendChild(item);
+    });
+
+    const main = document.createElement('div');
+    main.className = 'ppt-main';
+
+    const stage = document.createElement('div');
+    stage.className = 'ppt-slide';
+    stage.id = 'pptSlideStage';
+    if (doc.aspect) stage.style.aspectRatio = String(doc.aspect);
+
+    for (const el of (slide.elements || [])) {
+      const box = el.box || { x: 6, y: 8, w: 88, h: 20 };
+      const div = document.createElement('div');
+      div.className = 'ppt-el';
+      div.style.left = `${box.x}%`;
+      div.style.top = `${box.y}%`;
+      div.style.width = `${box.w}%`;
+      div.style.height = `${box.h}%`;
+
+      if (el.type === 'image' && el.src) {
+        const img = document.createElement('img');
+        img.src = el.src;
+        div.appendChild(img);
+      } else if (el.type === 'table') {
+        const tbl = document.createElement('table');
+        for (const r of (el.rows || [])) {
+          const tr = document.createElement('tr');
+          for (const c of r) {
+            const td = document.createElement('td');
+            td.textContent = c;
+            tr.appendChild(td);
+          }
+          tbl.appendChild(tr);
+        }
+        div.appendChild(tbl);
+      } else if (el.type === 'text') {
+        for (const p of (el.paragraphs || [])) {
+          const pe = document.createElement('p');
+          const isTitle = (p.phType || '').toLowerCase().includes('title');
+          if (isTitle) {
+            pe.style.fontSize = '24px';
+            pe.style.fontWeight = '700';
+          }
+          for (const r of (p.runs || [])) {
+            const sp = document.createElement('span');
+            sp.textContent = r.text || '';
+            if (r.bold) sp.style.fontWeight = '700';
+            if (r.italic) sp.style.fontStyle = 'italic';
+            if (r.sizePt) sp.style.fontSize = `${Math.max(11, Math.min(44, r.sizePt * 0.85))}px`;
+            pe.appendChild(sp);
+          }
+          div.appendChild(pe);
+        }
+      }
+      stage.appendChild(div);
+    }
+    main.appendChild(stage);
+
+    if (slide.notes) {
+      const notes = document.createElement('div');
+      notes.className = 'ppt-notes';
+      notes.textContent = `Ghi chú diễn giả: ${slide.notes}`;
+      main.appendChild(notes);
+    }
+
+    wrap.appendChild(sidebar);
+    wrap.appendChild(main);
+    els.stage.innerHTML = '';
+    els.stage.appendChild(wrap);
+  }
+
+  async function saveCurrent() {
+    const doc = currentDoc();
+    if (!doc || !doc.editable) return;
+    const res = await window.typhonOffice.saveSpreadsheet(doc.path, {
+      sheets: doc.sheets,
+      delimiter: doc.delimiter || ',',
+    });
+    if (res && res.ok) {
+      state.dirty = false;
+      els.btnSave.className = 'btn';
+      els.statusRight.textContent = 'Đã lưu thay đổi ✓';
+    } else {
+      alert('Không thể lưu tệp: ' + (res?.error || 'Lỗi'));
+    }
+  }
+
+  els.btnSave.onclick = saveCurrent;
+
+  els.btnExportCsv.onclick = () => {
+    const doc = currentDoc();
+    if (!doc || !doc.sheets) return;
+    const sh = doc.sheets[state.activeSheet] || doc.sheets[0];
+    const csvText = (sh.rows || []).map(r =>
+      r.map(c => `"${String(c?.v ?? '').replace(/"/g, '""')}"`).join(',')
+    ).join('\n');
+    const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${(doc.filename || 'sheet').replace(/\.[^.]+$/, '')}.csv`;
+    a.click();
+  };
+
+  els.btnWeb.onclick = async () => {
+    const doc = currentDoc();
+    const kind = doc?.kind || state.appKey;
+    await window.typhonOffice.openInWeb(kind, doc?.path || '');
+  };
+
+  els.btnOpenOther.onclick = async () => {
+    const parsed = await window.typhonOffice.openFileDialog(state.appKey);
+    if (parsed && parsed.length) {
+      state.docs.push(...parsed);
+      state.activeIndex = state.docs.length - parsed.length;
+      state.activeSheet = 0;
+      state.activeSlide = 0;
+      state.dirty = false;
+      renderCurrent();
+    }
+  };
+
+  els.btnReveal.onclick = () => {
+    const doc = currentDoc();
+    if (doc?.path) window.typhonOffice.revealInFolder(doc.path);
+  };
+
+  els.btnBannerCopy.onclick = () => {
+    const doc = currentDoc();
+    if (doc?.path) {
+      window.typhonOffice.copyPath(doc.path);
+      els.statusRight.textContent = 'Đã chép đường dẫn vào clipboard ✓';
+    }
+  };
+
+  window.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      saveCurrent();
+      return;
+    }
+    const doc = currentDoc();
+    if (doc && doc.kind === 'powerpoint') {
+      if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+        if (state.activeSlide < (doc.slides?.length || 1) - 1) {
+          state.activeSlide++;
+          renderPowerPoint(doc);
+        }
+      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        if (state.activeSlide > 0) {
+          state.activeSlide--;
+          renderPowerPoint(doc);
+        }
+      }
+    }
+  });
+
+  async function init() {
+    const initState = await window.typhonOffice.getInitialState();
+    state.appKey = initState.appKey || 'word';
+    state.docs = initState.docs || [];
+    renderCurrent();
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

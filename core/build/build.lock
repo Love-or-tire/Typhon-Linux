@@ -1,7 +1,7 @@
 # Pinned inputs of the Typhon ISO (docs/M2-DESIGN.md). Change it with `typhon-build lock update`.
 # typhon-build.sh reads suite and snapshot with sed: keep them as plain `key = "value"` lines.
-suite = "stonking"
-# Moment of the Ubuntu archive served by https://snapshot.ubuntu.com (UTC).
+suite = "forky"
+# Moment of the Debian archive served by https://snapshot.debian.org (UTC).
 snapshot = "20261212T000000Z"
 
 [assets]

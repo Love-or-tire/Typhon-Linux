@@ -1,0 +1,10 @@
+[desktop/ibus/panel/emoji]
+hotkey=@as []
+
+[org/gnome/settings-daemon/plugins/media-keys]
+custom-keybindings=['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/']
+
+[org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0]
+name='Typhon Emoji & Symbols'
+command='/usr/local/bin/typhon-emoji-picker'
+binding='<Super>period'

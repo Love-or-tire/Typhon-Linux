@@ -512,6 +512,56 @@ const DockedDash = GObject.registerClass({
             this._onOverviewShowing();
 
         this._updateAutoHideBarriers();
+
+        // Ensure autohide dock slides down cleanly after login/boot/unlock if pointer is not over the dock.
+        this._postLoginHideIds = [];
+        this._startupHideId = 0;
+        const queueHideChecks = () => {
+            for (const delay of [250, 800, 1800]) {
+                const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
+                    this._postLoginHideIds = this._postLoginHideIds?.filter(x => x !== id) ?? [];
+                    this._syncPostLoginHide();
+                    return GLib.SOURCE_REMOVE;
+                });
+                this._postLoginHideIds.push(id);
+            }
+        };
+        if (Main.layoutManager._startingUp) {
+            this._startupHideId = Main.layoutManager.connect('startup-complete', () => {
+                if (this._startupHideId) {
+                    Main.layoutManager.disconnect(this._startupHideId);
+                    this._startupHideId = 0;
+                }
+                if (Main.overview.visibleTarget)
+                    Main.overview.hide();
+                queueHideChecks();
+            });
+        } else {
+            queueHideChecks();
+        }
+    }
+
+    _syncPostLoginHide() {
+        if (!this.autohideEnabled || this.intellihideEnabled ||
+            DockManager.settings.dockFixed || DockManager.settings.manualhide ||
+            Main.overview.visibleTarget || this.dash.requiresVisibility)
+            return;
+        try {
+            const [px, py] = global.get_pointer();
+            const [dx, dy] = this._box.get_transformed_position();
+            const [dw, dh] = this._box.get_transformed_size();
+            const inside = px >= dx && px <= dx + dw && py >= dy && py <= dy + dh;
+            if (!inside) {
+                this._ignoreHover = false;
+                this._box.set_hover(false);
+                if (this._slider.slidex > 0 || this.dockState !== State.HIDDEN) {
+                    this.dockState = State.SHOWN;
+                    this._animateOut(DockManager.settings.animationTime, 0);
+                }
+            }
+        } catch (_e) {
+            // Ignore
+        }
     }
 
     _onDestroy() {
@@ -525,6 +575,16 @@ const DockedDash = GObject.registerClass({
         if (this._marginLater) {
             Utils.laterRemove(this._marginLater);
             delete this._marginLater;
+        }
+
+        if (this._startupHideId) {
+            Main.layoutManager.disconnect(this._startupHideId);
+            this._startupHideId = 0;
+        }
+        if (this._postLoginHideIds) {
+            for (const id of this._postLoginHideIds)
+                GLib.Source.remove(id);
+            this._postLoginHideIds = [];
         }
 
         if (this._triggerTimeoutId)
@@ -810,6 +870,14 @@ const DockedDash = GObject.registerClass({
                 // Do not hide if autohide is enabled and mouse is hover
                 if (!this._box.hover || !this.autohideEnabled)
                     this._animateOut(settings.animationTime, 0);
+            } else if (this.autohideEnabled && !this.dash.requiresVisibility) {
+                // No window overlaps the dock: autohide still applies, so the dock slides
+                // down after login/boot instead of staying up, and reveals on hover.
+                this._ignoreHover = false;
+                if (this._box.hover)
+                    this._animateIn(settings.animationTime, 0);
+                else
+                    this._animateOut(settings.animationTime, 0);
             } else {
                 this._ignoreHover = true;
                 this._removeAnimations();
@@ -844,6 +912,7 @@ const DockedDash = GObject.registerClass({
     _onOverviewHidden() {
         this.remove_style_class_name('overview');
         this._updateDashVisibility();
+        this._syncPostLoginHide();
     }
 
     _onMenuOpened() {
@@ -2047,7 +2116,12 @@ export class DockManager {
                         /* eslint-disable no-invalid-this */
                         const locationApp = Locations.getRunningApps().find(a =>
                             a.get_windows().includes(window));
-                        return locationApp ?? originalMethod.call(this, window);
+                        const _app = locationApp ?? originalMethod.call(this, window);
+                        if (!_app) {
+                            // TYPHON-DIAG: log windows that map to no app (remove after diagnosis)
+                            log(`typhon-dock DIAG unmatched window: wm_class=${window.get_wm_class()} sandboxed_app_id=${window.get_sandboxed_app_id?.()} pid=${window.get_pid()} title=${window.get_title()}`);
+                        }
+                        return _app;
                         /* eslint-enable no-invalid-this */
                     },
                 ],

@@ -1,4 +1,6 @@
 mod config;
+mod measure;
+mod system;
 
 use async_io::Timer;
 use config::Config;
@@ -709,7 +711,19 @@ enum Event {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let once = std::env::args().any(|a| a == "--once");
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.first().map(String::as_str) {
+        Some("--system") => return async_io::block_on(system::run()),
+        Some("--system-restore") => {
+            system::restore_saved();
+            return Ok(());
+        }
+        Some("--measure") => {
+            return measure::run(args.get(1).and_then(|s| s.parse().ok()).unwrap_or(60));
+        }
+        _ => {}
+    }
+    let once = args.iter().any(|a| a == "--once");
 
     async_io::block_on(async {
         let mut engine = PowerEngine::new().await?;

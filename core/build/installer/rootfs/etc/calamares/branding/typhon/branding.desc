@@ -1,0 +1,24 @@
+---
+componentName: typhon
+welcomeStyleCalamares: true
+windowExpanding: normal
+strings:
+  productName: Typhon Linux
+  shortProductName: Typhon
+  version: "1.0.1"
+  shortVersion: "1.0.1"
+  versionedName: Typhon Linux 1.0.1
+  shortVersionedName: Typhon 1.0.1
+  bootloaderEntryName: Typhon
+  productUrl: https://github.com/Love-or-tire/Typhon-Linux
+images:
+  productLogo: "logo.png"
+  productIcon: "logo.png"
+  productWelcome: "logo.png"
+slideshow: "show.qml"
+slideshowAPI: 2
+style:
+  SidebarBackground: "#0e0e13"
+  SidebarText: "#f4f4f5"
+  SidebarTextCurrent: "#ffffff"
+  SidebarBackgroundCurrent: "#8b1e2d"

@@ -9234,3 +9234,102 @@ tabthumbnail picture {
 @define-color content_view_bg #242424;
 /* Very contrasty background for text views (@theme_text_color foreground) */
 @define-color text_view_bg #242424;
+
+/* typhon-macos-frosted-menu START */
+/* macOS Sonoma/Sequoia Frosted-Glass Context Menu (GTK4 / Libadwaita / Nautilus) */
+
+popover.menu,
+popover.background.menu {
+  background-color: transparent;
+}
+
+popover.menu > arrow,
+popover.background.menu > arrow {
+  background-color: rgba(36, 36, 40, 0.76);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+popover.menu > contents,
+popover.background.menu > contents,
+popover.menu.background > contents {
+  background-color: rgba(36, 36, 40, 0.76);
+  background-image: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.08),
+    rgba(255, 255, 255, 0.01) 24%,
+    rgba(0, 0, 0, 0.05)
+  );
+  color: rgba(255, 255, 255, 0.94);
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  padding: 5px;
+}
+
+popover.menu modelbutton {
+  border-radius: 6px;
+  min-height: 26px;
+  padding: 4px 10px;
+  margin: 1px 0;
+  color: rgba(255, 255, 255, 0.92);
+  transition: background-color 80ms cubic-bezier(0, 0, 0.2, 1);
+}
+
+popover.menu modelbutton:hover,
+popover.menu modelbutton:focus,
+popover.menu modelbutton:hover:focus,
+popover.menu modelbutton:selected {
+  background-color: #0A84FF;
+  background-image: none;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+popover.menu modelbutton:hover arrow,
+popover.menu modelbutton:hover accelerator,
+popover.menu modelbutton:selected arrow,
+popover.menu modelbutton:selected accelerator {
+  color: #ffffff;
+}
+
+popover.menu modelbutton:disabled,
+popover.menu modelbutton:disabled label,
+popover.menu modelbutton:disabled accelerator {
+  color: rgba(255, 255, 255, 0.35);
+  background-color: transparent;
+}
+
+popover.menu separator {
+  margin: 4px 8px;
+  min-height: 1px;
+  background-color: rgba(255, 255, 255, 0.11);
+}
+
+/* Light-surface fallback for explicit .light windows */
+window.light popover.menu > contents,
+window.light popover.background.menu > contents {
+  background-color: rgba(246, 246, 250, 0.80);
+  background-image: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.55),
+    rgba(255, 255, 255, 0.18) 28%,
+    rgba(0, 0, 0, 0.02)
+  );
+  color: rgba(24, 24, 28, 0.94);
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+}
+
+window.light popover.menu modelbutton {
+  color: rgba(24, 24, 28, 0.92);
+}
+
+window.light popover.menu modelbutton:disabled,
+window.light popover.menu modelbutton:disabled label {
+  color: rgba(24, 24, 28, 0.35);
+}
+
+window.light popover.menu separator {
+  background-color: rgba(0, 0, 0, 0.10);
+}
+/* typhon-macos-frosted-menu END */

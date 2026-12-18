@@ -1,0 +1,6 @@
+gnome-shell (50.1-0ubuntu1.5+typhon3) resolute; urgency=medium
+
+  * Typhon: the GNOME clock is gone from the top bar (dateMenu.js); its
+    slot is the Dynamic Island's. Calendar and notifications stay.
+
+ -- Typhon Linux <build@typhon.local>  Fri, 18 Dec 2026 14:14:52 +0700

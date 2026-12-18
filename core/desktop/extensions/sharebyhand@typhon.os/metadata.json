@@ -1,0 +1,20 @@
+{
+  "uuid": "sharebyhand@typhon.os",
+  "name": "Dynamic Island",
+  "description": "Dynamic Island in the top bar, and Share ByHand: sharing with phones and PCs. Based on Isle (zickrian/isle, GPL-3.0-or-later).",
+  "shell-version": [
+    "46",
+    "47",
+    "48",
+    "49",
+    "50",
+    "51"
+  ],
+  "session-modes": [
+    "user",
+    "unlock-dialog"
+  ],
+  "settings-schema": "org.gnome.shell.extensions.isle",
+  "url": "https://github.com/zickrian/isle",
+  "version-name": "1.7.2"
+}

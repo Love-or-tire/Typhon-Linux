@@ -2156,7 +2156,7 @@ StEntry StLabel.hint-text {
 #panel .panel-button#panelActivities {
   -natural-hpadding: 8px;
   background-image: url("assets/activities.svg");
-  background-position: center center;
+  background-position: 0px 0px;
   background-size: 24px 24px;
   width: 24px;
   height: 24px;

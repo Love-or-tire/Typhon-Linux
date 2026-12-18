@@ -1,0 +1,7 @@
+{
+  "name": "Typhon Window Controls",
+  "description": "macOS-style traffic lights (close, minimize, fullscreen/tile menu) on normal windows.",
+  "uuid": "typhon-window-controls@typhon.os",
+  "shell-version": ["50", "51"],
+  "version": 1
+}

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # typhon-build: builds the Typhon live ISO from a package list (RUST-PLAN B1, M2), not from the
-# builder's running system. Runs as root on any recent Ubuntu (the GitHub runner included):
-#   debootstrap Ubuntu at the snapshot pinned in core/build/build.lock -> apt packages from
+# builder's running system. Runs as root on Debian or a system derived from it:
+#   debootstrap Debian at the snapshot pinned in core/build/build.lock -> apt packages from
 #   core/build/packages/typhon-$TYPHON_VERSION.list -> typhon-desktop .deb -> Typhon identity,
 #   apps, icons, live hygiene (lib-typhon-rootfs.sh, shared with build-typhon-iso.sh) ->
 #   squashfs (zstd) -> GRUB menu -> grub-mkrescue ISO (BIOS + UEFI) + SHA256SUMS + manifest.
@@ -9,9 +9,9 @@
 # Environment:
 #   TYPHON_DESKTOP_DEB  path to typhon-desktop_*.deb (required)
 #   TYPHON_VERSION      default 1.0.1
-#   TYPHON_SUITE        Ubuntu codename, default: suite in core/build/build.lock
-#   TYPHON_MIRROR       default: the snapshot.ubuntu.com URL of the snapshot in build.lock. Any
-#                       other mirror, such as http://archive.ubuntu.com/ubuntu, gives a build that
+#   TYPHON_SUITE        Debian codename, default: suite in core/build/build.lock
+#   TYPHON_MIRROR       default: the snapshot.debian.org URL of the snapshot in build.lock. Any
+#                       other mirror, such as https://deb.debian.org/debian, gives a build that
 #                       cannot be repeated
 #   TYPHON_PKG_LIST     default core/build/packages/typhon-$TYPHON_VERSION.list
 #   TYPHON_CHROME       1 (default) adds Google's apt repository and installs google-chrome-stable
@@ -41,11 +41,10 @@ if [ -z "$SUITE" ] || [ -z "$SNAPSHOT" ]; then
 fi
 if [ -n "${TYPHON_MIRROR:-}" ]; then
   MIRROR="$TYPHON_MIRROR"
-  SECURITY_MIRROR=http://security.ubuntu.com/ubuntu
+  SECURITY_MIRROR=https://security.debian.org/debian-security
 else
-  # The snapshot service has every pocket, -security included, at the same moment.
-  MIRROR="https://snapshot.ubuntu.com/ubuntu/$SNAPSHOT"
-  SECURITY_MIRROR="$MIRROR"
+  MIRROR="https://snapshot.debian.org/archive/debian/$SNAPSHOT"
+  SECURITY_MIRROR="https://snapshot.debian.org/archive/debian-security/$SNAPSHOT"
 fi
 PKG_LIST="${TYPHON_PKG_LIST:-$BUILD_SRC/packages/typhon-$TYPHON_VERSION.list}"
 WORK_DIR="${TYPHON_WORK_DIR:-/var/tmp/typhon-build}"
@@ -64,20 +63,22 @@ export DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8
 
 log() { echo "[typhon-build] $*"; }
 in_chroot() { chroot "$ROOTFS" env DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8 "$@"; }
-# write_ubuntu_sources <mirror> <security mirror>
-write_ubuntu_sources() {
-  cat > "$ROOTFS/etc/apt/sources.list.d/ubuntu.sources" <<EOF
+KEYRING=/usr/share/keyrings/debian-archive-keyring.gpg
+COMPONENTS="main contrib non-free non-free-firmware"
+# write_debian_sources <mirror> <security mirror>
+write_debian_sources() {
+  cat > "$ROOTFS/etc/apt/sources.list.d/debian.sources" <<EOF
 Types: deb
 URIs: $1
-Suites: $SUITE $SUITE-updates $SUITE-backports
-Components: main restricted universe multiverse
-Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+Suites: $SUITE $SUITE-updates
+Components: $COMPONENTS
+Signed-By: $KEYRING
 
 Types: deb
 URIs: $2
 Suites: $SUITE-security
-Components: main restricted universe multiverse
-Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+Components: $COMPONENTS
+Signed-By: $KEYRING
 EOF
 }
 
@@ -94,32 +95,32 @@ log "=== [1/9] Công cụ trên máy dựng ==="
 apt-get update -qq
 apt-get install -y --no-install-recommends debootstrap squashfs-tools xorriso mtools \
   grub-efi-amd64-bin grub-pc-bin grub-common python3 curl ca-certificates gtk-update-icon-cache \
-  ubuntu-keyring
+  debian-archive-keyring
 
-log "=== [2/9] Kiểm tra kho Ubuntu ==="
+log "=== [2/9] Kiểm tra kho Debian ==="
 curl -fsSIL --retry 3 "$MIRROR/dists/$SUITE/InRelease" >/dev/null || {
   echo "LỖI: không đọc được $SUITE ở $MIRROR" >&2
   exit 1
 }
 log "Dùng $SUITE từ $MIRROR"
-# debootstrap from an older host may not know a newer codename; every Ubuntu release uses the
-# same script as gutsy.
+# debootstrap from an older host may not know a newer codename; every Debian release uses the
+# same script as sid.
 if [ ! -e "/usr/share/debootstrap/scripts/$SUITE" ]; then
-  ln -s gutsy "/usr/share/debootstrap/scripts/$SUITE"
-  log "debootstrap chưa biết $SUITE, dùng script gutsy"
+  ln -s sid "/usr/share/debootstrap/scripts/$SUITE"
+  log "debootstrap chưa biết $SUITE, dùng script sid"
 fi
 
 log "=== [3/9] debootstrap $SUITE vào $ROOTFS ==="
 if mountpoint -q "$ROOTFS/proc" 2>/dev/null; then cleanup_mounts; fi
 rm -rf "$WORK_DIR"
-mkdir -p "$ROOTFS" "$ISO_DIR/casper" "$ISO_DIR/boot/grub" "$OUT_DIR"
-debootstrap --arch=amd64 --components=main,restricted,universe,multiverse \
-  --keyring=/usr/share/keyrings/ubuntu-archive-keyring.gpg "$SUITE" "$ROOTFS" "$MIRROR"
+mkdir -p "$ROOTFS" "$ISO_DIR/live" "$ISO_DIR/boot/grub" "$OUT_DIR"
+debootstrap --arch=amd64 --components="${COMPONENTS// /,}" --keyring="$KEYRING" "$SUITE" "$ROOTFS" "$MIRROR"
 
 rm -f "$ROOTFS/etc/apt/sources.list"
-write_ubuntu_sources "$MIRROR" "$SECURITY_MIRROR"
-# Phased updates are offered by machine-id, which would give two builds different versions.
-echo 'APT::Get::Always-Include-Phased-Updates "true";' > "$ROOTFS/etc/apt/apt.conf.d/99typhon-build"
+write_debian_sources "$MIRROR" "$SECURITY_MIRROR"
+# The Release files of testing expire after a week, and a snapshot is older than that. The
+# signatures are still checked. snapshot.debian.org drops connections under load, hence the retries.
+printf 'Acquire::Check-Valid-Until "false";\nAcquire::Retries "8";\n' > "$ROOTFS/etc/apt/apt.conf.d/99typhon-build"
 # No services start inside the chroot; DNS comes from the builder until the end.
 printf '#!/bin/sh\nexit 101\n' > "$ROOTFS/usr/sbin/policy-rc.d"
 chmod 755 "$ROOTFS/usr/sbin/policy-rc.d"
@@ -194,15 +195,17 @@ if [ -d "$BUILD_SRC/assets" ]; then
 else
   log "CẢNH BÁO: không có core/build/assets (logo, hình nền): GNOME dùng hình nền mặc định"
 fi
+typhon_vendor_art
 if [ -f "$BUILD_SRC/plymouth/typhon-boot/typhon-boot.plymouth" ]; then
   mkdir -p "$ROOTFS/usr/share/plymouth/themes/typhon-boot"
   cp -a "$BUILD_SRC/plymouth/typhon-boot/." "$ROOTFS/usr/share/plymouth/themes/typhon-boot/"
   install -Dm644 "$BUILD_SRC/configs/plymouthd.conf" "$ROOTFS/etc/plymouth/plymouthd.conf"
 else
-  log "CẢNH BÁO: không có theme Plymouth typhon-boot (ảnh không nằm trong git): dùng theme spinner/text của Ubuntu"
+  log "CẢNH BÁO: không có theme Plymouth typhon-boot (ảnh không nằm trong git): dùng theme có sẵn"
 fi
 install -Dm644 "$BUILD_SRC/configs/99-typhon-adblock.conf" "$ROOTFS/etc/systemd/resolved.conf.d/99-typhon-adblock.conf"
 install -Dm644 "$BUILD_SRC/configs/95-typhon-adblock.json" "$ROOTFS/etc/opt/chrome/policies/managed/95-typhon-adblock.json"
+install -Dm644 "$BUILD_SRC/configs/chrome-policies/typhon.json" "$ROOTFS/etc/opt/chrome/policies/managed/typhon.json"
 
 # Typhon Center and TyHelp (Python front ends); the Rust helpers come from typhon-desktop in
 # /usr/libexec/typhon, and the front ends still look in /usr/local/bin.
@@ -227,15 +230,14 @@ typhon_rootfs_desktop_cleanup
 typhon_check_image warn
 typhon_whitesur_icons
 
-log "=== [7/9] Phiên live (casper) ==="
-# casper creates this user at live boot and logs it in through GDM.
-cat > "$ROOTFS/etc/casper.conf" <<'EOF'
-# casper: live session of Typhon
-export USERNAME="typhon"
-export USERFULLNAME="Typhon Live"
-export HOST="typhon"
-export BUILD_SYSTEM="Ubuntu"
-export FLAVOUR="Typhon"
+log "=== [7/9] Phiên live (live-boot, live-config) ==="
+# live-config creates this user at live boot, gives it sudo and logs it in through GDM. It does
+# nothing without boot=live, so an installed system never logs in on its own.
+mkdir -p "$ROOTFS/etc/live/config.conf.d"
+cat > "$ROOTFS/etc/live/config.conf.d/typhon.conf" <<'EOF'
+LIVE_HOSTNAME="typhon"
+LIVE_USERNAME="typhon"
+LIVE_USER_FULLNAME="Typhon Live"
 EOF
 # Live boot report on the first serial port, read by typhon-vmtest (core/rust/tools): one line per
 # milestone, the failed system and user units, and when the desktop came up. Live session only, and
@@ -287,7 +289,7 @@ for stage in multi-user graphical; do
   cat > "$ROOTFS/etc/systemd/system/typhon-live-report-$stage.service" <<EOF
 [Unit]
 Description=Report the live boot ($stage.target) on the serial port
-ConditionKernelCommandLine=boot=casper
+ConditionKernelCommandLine=boot=live
 After=$stage.target
 
 [Service]
@@ -304,17 +306,34 @@ done
 log "=== [8/9] Dọn rootfs, initramfs ==="
 rm -f "$ROOTFS/usr/sbin/policy-rc.d"
 typhon_live_hygiene
-in_chroot dpkg-query -W -f='${Package}\t${Version}\n' > "$ISO_DIR/casper/filesystem.manifest"
+mkdir -p "$ROOTFS/usr/libexec/typhon"
+cat > "$ROOTFS/usr/libexec/typhon/gis-first-login-guard" <<'EOF'
+#!/bin/sh
+# Skip the first-login user wizard on the live USB (boot=live); run the real command otherwise.
+grep -q 'boot=live' /proc/cmdline 2>/dev/null && exit 0
+exec "$@"
+EOF
+chmod 755 "$ROOTFS/usr/libexec/typhon/gis-first-login-guard"
+for f in "$ROOTFS"/etc/xdg/autostart/gnome-initial-setup*.desktop; do
+  [ -f "$f" ] || continue
+  sed -i 's|^Exec=\(.*\)$|Exec=/usr/libexec/typhon/gis-first-login-guard \1|' "$f"
+  log "Đã bọc wizard lần đầu bằng guard live: $(basename "$f")"
+done
+[ -n "$(ls "$ROOTFS"/etc/xdg/autostart/gnome-initial-setup*.desktop 2>/dev/null)" ] || \
+  log "CẢNH BÁO: không thấy autostart của gnome-initial-setup; chưa có wizard tạo user cho máy đã cài"
+# Calamares settings and launcher (core/build/installer); the packages are in the list.
+cp -R "$BUILD_SRC/installer/rootfs/." "$ROOTFS/"
+in_chroot dpkg-query -W -f='${Package}\t${Version}\n' > "$ISO_DIR/live/filesystem.manifest"
 in_chroot apt-get clean
 cleanup_mounts
 trap - EXIT
 if [ "${TYPHON_MANIFEST_ONLY:-0}" = 1 ]; then
-  cp "$ISO_DIR/casper/filesystem.manifest" "$OUT_DIR/typhon-$TYPHON_VERSION-amd64.manifest"
+  cp "$ISO_DIR/live/filesystem.manifest" "$OUT_DIR/typhon-$TYPHON_VERSION-amd64.manifest"
   log "XONG: $OUT_DIR/typhon-$TYPHON_VERSION-amd64.manifest (không tạo ISO)"
   exit 0
 fi
 # The installed system must get updates: leave the snapshot used for the build behind.
-write_ubuntu_sources http://archive.ubuntu.com/ubuntu http://security.ubuntu.com/ubuntu
+write_debian_sources https://deb.debian.org/debian https://security.debian.org/debian-security
 rm -f "$ROOTFS/etc/apt/apt.conf.d/99typhon-build"
 rm -f "$ROOTFS/etc/resolv.conf"
 if [ -n "$RESOLV_LINK" ]; then
@@ -329,16 +348,16 @@ KERNEL=$(ls -1 "$ROOTFS"/boot/vmlinuz-* | sort -V | tail -n 1)
 KVER="${KERNEL##*/vmlinuz-}"
 INITRD="$ROOTFS/boot/initrd.img-$KVER"
 [ -f "$INITRD" ] || { echo "LỖI: thiếu initrd cho kernel $KVER" >&2; exit 1; }
-cp "$KERNEL" "$ISO_DIR/casper/vmlinuz"
-cp "$INITRD" "$ISO_DIR/casper/initrd"
+cp "$KERNEL" "$ISO_DIR/live/vmlinuz"
+cp "$INITRD" "$ISO_DIR/live/initrd"
 mkdir -p "$ISO_DIR/.disk"
 echo "Typhon $TYPHON_VERSION amd64 ($SUITE)" > "$ISO_DIR/.disk/info"
 typhon_make_squashfs
 typhon_write_grub_cfg
 typhon_write_md5sums
 grub-mkrescue -o "$OUT_DIR/$ISO_NAME" "$ISO_DIR" -- -volid "$VOLID"
-cp "$ISO_DIR/casper/filesystem.manifest" "$OUT_DIR/typhon-$TYPHON_VERSION-amd64.manifest"
+cp "$ISO_DIR/live/filesystem.manifest" "$OUT_DIR/typhon-$TYPHON_VERSION-amd64.manifest"
 (cd "$OUT_DIR" && sha256sum "$ISO_NAME" > SHA256SUMS)
-log "Ubuntu $SUITE, kernel $KVER, $(wc -l < "$ISO_DIR/casper/filesystem.manifest") gói"
+log "Debian $SUITE, kernel $KVER, $(wc -l < "$ISO_DIR/live/filesystem.manifest") gói"
 ls -lh "$OUT_DIR"
 log "XONG: $OUT_DIR/$ISO_NAME"

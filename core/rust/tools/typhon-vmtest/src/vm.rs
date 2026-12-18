@@ -9,7 +9,7 @@ use serde_json::json;
 
 use crate::qmp::Qmp;
 
-/// Where Debian's and Ubuntu's ovmf package puts the firmware.
+/// Where Debian's ovmf package puts the firmware.
 const OVMF_CODE: &str = "/usr/share/OVMF/OVMF_CODE_4M.fd";
 const OVMF_VARS: &str = "/usr/share/OVMF/OVMF_VARS_4M.fd";
 

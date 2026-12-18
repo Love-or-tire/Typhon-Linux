@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE wallpapers SYSTEM "gnome-wp-list.dtd">
+<wallpapers>
+  <wallpaper deleted="false">
+    <name>Typhon Sequoia (Sáng / Tối)</name>
+    <filename>/usr/share/backgrounds/typhon/typhon-sequoia-sunrise.png</filename>
+    <filename-dark>/usr/share/backgrounds/typhon/typhon-sequoia-midnight.png</filename-dark>
+    <options>zoom</options>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Typhon Sonoma Horizon (Sáng / Tối)</name>
+    <filename>/usr/share/backgrounds/typhon/typhon-sonoma-horizon-light.png</filename>
+    <filename-dark>/usr/share/backgrounds/typhon/typhon-sonoma-horizon-dark.png</filename-dark>
+    <options>zoom</options>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Typhon Ventura Bloom (Sáng / Tối)</name>
+    <filename>/usr/share/backgrounds/typhon/typhon-ventura-amber-bloom.png</filename>
+    <filename-dark>/usr/share/backgrounds/typhon/typhon-ventura-obsidian-bloom.png</filename-dark>
+    <options>zoom</options>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Typhon Monterey Silk (Sáng / Tối)</name>
+    <filename>/usr/share/backgrounds/typhon/typhon-monterey-silk-day.png</filename>
+    <filename-dark>/usr/share/backgrounds/typhon/typhon-monterey-silk-night.png</filename-dark>
+    <options>zoom</options>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Typhon Sequoia Sunrise</name>
+    <filename>/usr/share/backgrounds/typhon/typhon-sequoia-sunrise.png</filename>
+    <options>zoom</options>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Typhon Sequoia Midnight</name>
+    <filename>/usr/share/backgrounds/typhon/typhon-sequoia-midnight.png</filename>
+    <options>zoom</options>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Typhon Sonoma Horizon Light</name>
+    <filename>/usr/share/backgrounds/typhon/typhon-sonoma-horizon-light.png</filename>
+    <options>zoom</options>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Typhon Sonoma Horizon Dark</name>
+    <filename>/usr/share/backgrounds/typhon/typhon-sonoma-horizon-dark.png</filename>
+    <options>zoom</options>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Typhon Ventura Amber Bloom</name>
+    <filename>/usr/share/backgrounds/typhon/typhon-ventura-amber-bloom.png</filename>
+    <options>zoom</options>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Typhon Ventura Obsidian Bloom</name>
+    <filename>/usr/share/backgrounds/typhon/typhon-ventura-obsidian-bloom.png</filename>
+    <options>zoom</options>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Typhon Monterey Silk Day</name>
+    <filename>/usr/share/backgrounds/typhon/typhon-monterey-silk-day.png</filename>
+    <options>zoom</options>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Typhon Monterey Silk Night</name>
+    <filename>/usr/share/backgrounds/typhon/typhon-monterey-silk-night.png</filename>
+    <options>zoom</options>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Typhon Titanium Mist</name>
+    <filename>/usr/share/backgrounds/typhon/typhon-titanium-mist.png</filename>
+    <options>zoom</options>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Typhon Cosmos Nebula</name>
+    <filename>/usr/share/backgrounds/typhon/typhon-cosmos-nebula.png</filename>
+    <options>zoom</options>
+  </wallpaper>
+</wallpapers>

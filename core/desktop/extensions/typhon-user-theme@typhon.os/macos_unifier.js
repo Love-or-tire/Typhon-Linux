@@ -16,7 +16,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 const CORNER_RADIUS = 16.0;
-const ANIMATION_SPEED_FACTOR = 1.0;
+const ANIMATION_SPEED_FACTOR = 0.65;
 
 // Continuous Raised-Cosine Dock Magnification & Pill Expansion (zero-jitter, vector crisp)
 const DOCK_MAX_SCALE = 1.50;
@@ -31,9 +31,9 @@ const DOCK_GLASS_STYLE_OVERRIDES = new Set([
 ]);
 
 // A single deform mesh keeps the Genie shape without spawning clone actors.
-const DOCK_ZOOM_MINIMIZE_MS = 420;
-const DOCK_ZOOM_RESTORE_MS = 360;
-const MAXIMIZE_ZOOM_REAL_MS = 330;
+const DOCK_ZOOM_MINIMIZE_MS = 260;
+const DOCK_ZOOM_RESTORE_MS = 220;
+const MAXIMIZE_ZOOM_REAL_MS = 200;
 
 const isAlive = obj => {
     if (!obj)
@@ -124,12 +124,24 @@ void macos_round_frag() {
 `;
 
 let sharedRoundSnippet = null;
+const roundTemplates = new WeakMap();
 function getRoundSnippet() {
     if (!sharedRoundSnippet) {
         sharedRoundSnippet = Cogl.Snippet.new(Cogl.SnippetHook.FRAGMENT, ROUND_SHADER_DECL, null);
         sharedRoundSnippet.set_replace('macos_round_frag(); cogl_color_out *= cogl_color_in.a;');
     }
     return sharedRoundSnippet;
+}
+function getRoundTemplate(context) {
+    let tpl = roundTemplates.get(context);
+    if (!tpl) {
+        tpl = Cogl.Pipeline.new(context);
+        tpl.set_layer_filters(0, Cogl.PipelineFilter.LINEAR, Cogl.PipelineFilter.LINEAR);
+        tpl.set_layer_wrap_mode(0, Cogl.PipelineWrapMode.CLAMP_TO_EDGE);
+        tpl.add_snippet(getRoundSnippet());
+        roundTemplates.set(context, tpl);
+    }
+    return tpl;
 }
 
 let paintedView = null;
@@ -203,14 +215,14 @@ class MacOSCornerEffect extends Clutter.Effect {
         fb.set_modelview_matrix(new Graphene.Matrix().init_identity());
         fb.set_viewport(0, 0, tw, th);
 
-        const pipeline = Cogl.Pipeline.new(context);
+        const layerPipeline = Cogl.Pipeline.new(context);
+        layerPipeline.set_layer_texture(0, tex);
+
+        const pipeline = getRoundTemplate(context).copy();
         pipeline.set_layer_texture(0, tex);
-        pipeline.set_layer_filters(0, Cogl.PipelineFilter.LINEAR, Cogl.PipelineFilter.LINEAR);
-        pipeline.set_layer_wrap_mode(0, Cogl.PipelineWrapMode.CLAMP_TO_EDGE);
-        pipeline.add_snippet(getRoundSnippet());
 
         this._target = {
-            context, tex, fb, pipeline,
+            context, tex, fb, layerPipeline, pipeline,
             tw: capW, th: capH, uw: tw, uh: th,
             aw: 0, ah: 0,
             locR: pipeline.get_uniform_location('u_radius'),
@@ -230,7 +242,7 @@ class MacOSCornerEffect extends Clutter.Effect {
     vfunc_paint(node, paintContext, flags) {
         const actor = this.get_actor();
         const genieActive = this._genieProgress !== null;
-        if (!actor || ((!this._enabledCorner || !paintedView) && !genieActive) ||
+        if (!actor || (!this._enabledCorner && !genieActive) ||
             (flags & Clutter.EffectPaintFlags.BYPASS_EFFECT)) {
             node.add_child(new Clutter.ActorNode(actor, -1));
             return;
@@ -241,8 +253,8 @@ class MacOSCornerEffect extends Clutter.Effect {
             node.add_child(new Clutter.ActorNode(actor, -1));
             return;
         }
-        const fb = paintContext.get_framebuffer();
-        const context = fb ? fb.get_context() : null;
+        const fb = paintedView ? paintContext.get_framebuffer() : null;
+        const context = fb ? fb.get_context() : this._target?.context;
         if (!context) {
             node.add_child(new Clutter.ActorNode(actor, -1));
             return;
@@ -263,8 +275,8 @@ class MacOSCornerEffect extends Clutter.Effect {
             this._sourceValid = false;
         }
 
-        if (!this._sourceValid || (flags & Clutter.EffectPaintFlags.ACTOR_DIRTY)) {
-            const layer = Clutter.LayerNode.new_to_framebuffer(t.fb, t.pipeline);
+        if (fb !== null && (!this._sourceValid || (flags & Clutter.EffectPaintFlags.ACTOR_DIRTY))) {
+            const layer = Clutter.LayerNode.new_to_framebuffer(t.fb, t.layerPipeline);
             layer.add_child(new Clutter.ActorNode(actor, 255));
             node.add_child(layer);
             this._sourceValid = true;
@@ -272,18 +284,17 @@ class MacOSCornerEffect extends Clutter.Effect {
 
         const frame = this._metaWindow.get_frame_rect();
         const buf = this._metaWindow.get_buffer_rect();
-        const uiScale = St.ThemeContext.get_for_stage(global.stage).scale_factor || 1;
         const sx = buf.width > 0 ? aw / buf.width : 1;
         const sy = buf.height > 0 ? ah / buf.height : 1;
         const cx = (frame.x - buf.x) * sx * resScale;
         const cy = (frame.y - buf.y) * sy * resScale;
         const cw = frame.width * sx * resScale;
         const ch = frame.height * sy * resScale;
-        const rPx = CORNER_RADIUS * uiScale * resScale;
+        const rPx = CORNER_RADIUS * resScale;
 
         t.pipeline.set_uniform_1f(t.locR, rPx);
-        t.pipeline.set_uniform_1f(t.locW, t.uw);
-        t.pipeline.set_uniform_1f(t.locH, t.uh);
+        t.pipeline.set_uniform_1f(t.locW, t.tw);
+        t.pipeline.set_uniform_1f(t.locH, t.th);
         t.pipeline.set_uniform_1f(t.locCX, cx);
         t.pipeline.set_uniform_1f(t.locCY, cy);
         t.pipeline.set_uniform_1f(t.locCW, cw);
@@ -965,7 +976,7 @@ class MacOSGenieWindowAnimator {
             scale_y: 1,
             translation_x: 0,
             translation_y: 0,
-            duration: reduce ? 180 : 320,
+            duration: reduce ? 120 : 200,
             mode: Clutter.AnimationMode.EASE_OUT_EXPO,
             onStopped: () => {
                 if (isAlive(actor)) {
@@ -1009,6 +1020,256 @@ class MacOSGenieWindowAnimator {
 /* ============================================================================
  * 4. Unified Desktop Coordinator (Corners + Dock + Genie + Maximize + Overlays)
  * ============================================================================ */
+/* ============================================================================
+ * Top bar: battery colours, power saver on unplug, green tray icons
+ * ============================================================================ */
+const PANEL_URANIUM = '#8cff2e';
+const PANEL_YELLOW = '#ffd60a';
+const PANEL_RED = '#ff453a';
+const PROFILES_BUS = 'org.freedesktop.UPower.PowerProfiles';
+const PROFILES_PATH = '/org/freedesktop/UPower/PowerProfiles';
+
+class TyphonPanel {
+    enable() {
+        this._cancel = new Gio.Cancellable();
+        this._wasOnBattery = null;
+        this._previousProfile = null;
+        this._sigs = [];
+        const proxy = (path, iface) => Gio.DBusProxy.new_for_bus_sync(Gio.BusType.SYSTEM,
+            Gio.DBusProxyFlags.NONE, null, 'org.freedesktop.UPower', path, iface, null);
+        this._upower = proxy('/org/freedesktop/UPower', 'org.freedesktop.UPower');
+        this._battery = proxy('/org/freedesktop/UPower/devices/DisplayDevice',
+            'org.freedesktop.UPower.Device');
+        for (const obj of [this._upower, this._battery])
+            this._sigs.push([obj, obj.connect('g-properties-changed', () => this._update())]);
+        this._brandTopBar();
+        this._later();
+    }
+
+    // macOS-style logo at the top left: shows Typhon's dragon and opens nothing.
+    // Also hides the app grid's page dots above the dock.
+    _brandTopBar() {
+        const logo = Main.panel.statusArea.activities;
+        if (logo) {
+            // Next to this file, wherever the extension is installed (system or user dir); the query
+            // string extension.js adds to bust the module cache is not part of the path.
+            const file = GLib.build_filenamev([
+                GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url.split('?')[0])[0]),
+                'typhon-topbar.png']);
+            // Centred in its button (a background image otherwise sits at the top left, above the bar's
+            // centre line once the bar is lowered), 20px like macOS's Apple menu.
+            logo.set_style(`background-image: url("${file}"); background-size: 20px 20px; ` +
+                'background-position: center; background-repeat: no-repeat; min-width: 36px; padding: 0 6px;');
+            logo.reactive = false;
+            logo.can_focus = false;
+            // The workspace dots GNOME draws in this button would sit over the logo.
+            for (const child of logo.get_children())
+                child.opacity = 0;
+        }
+        const dots = Main.overview._overview?.controls?._appDisplay?._pageIndicators;
+        if (dots)
+            dots.opacity = 0;
+    }
+
+    _restoreTopBar() {
+        const logo = Main.panel.statusArea.activities;
+        if (logo) {
+            logo.set_style(null);
+            logo.reactive = true;
+            logo.can_focus = true;
+            for (const child of logo.get_children())
+                child.opacity = 255;
+        }
+        const dots = Main.overview._overview?.controls?._appDisplay?._pageIndicators;
+        if (dots)
+            dots.opacity = 255;
+    }
+
+    // Quick Settings and tray icons are built after the extension starts.
+    _later() {
+        if (this._timer)
+            return;
+        this._timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 2, () => {
+            this._timer = 0;
+            this._update();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _update() {
+        const onBattery = this._upower.get_cached_property('OnBattery')?.unpack();
+        const percent = this._battery.get_cached_property('Percentage')?.unpack();
+        if (onBattery === undefined || percent === undefined)
+            return;
+
+        if (onBattery !== this._wasOnBattery) {
+            this._wasOnBattery = onBattery;
+            this._switchProfile(onBattery).catch(e =>
+                console.warn(`Typhon panel: power profile: ${e.message}`));
+        }
+
+        const colour = !onBattery ? PANEL_URANIUM : percent < 20 ? PANEL_RED : PANEL_YELLOW;
+        const system = Main.panel.statusArea.quickSettings?._system;
+        if (!system) {
+            this._later();
+            return;
+        }
+        for (const actor of [system._indicator, system._percentageLabel])
+            actor?.set_style(`color: ${colour};`);
+    }
+
+    _call(method, args) {
+        return new Promise((resolve, reject) => {
+            Gio.DBus.system.call(PROFILES_BUS, PROFILES_PATH, 'org.freedesktop.DBus.Properties',
+                method, args, null, Gio.DBusCallFlags.NONE, -1, this._cancel, (bus, res) => {
+                    try {
+                        resolve(bus.call_finish(res).recursiveUnpack());
+                    } catch (e) {
+                        reject(e);
+                    }
+                });
+        });
+    }
+
+    async _switchProfile(onBattery) {
+        const [current] = await this._call('Get',
+            new GLib.Variant('(ss)', [PROFILES_BUS, 'ActiveProfile']));
+        let wanted = null;
+        if (onBattery && current !== 'power-saver') {
+            this._previousProfile = current;
+            wanted = 'power-saver';
+        } else if (!onBattery && current === 'power-saver') {
+            wanted = this._previousProfile ?? 'balanced';
+        }
+        if (wanted) {
+            await this._call('Set', new GLib.Variant('(ssv)',
+                [PROFILES_BUS, 'ActiveProfile', new GLib.Variant('s', wanted)]));
+        }
+    }
+
+    disable() {
+        this._restoreTopBar();
+        this._cancel.cancel();
+        if (this._timer)
+            GLib.source_remove(this._timer);
+        this._timer = 0;
+        for (const [obj, id] of this._sigs)
+            obj.disconnect(id);
+        this._sigs = [];
+        const system = Main.panel.statusArea.quickSettings?._system;
+        for (const actor of [system?._indicator, system?._percentageLabel])
+            actor?.set_style(null);
+        this._upower = this._battery = null;
+    }
+}
+
+/* Apps that draw their own buttons (Electron/Flutter): cover with Chrome's exact 18px PNG
+ * traffic lights, 24px center-to-center, per-button hover only (never all 3 at once).
+ * Rounded top corners on overlays preserve the window's 16px rounded corners. */
+const DRAWN_BUTTONS = {
+    'com.anthropic.claude': {x: 0, y: 0, w: 114, h: 43, bg: '#242424', radiusTL: 16},
+    'antigravity': {x: 0, y: 0, w: 92, h: 38, bg: '#19191c', radiusTL: 16, rx: 106, ry: 0, rw: 106, rh: 42, rbg: '#19191c', radiusTR: 16},
+    'snap-store': {x: 6, y: 7, w: 88, h: 30, bg: 'transparent', rx: 114, ry: 0, rw: 114, rh: 40, rbg: '#2b2b2b', radiusTR: 16},
+    'firmware-updater': {x: 6, y: 7, w: 88, h: 30, bg: 'transparent', rx: 114, ry: 0, rw: 114, rh: 40, rbg: '#2b2b2b', radiusTR: 16},
+    'desktop-security-center': {x: 6, y: 7, w: 88, h: 30, bg: 'transparent', rx: 114, ry: 0, rw: 114, rh: 40, rbg: '#2b2b2b', radiusTR: 16},
+    'security_center': {x: 6, y: 7, w: 88, h: 30, bg: 'transparent', rx: 114, ry: 0, rw: 114, rh: 40, rbg: '#2b2b2b', radiusTR: 16},
+};
+const CHROME_ASSET_DIR = `${GLib.get_home_dir()}/.config/gtk-4.0/windows-assets`;
+const chromeAssetIcon = (file, fallbackColour, fallbackSvg) => {
+    const f = Gio.File.new_for_path(`${CHROME_ASSET_DIR}/${file}`);
+    if (f.query_exists(null))
+        return new Gio.FileIcon({file: f});
+    return new Gio.BytesIcon({bytes: new GLib.Bytes(new TextEncoder().encode(
+        "<svg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 18 18'>" +
+        `<circle cx='9' cy='9' r='9' fill='${fallbackColour}'/>${fallbackSvg}</svg>`))});
+};
+const LIGHTS = [
+    ['close', '#ff5f57', '#4d0000', 'M5.5 5.5 12.5 12.5 M12.5 5.5 5.5 12.5', 'close'],
+    ['minimize', '#febc2e', '#5a3a00', 'M5 9 H13', 'minimize'],
+    ['maximize', '#28c840', '#064d12', 'M6 5.5 H12.5 V12 Z M12 12.5 H5.5 V6 Z', 'maximize'],
+];
+
+function buildDrawnButtons(w, spec, onVisualChange) {
+    // St CSS only supports 4-value `border-radius: tl tr br bl`, NOT `border-top-left-radius`!
+    const tlRad = spec.radiusTL ? ` border-radius: ${spec.radiusTL}px 0 0 0;` : '';
+    const bar = new St.BoxLayout({
+        style: `background-color: ${spec.bg};${tlRad} padding: 0 0 0 ${Math.max(0, 12 - spec.x)}px; spacing: 6px;`,
+        reactive: true,
+        width: spec.w,
+        height: spec.h,
+    });
+    const trRad = spec.radiusTR ? ` border-radius: 0 ${spec.radiusTR}px 0 0;` : ' border-radius: 0 16px 0 0;';
+    const rightMask = spec.rw ? new St.Widget({
+        style: `background-color: ${spec.rbg ?? spec.bg};${trRad}`,
+        reactive: true,
+        width: spec.rw,
+        height: spec.rh,
+    }) : null;
+    const buttons = [];
+    const refresh = () => {
+        let changed = false;
+        for (const b of buttons) {
+            // Exact Chrome per-button hover: symbol shows ONLY on the single hovered button
+            const icon = b.pressed && b.widget.hover
+                ? b.active
+                : b.widget.hover
+                    ? b.hovered
+                    : b.plain;
+            if (b.widget.child.gicon !== icon) {
+                b.widget.child.gicon = icon;
+                changed = true;
+            }
+        }
+        if (changed)
+            onVisualChange?.();
+    };
+    const actions = {
+        close: () => w.delete(global.get_current_time()),
+        minimize: () => w.minimize(),
+        maximize: () => {
+            if (w.maximized_horizontally && w.maximized_vertically) {
+                try { w.unmaximize(); } catch (_) { w.unmaximize(Meta.MaximizeFlags.BOTH); }
+            } else {
+                try { w.maximize(); } catch (_) { w.maximize(Meta.MaximizeFlags.BOTH); }
+            }
+        },
+    };
+    for (const [role, colour, ink, path, assetBase] of LIGHTS) {
+        const widget = new St.Button({reactive: true, track_hover: true, can_focus: false,
+            y_align: Clutter.ActorAlign.CENTER, style: 'width: 18px; height: 18px;',
+            child: new St.Icon({icon_size: 18})});
+        const entry = {
+            widget,
+            pressed: false,
+            plain: chromeAssetIcon(`titlebutton-${assetBase}-dark@2.png`, colour, ''),
+            hovered: chromeAssetIcon(`titlebutton-${assetBase}-hover-dark@2.png`, colour,
+                `<path d='${path}' stroke='${ink}' stroke-width='1.6' stroke-linecap='round' fill='${ink}'/>`),
+            active: chromeAssetIcon(`titlebutton-${assetBase}-active-dark@2.png`, colour,
+                `<path d='${path}' stroke='${ink}' stroke-width='1.6' stroke-linecap='round' fill='${ink}'/>`),
+        };
+        widget.connect('clicked', actions[role]);
+        widget.connect('notify::hover', () => {
+            if (!widget.hover)
+                entry.pressed = false;
+            refresh();
+        });
+        widget.connect('button-press-event', () => {
+            entry.pressed = true;
+            refresh();
+            return Clutter.EVENT_PROPAGATE;
+        });
+        widget.connect('button-release-event', () => {
+            entry.pressed = false;
+            refresh();
+            return Clutter.EVENT_PROPAGATE;
+        });
+        bar.add_child(widget);
+        buttons.push(entry);
+    }
+    refresh();
+    return {leftBar: bar, rightMask, profile: 'drawn', spec, refreshBtns: refresh};
+}
+
 export class MacOSWindowUnifier {
     constructor() {
         this._tracked = new Map();
@@ -1026,11 +1287,21 @@ export class MacOSWindowUnifier {
 
         this._dockMagnifier.enable();
         this._windowAnimator.enable();
+        try {
+            this._panel = new TyphonPanel();
+            this._panel.enable();
+        } catch (e) {
+            console.error(`Typhon panel: ${e.message}`);
+        }
 
         this._sigs.push(
             [global.stage, global.stage.connect('before-paint', (_, view) => { paintedView = view; })],
             [global.stage, global.stage.connect('after-paint', () => { paintedView = null; })],
             [global.display, global.display.connect('window-created', (_d, w) => this._track(w))],
+            [global.window_manager, global.window_manager.connect('map', (_wm, actor) => {
+                if (actor?.meta_window)
+                    this._track(actor.meta_window);
+            })],
             [global.display, global.display.connect('notify::focus-window', () => this._syncOverlays())],
             [global.display, global.display.connect('restacked', () => this._syncOverlays())],
             [Main.overview, Main.overview.connect('showing', () => this._syncOverlays())],
@@ -1054,18 +1325,19 @@ export class MacOSWindowUnifier {
     }
 
     _shouldRoundState(w) {
-        if (!w || this._isMaxOrFull(w))
+        // Maximized and tiled windows keep all 4 rounded corners; only fullscreen is square.
+        if (!w || w.fullscreen)
             return false;
-        return w.get_window_type() === Meta.WindowType.NORMAL ||
-               w.get_window_type() === Meta.WindowType.DIALOG ||
-               w.get_window_type() === Meta.WindowType.MODAL_DIALOG;
+        const type = w.get_window_type();
+        return type === Meta.WindowType.NORMAL ||
+               type === Meta.WindowType.DIALOG ||
+               type === Meta.WindowType.MODAL_DIALOG ||
+               type === Meta.WindowType.UTILITY;
     }
 
-    _overlayProfile(w) {
-        const cls = (w.get_wm_class() || '').toLowerCase();
-        const app = (w.get_gtk_application_id?.() || '').toLowerCase();
-        if (FLUTTER_SNAP_WM_CLASSES.has(cls) || FLUTTER_SNAP_WM_CLASSES.has(app))
-            return 'flutter';
+    _overlayProfile(_w) {
+        // Unified 12px macOS Traffic Lights & masks are now handled universally by typhon-window-controls@typhon.os
+        // across ALL apps (GTK3, GTK4/Libadwaita, Qt, Electron, Chrome, and custom-drawn titlebar apps).
         return null;
     }
 
@@ -1075,7 +1347,8 @@ export class MacOSWindowUnifier {
         const type = w.get_window_type();
         if (type !== Meta.WindowType.NORMAL &&
             type !== Meta.WindowType.DIALOG &&
-            type !== Meta.WindowType.MODAL_DIALOG)
+            type !== Meta.WindowType.MODAL_DIALOG &&
+            type !== Meta.WindowType.UTILITY)
             return;
 
         const actor = w.get_compositor_private();
@@ -1176,84 +1449,26 @@ export class MacOSWindowUnifier {
         if (this._overlays.has(w) || !profile)
             return;
 
-        const leftStyle = profile === 'chrome'
-            ? 'spacing: 8px; padding: 7px 18px 7px 12px; border-radius: 999px; background-color: rgba(28, 26, 24, 0.99); border: 1px solid rgba(255, 255, 255, 0.10);'
-            : (profile === 'zalo' || profile === 'claude')
-                ? 'spacing: 8px; padding: 5px 9px; border-radius: 999px; background-color: rgba(32, 32, 34, 0.94); border: 1px solid rgba(255, 255, 255, 0.08);'
-                : 'spacing: 8px; padding: 0 6px;';
-
-        const leftBar = new St.BoxLayout({
-            style: leftStyle,
-            reactive: true,
-            track_hover: true,
-            y_align: Clutter.ActorAlign.CENTER,
+        if (w.get_window_type() !== Meta.WindowType.NORMAL)
+            return;
+        const state = this._tracked.get(w);
+        const actor = state?.actor;
+        if (!isAlive(actor))
+            return;
+        const spec = DRAWN_BUTTONS[(w.get_wm_class() || '').toLowerCase()] ??
+            DRAWN_BUTTONS[(w.get_gtk_application_id?.() || '').toLowerCase()] ??
+            DRAWN_BUTTONS['snap-store'];
+        const ov = buildDrawnButtons(w, spec, () => {
+            state.effect?.invalidateCache();
+            if (isAlive(actor))
+                actor.queue_redraw();
         });
-        const rightMask = profile === 'chrome' ? null : new St.Widget({
-            style: profile === 'zalo'
-                ? 'background-color: #1f2226; border-top-right-radius: 16px;'
-                : 'background-color: #2b2b2b; border-top-right-radius: 16px;',
-            reactive: true,
-            width: 116,
-            height: 38,
-        });
-
-        const svgClose = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Ccircle cx='6' cy='6' r='5.5' fill='%23ff5f57'/%3E%3Cpath d='M3.8 3.8 8.2 8.2 M8.2 3.8 3.8 8.2' stroke='%234d0000' stroke-width='1.35' stroke-linecap='round'/%3E%3C/svg%3E";
-        const svgMin   = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Ccircle cx='6' cy='6' r='5.5' fill='%23febc2e'/%3E%3Cpath d='M3.5 6 H8.5' stroke='%235a3a00' stroke-width='1.35' stroke-linecap='round'/%3E%3C/svg%3E";
-        const svgMax   = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Ccircle cx='6' cy='6' r='5.5' fill='%2328c840'/%3E%3Cpath d='M4.2 3.3 H8.7 V7.8 Z M7.8 8.7 H3.3 V4.2 Z' fill='%23064d12'/%3E%3C/svg%3E";
-        const resSvg   = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Ccircle cx='6' cy='6' r='5.5' fill='%2328c840'/%3E%3Cpath d='M6.3 2.7 V5.7 H9.3 Z M5.7 9.3 V6.3 H2.7 Z' fill='%23064d12'/%3E%3C/svg%3E";
-
-        const btns = [];
-        const defs = [
-            ['close', '#ff5f57', svgClose, () => w.delete(global.get_current_time())],
-            ['minimize', '#febc2e', svgMin, () => w.minimize()],
-            ['maximize', '#28c840', svgMax, () => {
-                if (w.maximized_horizontally && w.maximized_vertically)
-                    w.unmaximize(Meta.MaximizeFlags.BOTH);
-                else
-                    w.maximize(Meta.MaximizeFlags.BOTH);
-            }],
-        ];
-
-        let groupHover = false;
-        const refreshBtns = () => {
-            const focused = global.display.focus_window === w;
-            const isMax = w.maximized_horizontally && w.maximized_vertically;
-            for (const b of btns) {
-                if (groupHover) {
-                    const hovUri = (b.role === 'maximize' && isMax) ? resSvg : b.hovSvg;
-                    b.widget.style = `width: 12px; height: 12px; border-radius: 99px; background-color: transparent; background-image: url("${hovUri}"); background-size: 12px 12px; background-position: center;`;
-                } else {
-                    const bg = focused ? b.color : '#5a5a5e';
-                    b.widget.style = `width: 12px; height: 12px; border-radius: 99px; background-color: ${bg}; background-image: none;`;
-                }
-            }
-        };
-
-        for (const [role, color, hovSvg, fn] of defs) {
-            const btn = new St.Button({
-                reactive: true,
-                can_focus: false,
-                track_hover: true,
-                y_align: Clutter.ActorAlign.CENTER,
-            });
-            btn.connect('clicked', fn);
-            btn.connect('notify::hover', () => {
-                groupHover = btns.some(x => x.widget.hover) || leftBar.hover;
-                refreshBtns();
-            });
-            leftBar.add_child(btn);
-            btns.push({role, color, hovSvg, widget: btn});
-        }
-        leftBar.connect('notify::hover', () => {
-            groupHover = btns.some(x => x.widget.hover) || leftBar.hover;
-            refreshBtns();
-        });
-
-        global.window_group.add_child(leftBar);
-        if (rightMask)
-            global.window_group.add_child(rightMask);
-        this._overlays.set(w, {leftBar, rightMask, profile, refreshBtns});
-        refreshBtns();
+        // Attach directly to the Meta.WindowActor so traffic lights appear inside
+        // GNOME Overview (Clutter.Clone), Genie minimize, maximize zoom, and corner clipping!
+        actor.add_child(ov.leftBar);
+        if (ov.rightMask)
+            actor.add_child(ov.rightMask);
+        this._overlays.set(w, ov);
     }
 
     _syncOverlays() {
@@ -1265,41 +1480,49 @@ export class MacOSWindowUnifier {
         const ov = this._overlays.get(w);
         if (!ov || !isAlive(ov.leftBar) || (ov.rightMask && !isAlive(ov.rightMask)))
             return;
-        const actor = this._tracked.get(w)?.actor;
-        const activeWs = global.workspace_manager.get_active_workspace();
-        const onWs = w.is_on_all_workspaces() || w.get_workspace() === activeWs;
-        const vis = Boolean(
-            onWs &&
-            global.display.focus_window === w &&
-            !w.minimized &&
-            !w.fullscreen &&
-            !Main.overview.visible &&
-            w.showing_on_its_workspace() &&
-            (!actor || (actor.visible && actor.mapped))
-        );
+        const state = this._tracked.get(w);
+        const actor = state?.actor;
+        if (!isAlive(actor))
+            return;
+        // Keep visible in Overview so Overview previews show the 3 traffic lights too!
+        const vis = Boolean(!w.fullscreen);
         ov.leftBar.visible = vis;
         if (ov.rightMask)
             ov.rightMask.visible = vis;
         if (!vis)
             return;
-        if (actor && isAlive(actor) && ov.leftBar.get_parent() === global.window_group) {
-            if (ov.rightMask && ov.rightMask.get_parent() === global.window_group)
-                global.window_group.set_child_above_sibling(ov.rightMask, actor);
-            global.window_group.set_child_above_sibling(ov.leftBar, actor);
+        if (ov.rightMask && ov.rightMask.get_parent() === actor && actor.get_last_child() !== ov.rightMask && ov.rightMask.get_next_sibling() !== ov.leftBar)
+            actor.set_child_above_sibling(ov.rightMask, null);
+        if (ov.leftBar.get_parent() === actor && actor.get_last_child() !== ov.leftBar)
+            actor.set_child_above_sibling(ov.leftBar, null);
+        const frame = w.get_frame_rect();
+        const buf = w.get_buffer_rect();
+        const ox = frame.x - buf.x;
+        const oy = frame.y - buf.y;
+        const lx = Math.round(ox + ov.spec.x);
+        const ly = Math.round(oy + ov.spec.y);
+        ov.leftBar.set_position(lx, ly);
+        if (!actor.mapped || !ov.leftBar.has_allocation?.()) {
+            const lbox = new Clutter.ActorBox({x1: lx, y1: ly, x2: lx + ov.spec.w, y2: ly + ov.spec.h});
+            try { ov.leftBar.allocate(lbox); } catch (_) {}
         }
-        const r = w.get_frame_rect();
-        if (ov.profile === 'chrome') {
-            ov.leftBar.set_position(Math.round(r.x + 4), Math.round(r.y + 6));
-        } else if (ov.profile === 'zalo' || ov.profile === 'claude') {
-            ov.leftBar.set_position(Math.round(r.x + 12), Math.round(r.y + 10));
-            if (ov.rightMask)
-                ov.rightMask.set_position(Math.round(r.x + r.width - 118), Math.round(r.y + 2));
-        } else {
-            ov.leftBar.set_position(Math.round(r.x + 10), Math.round(r.y + 13));
-            if (ov.rightMask)
-                ov.rightMask.set_position(Math.round(r.x + r.width - 114), Math.round(r.y + 4));
+        if (ov.rightMask && ov.spec.rx) {
+            const rx = Math.round(ox + frame.width - ov.spec.rx);
+            const ry = Math.round(oy + ov.spec.ry);
+            ov.rightMask.set_position(rx, ry);
+            if (!actor.mapped || !ov.rightMask.has_allocation?.()) {
+                const rbox = new Clutter.ActorBox({x1: rx, y1: ry, x2: rx + ov.spec.rw, y2: ry + ov.spec.rh});
+                try { ov.rightMask.allocate(rbox); } catch (_) {}
+            }
         }
         ov.refreshBtns();
+        if (actor.mapped) {
+            ov.leftBar.queue_relayout();
+            if (ov.rightMask)
+                ov.rightMask.queue_relayout();
+        }
+        state.effect?.invalidateCache();
+        actor.queue_redraw();
     }
 
     _untrack(w) {
@@ -1326,6 +1549,11 @@ export class MacOSWindowUnifier {
     }
 
     disable() {
+        try {
+            this._panel?.disable();
+        } catch (e) {
+            console.error(`Typhon panel: ${e.message}`);
+        }
         this._windowAnimator.disable();
         this._dockMagnifier.disable();
         St.Settings.get().slow_down_factor = this._prevSlowDown || 1.0;

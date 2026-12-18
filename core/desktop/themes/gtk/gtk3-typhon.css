@@ -1,0 +1,799 @@
+/* Unified macOS Traffic Lights & 12px Rounded Corners - Pure CSS Vector (GTK3 & Snap) */
+headerbar, .titlebar, headerbar.default-decoration { min-height: 28px; transition: none; }
+.background.csd, .background.solid-csd { border-radius: 0 0 12px 12px; }
+.solid-csd decoration, decoration { border-radius: 12px; transition: none; }
+.solid-csd headerbar, .solid-csd .titlebar, headerbar, .titlebar {
+  border-top-left-radius: 12px;
+  border-top-right-radius: 12px;
+}
+.maximized .background.csd, .tiled .background.csd, .fullscreen .background.csd,
+window.maximized decoration, window.fullscreen decoration, window.tiled decoration,
+window.maximized headerbar, window.fullscreen headerbar, window.tiled headerbar {
+  border-radius: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.fullscreen headerbar button.titlebutton.close,
+.maximized headerbar button.titlebutton.close,
+window headerbar button.titlebutton.close,
+window .titlebar button.titlebutton.close,
+headerbar.default-decoration button.titlebutton.close,
+headerbar button.titlebutton.close,
+.titlebar button.titlebutton.close,
+button.titlebutton.close,
+.fullscreen headerbar button.titlebutton.close:hover,
+.maximized headerbar button.titlebutton.close:hover,
+window headerbar button.titlebutton.close:hover,
+window .titlebar button.titlebutton.close:hover,
+headerbar.default-decoration button.titlebutton.close:hover,
+headerbar button.titlebutton.close:hover,
+.titlebar button.titlebutton.close:hover,
+button.titlebutton.close:hover,
+.fullscreen headerbar button.titlebutton.close:focus,
+.maximized headerbar button.titlebutton.close:focus,
+window headerbar button.titlebutton.close:focus,
+window .titlebar button.titlebutton.close:focus,
+headerbar.default-decoration button.titlebutton.close:focus,
+headerbar button.titlebutton.close:focus,
+.titlebar button.titlebutton.close:focus,
+button.titlebutton.close:focus,
+.fullscreen headerbar button.titlebutton.close:active,
+.maximized headerbar button.titlebutton.close:active,
+window headerbar button.titlebutton.close:active,
+window .titlebar button.titlebutton.close:active,
+headerbar.default-decoration button.titlebutton.close:active,
+headerbar button.titlebutton.close:active,
+.titlebar button.titlebutton.close:active,
+button.titlebutton.close:active,
+.fullscreen headerbar button.titlebutton.close:backdrop,
+.maximized headerbar button.titlebutton.close:backdrop,
+window headerbar button.titlebutton.close:backdrop,
+window .titlebar button.titlebutton.close:backdrop,
+headerbar.default-decoration button.titlebutton.close:backdrop,
+headerbar button.titlebutton.close:backdrop,
+.titlebar button.titlebutton.close:backdrop,
+button.titlebutton.close:backdrop,
+.fullscreen headerbar button.titlebutton.close:backdrop:hover,
+.maximized headerbar button.titlebutton.close:backdrop:hover,
+window headerbar button.titlebutton.close:backdrop:hover,
+window .titlebar button.titlebutton.close:backdrop:hover,
+headerbar.default-decoration button.titlebutton.close:backdrop:hover,
+headerbar button.titlebutton.close:backdrop:hover,
+.titlebar button.titlebutton.close:backdrop:hover,
+button.titlebutton.close:backdrop:hover,
+.fullscreen headerbar button.titlebutton.close:disabled,
+.maximized headerbar button.titlebutton.close:disabled,
+window headerbar button.titlebutton.close:disabled,
+window .titlebar button.titlebutton.close:disabled,
+headerbar.default-decoration button.titlebutton.close:disabled,
+headerbar button.titlebutton.close:disabled,
+.titlebar button.titlebutton.close:disabled,
+button.titlebutton.close:disabled,
+.fullscreen headerbar button.titlebutton.minimize,
+.maximized headerbar button.titlebutton.minimize,
+window headerbar button.titlebutton.minimize,
+window .titlebar button.titlebutton.minimize,
+headerbar.default-decoration button.titlebutton.minimize,
+headerbar button.titlebutton.minimize,
+.titlebar button.titlebutton.minimize,
+button.titlebutton.minimize,
+.fullscreen headerbar button.titlebutton.minimize:hover,
+.maximized headerbar button.titlebutton.minimize:hover,
+window headerbar button.titlebutton.minimize:hover,
+window .titlebar button.titlebutton.minimize:hover,
+headerbar.default-decoration button.titlebutton.minimize:hover,
+headerbar button.titlebutton.minimize:hover,
+.titlebar button.titlebutton.minimize:hover,
+button.titlebutton.minimize:hover,
+.fullscreen headerbar button.titlebutton.minimize:focus,
+.maximized headerbar button.titlebutton.minimize:focus,
+window headerbar button.titlebutton.minimize:focus,
+window .titlebar button.titlebutton.minimize:focus,
+headerbar.default-decoration button.titlebutton.minimize:focus,
+headerbar button.titlebutton.minimize:focus,
+.titlebar button.titlebutton.minimize:focus,
+button.titlebutton.minimize:focus,
+.fullscreen headerbar button.titlebutton.minimize:active,
+.maximized headerbar button.titlebutton.minimize:active,
+window headerbar button.titlebutton.minimize:active,
+window .titlebar button.titlebutton.minimize:active,
+headerbar.default-decoration button.titlebutton.minimize:active,
+headerbar button.titlebutton.minimize:active,
+.titlebar button.titlebutton.minimize:active,
+button.titlebutton.minimize:active,
+.fullscreen headerbar button.titlebutton.minimize:backdrop,
+.maximized headerbar button.titlebutton.minimize:backdrop,
+window headerbar button.titlebutton.minimize:backdrop,
+window .titlebar button.titlebutton.minimize:backdrop,
+headerbar.default-decoration button.titlebutton.minimize:backdrop,
+headerbar button.titlebutton.minimize:backdrop,
+.titlebar button.titlebutton.minimize:backdrop,
+button.titlebutton.minimize:backdrop,
+.fullscreen headerbar button.titlebutton.minimize:backdrop:hover,
+.maximized headerbar button.titlebutton.minimize:backdrop:hover,
+window headerbar button.titlebutton.minimize:backdrop:hover,
+window .titlebar button.titlebutton.minimize:backdrop:hover,
+headerbar.default-decoration button.titlebutton.minimize:backdrop:hover,
+headerbar button.titlebutton.minimize:backdrop:hover,
+.titlebar button.titlebutton.minimize:backdrop:hover,
+button.titlebutton.minimize:backdrop:hover,
+.fullscreen headerbar button.titlebutton.minimize:disabled,
+.maximized headerbar button.titlebutton.minimize:disabled,
+window headerbar button.titlebutton.minimize:disabled,
+window .titlebar button.titlebutton.minimize:disabled,
+headerbar.default-decoration button.titlebutton.minimize:disabled,
+headerbar button.titlebutton.minimize:disabled,
+.titlebar button.titlebutton.minimize:disabled,
+button.titlebutton.minimize:disabled,
+.fullscreen headerbar button.titlebutton.maximize,
+.maximized headerbar button.titlebutton.maximize,
+window headerbar button.titlebutton.maximize,
+window .titlebar button.titlebutton.maximize,
+headerbar.default-decoration button.titlebutton.maximize,
+headerbar button.titlebutton.maximize,
+.titlebar button.titlebutton.maximize,
+button.titlebutton.maximize,
+.fullscreen headerbar button.titlebutton.maximize:hover,
+.maximized headerbar button.titlebutton.maximize:hover,
+window headerbar button.titlebutton.maximize:hover,
+window .titlebar button.titlebutton.maximize:hover,
+headerbar.default-decoration button.titlebutton.maximize:hover,
+headerbar button.titlebutton.maximize:hover,
+.titlebar button.titlebutton.maximize:hover,
+button.titlebutton.maximize:hover,
+.fullscreen headerbar button.titlebutton.maximize:focus,
+.maximized headerbar button.titlebutton.maximize:focus,
+window headerbar button.titlebutton.maximize:focus,
+window .titlebar button.titlebutton.maximize:focus,
+headerbar.default-decoration button.titlebutton.maximize:focus,
+headerbar button.titlebutton.maximize:focus,
+.titlebar button.titlebutton.maximize:focus,
+button.titlebutton.maximize:focus,
+.fullscreen headerbar button.titlebutton.maximize:active,
+.maximized headerbar button.titlebutton.maximize:active,
+window headerbar button.titlebutton.maximize:active,
+window .titlebar button.titlebutton.maximize:active,
+headerbar.default-decoration button.titlebutton.maximize:active,
+headerbar button.titlebutton.maximize:active,
+.titlebar button.titlebutton.maximize:active,
+button.titlebutton.maximize:active,
+.fullscreen headerbar button.titlebutton.maximize:backdrop,
+.maximized headerbar button.titlebutton.maximize:backdrop,
+window headerbar button.titlebutton.maximize:backdrop,
+window .titlebar button.titlebutton.maximize:backdrop,
+headerbar.default-decoration button.titlebutton.maximize:backdrop,
+headerbar button.titlebutton.maximize:backdrop,
+.titlebar button.titlebutton.maximize:backdrop,
+button.titlebutton.maximize:backdrop,
+.fullscreen headerbar button.titlebutton.maximize:backdrop:hover,
+.maximized headerbar button.titlebutton.maximize:backdrop:hover,
+window headerbar button.titlebutton.maximize:backdrop:hover,
+window .titlebar button.titlebutton.maximize:backdrop:hover,
+headerbar.default-decoration button.titlebutton.maximize:backdrop:hover,
+headerbar button.titlebutton.maximize:backdrop:hover,
+.titlebar button.titlebutton.maximize:backdrop:hover,
+button.titlebutton.maximize:backdrop:hover,
+.fullscreen headerbar button.titlebutton.maximize:disabled,
+.maximized headerbar button.titlebutton.maximize:disabled,
+window headerbar button.titlebutton.maximize:disabled,
+window .titlebar button.titlebutton.maximize:disabled,
+headerbar.default-decoration button.titlebutton.maximize:disabled,
+headerbar button.titlebutton.maximize:disabled,
+.titlebar button.titlebutton.maximize:disabled,
+button.titlebutton.maximize:disabled {
+  min-width: 12px; min-height: 12px; padding: 2px 4px; margin: 0;
+  border: 0; border-color: transparent; border-radius: 999px;
+  box-shadow: none; outline: none; color: transparent;
+  opacity: 1; transition: none; animation: none;
+  background-color: transparent; background-size: 12px 12px;
+  background-position: center; background-repeat: no-repeat;
+}
+.fullscreen headerbar button.titlebutton image,
+.maximized headerbar button.titlebutton image,
+window headerbar button.titlebutton image,
+window .titlebar button.titlebutton image,
+headerbar.default-decoration button.titlebutton image,
+headerbar button.titlebutton image,
+.titlebar button.titlebutton image,
+button.titlebutton image { opacity: 0; min-width: 0; min-height: 0; margin: 0; padding: 0; -gtk-icon-transform: scale(0); }
+.fullscreen headerbar button.titlebutton.close,
+.maximized headerbar button.titlebutton.close,
+window headerbar button.titlebutton.close,
+window .titlebar button.titlebutton.close,
+headerbar.default-decoration button.titlebutton.close,
+headerbar button.titlebutton.close,
+.titlebar button.titlebutton.close,
+button.titlebutton.close,
+.fullscreen headerbar button.titlebutton.close:focus,
+.maximized headerbar button.titlebutton.close:focus,
+window headerbar button.titlebutton.close:focus,
+window .titlebar button.titlebutton.close:focus,
+headerbar.default-decoration button.titlebutton.close:focus,
+headerbar button.titlebutton.close:focus,
+.titlebar button.titlebutton.close:focus,
+button.titlebutton.close:focus,
+.fullscreen headerbar button.titlebutton.close:disabled,
+.maximized headerbar button.titlebutton.close:disabled,
+window headerbar button.titlebutton.close:disabled,
+window .titlebar button.titlebutton.close:disabled,
+headerbar.default-decoration button.titlebutton.close:disabled,
+headerbar button.titlebutton.close:disabled,
+.titlebar button.titlebutton.close:disabled,
+button.titlebutton.close:disabled {
+  background-image: radial-gradient(circle at center, #ff5f57 4.8px, transparent 5.3px);
+}
+.fullscreen headerbar button.titlebutton.minimize,
+.maximized headerbar button.titlebutton.minimize,
+window headerbar button.titlebutton.minimize,
+window .titlebar button.titlebutton.minimize,
+headerbar.default-decoration button.titlebutton.minimize,
+headerbar button.titlebutton.minimize,
+.titlebar button.titlebutton.minimize,
+button.titlebutton.minimize,
+.fullscreen headerbar button.titlebutton.minimize:focus,
+.maximized headerbar button.titlebutton.minimize:focus,
+window headerbar button.titlebutton.minimize:focus,
+window .titlebar button.titlebutton.minimize:focus,
+headerbar.default-decoration button.titlebutton.minimize:focus,
+headerbar button.titlebutton.minimize:focus,
+.titlebar button.titlebutton.minimize:focus,
+button.titlebutton.minimize:focus,
+.fullscreen headerbar button.titlebutton.minimize:disabled,
+.maximized headerbar button.titlebutton.minimize:disabled,
+window headerbar button.titlebutton.minimize:disabled,
+window .titlebar button.titlebutton.minimize:disabled,
+headerbar.default-decoration button.titlebutton.minimize:disabled,
+headerbar button.titlebutton.minimize:disabled,
+.titlebar button.titlebutton.minimize:disabled,
+button.titlebutton.minimize:disabled {
+  background-image: radial-gradient(circle at center, #febc2e 4.8px, transparent 5.3px);
+}
+.fullscreen headerbar button.titlebutton.maximize,
+.maximized headerbar button.titlebutton.maximize,
+window headerbar button.titlebutton.maximize,
+window .titlebar button.titlebutton.maximize,
+headerbar.default-decoration button.titlebutton.maximize,
+headerbar button.titlebutton.maximize,
+.titlebar button.titlebutton.maximize,
+button.titlebutton.maximize,
+.fullscreen headerbar button.titlebutton.maximize:focus,
+.maximized headerbar button.titlebutton.maximize:focus,
+window headerbar button.titlebutton.maximize:focus,
+window .titlebar button.titlebutton.maximize:focus,
+headerbar.default-decoration button.titlebutton.maximize:focus,
+headerbar button.titlebutton.maximize:focus,
+.titlebar button.titlebutton.maximize:focus,
+button.titlebutton.maximize:focus,
+.fullscreen headerbar button.titlebutton.maximize:disabled,
+.maximized headerbar button.titlebutton.maximize:disabled,
+window headerbar button.titlebutton.maximize:disabled,
+window .titlebar button.titlebutton.maximize:disabled,
+headerbar.default-decoration button.titlebutton.maximize:disabled,
+headerbar button.titlebutton.maximize:disabled,
+.titlebar button.titlebutton.maximize:disabled,
+button.titlebutton.maximize:disabled {
+  background-image: radial-gradient(circle at center, #28c840 4.8px, transparent 5.3px);
+}
+.fullscreen headerbar button.titlebutton.close:hover,
+.maximized headerbar button.titlebutton.close:hover,
+window headerbar button.titlebutton.close:hover,
+window .titlebar button.titlebutton.close:hover,
+headerbar.default-decoration button.titlebutton.close:hover,
+headerbar button.titlebutton.close:hover,
+.titlebar button.titlebutton.close:hover,
+button.titlebutton.close:hover,
+.fullscreen headerbar button.titlebutton.close:active,
+.maximized headerbar button.titlebutton.close:active,
+window headerbar button.titlebutton.close:active,
+window .titlebar button.titlebutton.close:active,
+headerbar.default-decoration button.titlebutton.close:active,
+headerbar button.titlebutton.close:active,
+.titlebar button.titlebutton.close:active,
+button.titlebutton.close:active,
+.fullscreen headerbar button.titlebutton.close:backdrop:hover,
+.maximized headerbar button.titlebutton.close:backdrop:hover,
+window headerbar button.titlebutton.close:backdrop:hover,
+window .titlebar button.titlebutton.close:backdrop:hover,
+headerbar.default-decoration button.titlebutton.close:backdrop:hover,
+headerbar button.titlebutton.close:backdrop:hover,
+.titlebar button.titlebutton.close:backdrop:hover,
+button.titlebutton.close:backdrop:hover {
+  background-image:
+    linear-gradient(45deg, transparent 42%, #4d0000 44%, #4d0000 56%, transparent 58%),
+    linear-gradient(135deg, transparent 42%, #4d0000 44%, #4d0000 56%, transparent 58%),
+    radial-gradient(circle at center, #ff5f57 4.8px, transparent 5.3px);
+  background-size: 5.6px 5.6px, 5.6px 5.6px, 12px 12px;
+}
+.fullscreen headerbar button.titlebutton.minimize:hover,
+.maximized headerbar button.titlebutton.minimize:hover,
+window headerbar button.titlebutton.minimize:hover,
+window .titlebar button.titlebutton.minimize:hover,
+headerbar.default-decoration button.titlebutton.minimize:hover,
+headerbar button.titlebutton.minimize:hover,
+.titlebar button.titlebutton.minimize:hover,
+button.titlebutton.minimize:hover,
+.fullscreen headerbar button.titlebutton.minimize:active,
+.maximized headerbar button.titlebutton.minimize:active,
+window headerbar button.titlebutton.minimize:active,
+window .titlebar button.titlebutton.minimize:active,
+headerbar.default-decoration button.titlebutton.minimize:active,
+headerbar button.titlebutton.minimize:active,
+.titlebar button.titlebutton.minimize:active,
+button.titlebutton.minimize:active,
+.fullscreen headerbar button.titlebutton.minimize:backdrop:hover,
+.maximized headerbar button.titlebutton.minimize:backdrop:hover,
+window headerbar button.titlebutton.minimize:backdrop:hover,
+window .titlebar button.titlebutton.minimize:backdrop:hover,
+headerbar.default-decoration button.titlebutton.minimize:backdrop:hover,
+headerbar button.titlebutton.minimize:backdrop:hover,
+.titlebar button.titlebutton.minimize:backdrop:hover,
+button.titlebutton.minimize:backdrop:hover {
+  background-image:
+    linear-gradient(to bottom, #5a3a00, #5a3a00),
+    radial-gradient(circle at center, #febc2e 4.8px, transparent 5.3px);
+  background-size: 5.6px 1.3px, 12px 12px;
+}
+/* Exact Terminal-style two opposing filled triangles inside a square */
+.fullscreen headerbar button.titlebutton.maximize:hover,
+.maximized headerbar button.titlebutton.maximize:hover,
+window headerbar button.titlebutton.maximize:hover,
+window .titlebar button.titlebutton.maximize:hover,
+headerbar.default-decoration button.titlebutton.maximize:hover,
+headerbar button.titlebutton.maximize:hover,
+.titlebar button.titlebutton.maximize:hover,
+button.titlebutton.maximize:hover,
+.fullscreen headerbar button.titlebutton.maximize:active,
+.maximized headerbar button.titlebutton.maximize:active,
+window headerbar button.titlebutton.maximize:active,
+window .titlebar button.titlebutton.maximize:active,
+headerbar.default-decoration button.titlebutton.maximize:active,
+headerbar button.titlebutton.maximize:active,
+.titlebar button.titlebutton.maximize:active,
+button.titlebutton.maximize:active,
+.fullscreen headerbar button.titlebutton.maximize:backdrop:hover,
+.maximized headerbar button.titlebutton.maximize:backdrop:hover,
+window headerbar button.titlebutton.maximize:backdrop:hover,
+window .titlebar button.titlebutton.maximize:backdrop:hover,
+headerbar.default-decoration button.titlebutton.maximize:backdrop:hover,
+headerbar button.titlebutton.maximize:backdrop:hover,
+.titlebar button.titlebutton.maximize:backdrop:hover,
+button.titlebutton.maximize:backdrop:hover {
+  background-image:
+    linear-gradient(45deg, transparent 41%, #28c840 42%, #28c840 58%, transparent 59%),
+    linear-gradient(to bottom, #064d12, #064d12),
+    radial-gradient(circle at center, #28c840 4.8px, transparent 5.3px);
+  background-size: 5.4px 5.4px, 5.2px 5.2px, 12px 12px;
+}
+.fullscreen headerbar button.titlebutton.close:backdrop,
+.maximized headerbar button.titlebutton.close:backdrop,
+window headerbar button.titlebutton.close:backdrop,
+window .titlebar button.titlebutton.close:backdrop,
+headerbar.default-decoration button.titlebutton.close:backdrop,
+headerbar button.titlebutton.close:backdrop,
+.titlebar button.titlebutton.close:backdrop,
+button.titlebutton.close:backdrop,
+.fullscreen headerbar button.titlebutton.minimize:backdrop,
+.maximized headerbar button.titlebutton.minimize:backdrop,
+window headerbar button.titlebutton.minimize:backdrop,
+window .titlebar button.titlebutton.minimize:backdrop,
+headerbar.default-decoration button.titlebutton.minimize:backdrop,
+headerbar button.titlebutton.minimize:backdrop,
+.titlebar button.titlebutton.minimize:backdrop,
+button.titlebutton.minimize:backdrop,
+.fullscreen headerbar button.titlebutton.maximize:backdrop,
+.maximized headerbar button.titlebutton.maximize:backdrop,
+window headerbar button.titlebutton.maximize:backdrop,
+window .titlebar button.titlebutton.maximize:backdrop,
+headerbar.default-decoration button.titlebutton.maximize:backdrop,
+headerbar button.titlebutton.maximize:backdrop,
+.titlebar button.titlebutton.maximize:backdrop,
+button.titlebutton.maximize:backdrop {
+  background-image: radial-gradient(circle at center, #5a5a5e 4.8px, transparent 5.3px);
+  background-size: 12px 12px;
+}
+
+/* Uniform 12px macOS-style window corners */
+window.csd,
+window.csd > decoration {
+  border-radius: 12px;
+}
+window.csd.maximized,
+window.csd.maximized > decoration,
+window.csd.fullscreen,
+window.csd.fullscreen > decoration {
+  border-radius: 0;
+}
+/* ubuntu-macos GTK3 BEGIN: 12px traffic lights, khe 8px, hover sắc nét (Chrome + GTK3 apps) */
+headerbar button.titlebutton.close,
+headerbar button.titlebutton.minimize,
+headerbar button.titlebutton.maximize,
+.titlebar button.titlebutton.close,
+.titlebar button.titlebutton.minimize,
+.titlebar button.titlebutton.maximize,
+button.titlebutton.close,
+button.titlebutton.minimize,
+button.titlebutton.maximize {
+  min-width: 12px;
+  min-height: 12px;
+  padding: 0;
+  margin: 0 4px;
+  border: none;
+  box-shadow: none;
+  background-color: transparent;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 12px 12px;
+}
+
+headerbar button.titlebutton.close, .titlebar button.titlebutton.close, button.titlebutton.close {
+  background-image: -gtk-scaled(url("windows-assets/titlebutton-close-dark.png"), url("windows-assets/titlebutton-close-dark@2.png"));
+}
+headerbar button.titlebutton.minimize, .titlebar button.titlebutton.minimize, button.titlebutton.minimize {
+  background-image: -gtk-scaled(url("windows-assets/titlebutton-minimize-dark.png"), url("windows-assets/titlebutton-minimize-dark@2.png"));
+}
+headerbar button.titlebutton.maximize, .titlebar button.titlebutton.maximize, button.titlebutton.maximize {
+  background-image: -gtk-scaled(url("windows-assets/titlebutton-maximize-dark.png"), url("windows-assets/titlebutton-maximize-dark@2.png"));
+}
+
+headerbar button.titlebutton.close:hover, .titlebar button.titlebutton.close:hover, button.titlebutton.close:hover {
+  background-image: -gtk-scaled(url("windows-assets/titlebutton-close-hover-dark.png"), url("windows-assets/titlebutton-close-hover-dark@2.png"));
+}
+headerbar button.titlebutton.minimize:hover, .titlebar button.titlebutton.minimize:hover, button.titlebutton.minimize:hover {
+  background-image: -gtk-scaled(url("windows-assets/titlebutton-minimize-hover-dark.png"), url("windows-assets/titlebutton-minimize-hover-dark@2.png"));
+}
+headerbar button.titlebutton.maximize:hover, .titlebar button.titlebutton.maximize:hover, button.titlebutton.maximize:hover {
+  background-image: -gtk-scaled(url("windows-assets/titlebutton-maximize-hover-dark.png"), url("windows-assets/titlebutton-maximize-hover-dark@2.png"));
+}
+
+headerbar button.titlebutton.close:backdrop, .titlebar button.titlebutton.close:backdrop, button.titlebutton.close:backdrop {
+  background-image: -gtk-scaled(url("windows-assets/titlebutton-close-dark.png"), url("windows-assets/titlebutton-close-dark@2.png"));
+}
+headerbar button.titlebutton.minimize:backdrop, .titlebar button.titlebutton.minimize:backdrop, button.titlebutton.minimize:backdrop {
+  background-image: -gtk-scaled(url("windows-assets/titlebutton-minimize-dark.png"), url("windows-assets/titlebutton-minimize-dark@2.png"));
+}
+headerbar button.titlebutton.maximize:backdrop, .titlebar button.titlebutton.maximize:backdrop, button.titlebutton.maximize:backdrop {
+  background-image: -gtk-scaled(url("windows-assets/titlebutton-maximize-dark.png"), url("windows-assets/titlebutton-maximize-dark@2.png"));
+}
+
+headerbar button.titlebutton.close:backdrop:hover, .titlebar button.titlebutton.close:backdrop:hover, button.titlebutton.close:backdrop:hover {
+  background-image: -gtk-scaled(url("windows-assets/titlebutton-close-hover-dark.png"), url("windows-assets/titlebutton-close-hover-dark@2.png"));
+}
+headerbar button.titlebutton.minimize:backdrop:hover, .titlebar button.titlebutton.minimize:backdrop:hover, button.titlebutton.minimize:backdrop:hover {
+  background-image: -gtk-scaled(url("windows-assets/titlebutton-minimize-hover-dark.png"), url("windows-assets/titlebutton-minimize-hover-dark@2.png"));
+}
+headerbar button.titlebutton.maximize:backdrop:hover, .titlebar button.titlebutton.maximize:backdrop:hover, button.titlebutton.maximize:backdrop:hover {
+  background-image: -gtk-scaled(url("windows-assets/titlebutton-maximize-hover-dark.png"), url("windows-assets/titlebutton-maximize-hover-dark@2.png"));
+}
+/* ubuntu-macos GTK3 END */
+
+/* typhon-macos-corners START */
+window.csd,
+window.solid-csd,
+dialog.csd,
+messagedialog.csd,
+.background.csd,
+.background.solid-csd {
+  border-radius: 12px;
+}
+
+window.csd > decoration,
+window.solid-csd > decoration,
+decoration {
+  border-radius: 12px;
+}
+
+window.csd.maximized,
+window.csd.fullscreen,
+window.csd.tiled,
+window.csd.tiled-top,
+window.csd.tiled-bottom,
+window.csd.tiled-left,
+window.csd.tiled-right,
+window.solid-csd.maximized,
+window.solid-csd.fullscreen {
+  border-radius: 0;
+}
+
+window.csd.maximized > decoration,
+window.csd.fullscreen > decoration {
+  border-radius: 0;
+}
+/* typhon-macos-corners END */
+
+/* typhon-gtk3-button-spacing START: 20px between button centres, same as GTK4 apps */
+window headerbar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d), window headerbar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d), window headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d),
+window .titlebar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d), window .titlebar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d), window .titlebar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d) {
+  min-width: 12px;
+  min-height: 12px;
+  margin: 0 -1px;
+  padding: 0;
+}
+/* typhon-gtk3-button-spacing END */
+
+/* typhon-press START: buttons and rows look pushed in when pressed (GTK3 cannot scale) */
+button:active:not(.titlebutton), menuitem:active, list row.activatable:active { box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.55); background-image: image(rgba(255, 255, 255, 0.10)); }
+/* typhon-press END */
+
+/* typhon-buttons-16 START: 16px traffic lights, 24px apart, symbol only on the hovered button */
+window headerbar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d), window .titlebar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d), headerbar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d), .titlebar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d) { min-width: 16px; min-height: 16px; padding: 0; margin: 0 1px; background-size: 16px 16px; background-image: url("windows-assets/titlebutton-close-dark@2.png"); }
+window headerbar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):backdrop, window .titlebar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):backdrop, headerbar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):backdrop, .titlebar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):backdrop { background-image: url("windows-assets/titlebutton-close-dark@2.png"); }
+window headerbar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):hover, window .titlebar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):hover, headerbar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):hover, .titlebar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):hover { background-image: url("windows-assets/titlebutton-close-hover-dark@2.png"); }
+window headerbar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):backdrop:hover, window .titlebar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):backdrop:hover, headerbar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):backdrop:hover, .titlebar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):backdrop:hover { background-image: url("windows-assets/titlebutton-close-hover-dark@2.png"); }
+window headerbar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d), window .titlebar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d), headerbar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d), .titlebar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d) { min-width: 16px; min-height: 16px; padding: 0; margin: 0 1px; background-size: 16px 16px; background-image: url("windows-assets/titlebutton-minimize-dark@2.png"); }
+window headerbar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):backdrop, window .titlebar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):backdrop, headerbar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):backdrop, .titlebar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):backdrop { background-image: url("windows-assets/titlebutton-minimize-dark@2.png"); }
+window headerbar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):hover, window .titlebar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):hover, headerbar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):hover, .titlebar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):hover { background-image: url("windows-assets/titlebutton-minimize-hover-dark@2.png"); }
+window headerbar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):backdrop:hover, window .titlebar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):backdrop:hover, headerbar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):backdrop:hover, .titlebar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):backdrop:hover { background-image: url("windows-assets/titlebutton-minimize-hover-dark@2.png"); }
+window headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d), window .titlebar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d), headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d), .titlebar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d) { min-width: 16px; min-height: 16px; padding: 0; margin: 0 1px; background-size: 16px 16px; background-image: url("windows-assets/titlebutton-maximize-dark@2.png"); }
+window headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):backdrop, window .titlebar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):backdrop, headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):backdrop, .titlebar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):backdrop { background-image: url("windows-assets/titlebutton-maximize-dark@2.png"); }
+window headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):hover, window .titlebar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):hover, headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):hover, .titlebar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):hover { background-image: url("windows-assets/titlebutton-maximize-hover-dark@2.png"); }
+window headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):backdrop:hover, window .titlebar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):backdrop:hover, headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):backdrop:hover, .titlebar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):backdrop:hover { background-image: url("windows-assets/titlebutton-maximize-hover-dark@2.png"); }
+/* typhon-buttons-16 END */
+
+
+
+/* typhon-chrome-standard-unifier START */
+/* 1. All 4 corners rounded 16px matching Chrome + Mutter shader (only fullscreen is 0) */
+window.csd,
+window.solid-csd,
+dialog.csd,
+messagedialog.csd,
+.background.csd,
+.background.solid-csd,
+.maximized .background.csd,
+.tiled .background.csd,
+window.csd.maximized,
+window.csd.tiled,
+window.csd.tiled-top,
+window.csd.tiled-bottom,
+window.csd.tiled-left,
+window.csd.tiled-right,
+window.solid-csd.maximized {
+  border-radius: 16px;
+}
+window.csd > decoration,
+window.solid-csd > decoration,
+decoration,
+window.maximized decoration,
+window.csd.maximized > decoration,
+window.tiled decoration {
+  border-radius: 16px;
+}
+.solid-csd headerbar,
+.solid-csd .titlebar,
+headerbar,
+.titlebar,
+window.maximized headerbar,
+window.tiled headerbar {
+  border-top-left-radius: 16px;
+  border-top-right-radius: 16px;
+}
+.fullscreen .background.csd,
+window.fullscreen decoration,
+window.csd.fullscreen,
+window.csd.fullscreen > decoration,
+window.solid-csd.fullscreen,
+window.fullscreen headerbar {
+  border-radius: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+/* 2. Exact Chrome traffic-light button geometry (16px icons, 24px center-to-center: 16px + 2*4px margin = 24px) */
+headerbar > box.left,
+.titlebar > box.left {
+  padding: 0 8px;
+}
+window headerbar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d),
+window .titlebar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d),
+headerbar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d),
+.titlebar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d),
+button.titlebutton.close:not(.a):not(.b):not(.c):not(.d) {
+  min-width: 16px; min-height: 16px; padding: 0; margin: 0 4px; background-size: 16px 16px;
+  background-image: url("windows-assets/titlebutton-close-dark@2.png");
+}
+window headerbar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):backdrop,
+window .titlebar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):backdrop,
+headerbar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):backdrop,
+.titlebar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):backdrop,
+button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):backdrop {
+  background-image: url("windows-assets/titlebutton-close-dark@2.png");
+}
+window headerbar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):hover,
+window .titlebar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):hover,
+headerbar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):hover,
+.titlebar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):hover,
+button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):hover {
+  background-image: url("windows-assets/titlebutton-close-hover-dark@2.png");
+}
+window headerbar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):backdrop:hover,
+window .titlebar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):backdrop:hover,
+headerbar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):backdrop:hover,
+.titlebar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):backdrop:hover,
+button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):backdrop:hover {
+  background-image: url("windows-assets/titlebutton-close-hover-dark@2.png");
+}
+window headerbar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):active,
+window .titlebar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):active,
+headerbar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):active,
+.titlebar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):active,
+button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):active {
+  background-image: url("windows-assets/titlebutton-close-active-dark@2.png");
+}
+
+window headerbar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d),
+window .titlebar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d),
+headerbar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d),
+.titlebar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d),
+button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d) {
+  min-width: 16px; min-height: 16px; padding: 0; margin: 0 4px; background-size: 16px 16px;
+  background-image: url("windows-assets/titlebutton-minimize-dark@2.png");
+}
+window headerbar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):backdrop,
+window .titlebar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):backdrop,
+headerbar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):backdrop,
+.titlebar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):backdrop,
+button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):backdrop {
+  background-image: url("windows-assets/titlebutton-minimize-dark@2.png");
+}
+window headerbar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):hover,
+window .titlebar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):hover,
+headerbar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):hover,
+.titlebar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):hover,
+button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):hover {
+  background-image: url("windows-assets/titlebutton-minimize-hover-dark@2.png");
+}
+window headerbar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):backdrop:hover,
+window .titlebar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):backdrop:hover,
+headerbar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):backdrop:hover,
+.titlebar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):backdrop:hover,
+button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):backdrop:hover {
+  background-image: url("windows-assets/titlebutton-minimize-hover-dark@2.png");
+}
+window headerbar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):active,
+window .titlebar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):active,
+headerbar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):active,
+.titlebar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):active,
+button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):active {
+  background-image: url("windows-assets/titlebutton-minimize-active-dark@2.png");
+}
+
+window headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d),
+window .titlebar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d),
+headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d),
+.titlebar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d),
+button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d) {
+  min-width: 16px; min-height: 16px; padding: 0; margin: 0 4px; background-size: 16px 16px;
+  background-image: url("windows-assets/titlebutton-maximize-dark@2.png");
+}
+window headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):backdrop,
+window .titlebar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):backdrop,
+headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):backdrop,
+.titlebar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):backdrop,
+button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):backdrop {
+  background-image: url("windows-assets/titlebutton-maximize-dark@2.png");
+}
+window headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):hover,
+window .titlebar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):hover,
+headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):hover,
+.titlebar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):hover,
+button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):hover {
+  background-image: url("windows-assets/titlebutton-maximize-hover-dark@2.png");
+}
+window headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):backdrop:hover,
+window .titlebar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):backdrop:hover,
+headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):backdrop:hover,
+.titlebar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):backdrop:hover,
+button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):backdrop:hover {
+  background-image: url("windows-assets/titlebutton-maximize-hover-dark@2.png");
+}
+window headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):active,
+window .titlebar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):active,
+headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):active,
+.titlebar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):active,
+button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):active {
+  background-image: url("windows-assets/titlebutton-maximize-active-dark@2.png");
+}
+/* typhon-chrome-standard-unifier END */
+
+/* typhon-chrome-size START: same 18px lights and 24px pitch as Chrome */
+window headerbar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):not(.e), headerbar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):not(.e), window headerbar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):not(.e), headerbar button.titlebutton.minimize:not(.a):not(.b):not(.c):not(.d):not(.e), window headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):not(.e), headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):not(.e) { min-width: 18px; min-height: 18px; padding: 0; margin: 0; background-size: 18px 18px; }
+headerbar button.titlebutton.close:not(.a):not(.b):not(.c):not(.d):not(.e):not(.f) { margin-left: -4px; }
+/* typhon-chrome-size END */
+
+/* typhon-chrome-hover-sync START */
+.maximized headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):not(.e),
+.maximized headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):not(.e):backdrop,
+window.maximized headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):not(.e),
+window.maximized headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):not(.e):backdrop {
+  min-width: 18px; min-height: 18px; padding: 0; margin: 0; background-size: 18px 18px;
+  background-image: url("windows-assets/titlebutton-maximize-dark@2.png");
+}
+.maximized headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):not(.e):hover,
+.maximized headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):not(.e):backdrop:hover,
+window.maximized headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):not(.e):hover,
+window.maximized headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):not(.e):backdrop:hover {
+  background-image: url("windows-assets/titlebutton-maximize-hover-dark@2.png");
+}
+.maximized headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):not(.e):active,
+window.maximized headerbar button.titlebutton.maximize:not(.a):not(.b):not(.c):not(.d):not(.e):active {
+  background-image: url("windows-assets/titlebutton-maximize-active-dark@2.png");
+}
+/* typhon-chrome-hover-sync END */
+
+/* typhon-macos-frosted-menu START */
+/* macOS Sonoma/Sequoia Frosted-Glass Context Menu (GTK3 & Popovers) */
+
+window.popup,
+.csd.popup,
+menu.csd {
+  background-color: transparent;
+}
+
+menu,
+menu.context-menu,
+.csd menu,
+.context-menu,
+popover.menu,
+popover.background.menu {
+  background-color: rgba(36, 36, 40, 0.76);
+  background-image: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.08),
+    rgba(255, 255, 255, 0.01) 24%,
+    rgba(0, 0, 0, 0.05)
+  );
+  color: rgba(255, 255, 255, 0.94);
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  padding: 5px;
+}
+
+menu menuitem,
+.context-menu menuitem,
+popover.menu modelbutton {
+  border-radius: 6px;
+  min-height: 24px;
+  padding: 4px 10px;
+  margin: 1px 0;
+  color: rgba(255, 255, 255, 0.92);
+  transition: background-color 80ms cubic-bezier(0, 0, 0.2, 1);
+}
+
+menu menuitem:hover,
+.context-menu menuitem:hover,
+popover.menu modelbutton:hover,
+popover.menu modelbutton:focus {
+  background-color: #0A84FF;
+  background-image: none;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+menu menuitem:hover label,
+menu menuitem:hover arrow,
+menu menuitem:hover accelerator,
+.context-menu menuitem:hover label,
+popover.menu modelbutton:hover label,
+popover.menu modelbutton:hover arrow {
+  color: #ffffff;
+}
+
+menu menuitem:disabled,
+menu menuitem:disabled label,
+.context-menu menuitem:disabled,
+.context-menu menuitem:disabled label,
+popover.menu modelbutton:disabled,
+popover.menu modelbutton:disabled label {
+  color: rgba(255, 255, 255, 0.35);
+  background-color: transparent;
+}
+
+menu separator,
+.context-menu separator,
+popover.menu separator {
+  margin: 4px 8px;
+  min-height: 1px;
+  background-color: rgba(255, 255, 255, 0.11);
+}
+/* typhon-macos-frosted-menu END */

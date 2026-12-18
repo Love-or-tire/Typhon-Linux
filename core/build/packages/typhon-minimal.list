@@ -1,0 +1,137 @@
+# Typhon Linux Minimal ISO Package Profile (Phase 3 — Immutable Minimal Base)
+#
+# Triết lý phát hành ISO Tối Giản (< 1.8 GiB, vừa khít hạn mức 10GB Free Tier của Cloudflare R2):
+#   - CHỈ bao gồm: Giao diện Desktop macOS-grade của Typhon (GNOME Shell + Dynamic Island + Typhon Dock + Traffic Lights),
+#     Terminal (Ptyxis), Trình quản lý tệp (Nautilus), Cài đặt hệ thống, và toàn bộ Firmware/Driver phần cứng thiết yếu
+#     (Wi-Fi, Bluetooth, GPU Intel/AMD/NVIDIA, Âm thanh PipeWire, Cảm biến vân tay fprintd, NVMe/Btrfs/OverlayFS).
+#   - Mọi ứng dụng người dùng, bộ công cụ lập trình, trình duyệt và Zalo đều được tải cài đặt tức thì qua
+#     OTA / Kho ứng dụng chỉ mục đám mây Cloudflare R2 (Typhon App Store).
+
+# 1. Khởi động, Kernel, Immutable Rootfs (OverlayFS + A/B Slot + zram)
+initramfs-tools
+linux-image-amd64
+live-boot
+live-boot-initramfs-tools
+live-config
+live-config-systemd
+user-setup
+plymouth
+plymouth-themes
+plymouth-label
+systemd-boot-efi
+grub-efi-amd64-bin
+grub-efi-amd64-signed
+grub-pc-bin
+grub2-common
+shim-signed
+efibootmgr
+mokutil
+locales
+cryptsetup-initramfs
+erofs-utils
+squashfs-tools
+btrfs-progs
+dosfstools
+parted
+systemd-zram-generator
+systemd-oomd
+systemd-resolved
+systemd-timesyncd
+dbus-user-session
+libpam-systemd
+polkitd
+apparmor
+ufw
+sudo
+
+# 2. Firmware & Driver phần cứng thiết yếu (Wi-Fi, GPU, Audio, Fingerprint)
+amd64-microcode
+intel-microcode
+firmware-linux-free
+firmware-misc-nonfree
+firmware-amd-graphics
+firmware-intel-graphics
+firmware-intel-misc
+firmware-intel-sound
+firmware-nvidia-graphics
+firmware-sof-signed
+firmware-cirrus
+firmware-iwlwifi
+firmware-realtek
+firmware-atheros
+firmware-brcm80211
+firmware-mediatek
+intel-media-va-driver-non-free
+mesa-vulkan-drivers
+mesa-va-drivers
+
+# 3. Môi trường Desktop UI tối giản + Terminal + File Manager
+gnome-session
+gdm3
+gnome-shell
+gnome-shell-extension-dashtodock
+gnome-shell-extension-appindicator
+gnome-settings-daemon
+gnome-control-center
+gnome-keyring
+libpam-gnome-keyring
+gsettings-desktop-schemas
+gvfs-backends
+gvfs-fuse
+xdg-desktop-portal
+xdg-desktop-portal-gnome
+xdg-desktop-portal-gtk
+xdg-user-dirs
+xdg-utils
+xwayland
+nautilus
+python3-nautilus
+ptyxis
+loupe
+wl-clipboard
+adwaita-icon-theme
+yaru-theme-gtk
+fonts-noto-core
+fonts-noto-color-emoji
+fonts-liberation
+fontconfig
+ibus
+ibus-gtk3
+ibus-gtk4
+ibus-unikey
+
+# 4. Kết nối Mạng, Âm thanh, Pin & Sinh trắc học Vân tay (fprintd)
+network-manager
+wpasupplicant
+rfkill
+bluez
+libspa-0.2-bluetooth
+pipewire-pulse
+wireplumber
+alsa-ucm-conf
+alsa-utils
+fprintd
+libpam-fprintd
+tpm2-tools
+power-profiles-daemon
+
+# 5. Runtime cho Typhon Settings, Dynamic Island, Emoji Picker & OTA App Store Client
+python3
+python3-gi
+python3-gi-cairo
+python3-pil
+gir1.2-gtk-4.0
+gir1.2-adw-1
+gir1.2-gtop-2.0
+flatpak
+ca-certificates
+curl
+gnupg
+zstd
+jq
+
+# 6. Trình cài đặt hệ thống phân vùng A/B lên ổ cứng
+calamares
+qt6-wayland
+qml6-module-qtquick
+qml6-module-qtquick-window

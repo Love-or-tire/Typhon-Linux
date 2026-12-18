@@ -4,23 +4,33 @@ Có hai cách dựng ISO:
 
 | Cách | Script | Nguồn hệ thống | Chạy ở đâu |
 |---|---|---|---|
-| CI (khuyên dùng) | `core/build/scripts/typhon-build.sh` | `debootstrap` Ubuntu `stonking` ở mốc snapshot trong `core/build/build.lock` + danh sách gói `core/build/packages/typhon-1.0.1.list` | GitHub Actions (workflow **Build ISO**) hoặc bất kỳ máy Ubuntu nào có `sudo` |
-| Máy dựng | `core/build/scripts/build-typhon-iso.sh` | chép **chính hệ thống đang chạy** (rsync `/`) | chỉ trên máy Typhon đã cài |
+| CI (khuyên dùng) | `core/build/scripts/typhon-build.sh` | `debootstrap` Debian `forky` ở mốc snapshot trong `core/build/build.lock` + danh sách gói `core/build/packages/typhon-1.0.1.list` | GitHub Actions (workflow **Build ISO**) hoặc bất kỳ máy nào chạy Debian hoặc hệ dựa trên Debian, có `sudo` |
+| Máy dựng | `core/build/scripts/build-typhon-iso.sh` | chép **chính hệ thống đang chạy** (rsync `/`) | chỉ trên máy Typhon nền Debian đã cài; máy dùng kho Ubuntu bị từ chối |
 
 Hai script dùng chung `core/build/scripts/lib-typhon-rootfs.sh` (nhận diện Typhon, gói
 `typhon-desktop`, icon WhiteSur, dọn hệ thống cho phiên live, squashfs, menu GRUB).
+
+## Nền Debian
+
+Nền là Debian `forky`: GNOME 51 (extension `typhon-user-theme` chỉ hỗ trợ 51; `trixie` có GNOME 48).
+Danh sách gói không có `snapd`, `ubuntu-*`, Ubuntu Pro hay gói ngôn ngữ của Ubuntu. Phiên live dùng
+`live-boot` và `live-config` (user `typhon`, mật khẩu `live`); trình cài gỡ chúng khỏi máy đã cài.
+
+Còn hai thứ có gốc Ubuntu, lấy từ kho Debian: theme GTK3 `Yaru-red-dark` (`gtk-theme` trong override)
+và schema dash-to-dock dùng chung với dock. Các mục `:ubuntu` trong override chỉ có tác dụng trên máy
+còn chạy phiên Ubuntu; bỏ chúng khi máy đó đã chuyển nền.
 
 ## Phiên bản được ghim
 
 | Đầu vào | Ghim ở | Cách đổi |
 |---|---|---|
-| Kho Ubuntu (snapshot.ubuntu.com) | `core/build/build.lock` | `typhon-build lock update` |
+| Kho Debian (snapshot.debian.org) | `core/build/build.lock` | `typhon-build lock update` |
 | Rust | `core/rust/rust-toolchain.toml` | sửa `channel` |
 | Image CI | `container:` trong workflow, theo digest | sửa tay |
 | Logo, hình nền, Plymouth | `core/build/assets.sha256` | `typhon-build assets lock` |
 | Google Chrome | không ghim, được phép khác phiên bản khi so manifest | `floating` trong `build.lock` |
 
-ISO dựng xong dùng kho Ubuntu bình thường, không dùng snapshot, nên vẫn nhận bản cập nhật.
+ISO dựng xong dùng kho Debian bình thường, không dùng snapshot, nên vẫn nhận bản cập nhật.
 
 Lệnh chạy trong `core/rust`, dạng `cargo run -p typhon-build -- <lệnh>`:
 
@@ -49,15 +59,15 @@ ISO dựng trước ngày 13/12/2026 luôn trượt vì báo cáo boot chưa có
 Workflow `.github/workflows/build-iso.yml` (**Build ISO**) chạy khi bấm *Run workflow* hoặc khi
 đẩy tag `v*`. Các job:
 
-1. `deb`: dựng gói `typhon-desktop` trong `ubuntu:26.10` (ghim theo digest).
-2. `iso`: chạy `typhon-build.sh` bằng `sudo` trên runner: debootstrap, cài gói theo danh sách,
+1. `deb`: dựng gói `typhon-desktop` trong `debian:forky` (ghim theo digest).
+2. `iso`: chạy `typhon-build.sh` trong container `debian:forky`: debootstrap, cài gói theo danh sách,
    cài `typhon-desktop`, nén squashfs zstd, tạo ISO BIOS + UEFI bằng `grub-mkrescue`. Không đọc
    được snapshot, hoặc thiếu một gói trong danh sách, thì build dừng.
 3. `reproducible`: dựng lại danh sách gói lần nữa và so hai manifest.
 4. `vmtest`: `typhon-vmtest` boot ISO hai lần trong QEMU (q35, OVMF, 4 GB RAM, KVM): mục mặc định
    của GRUB và mục tắt Plymouth. Mỗi lần đạt khi tới desktop trong 120 giây, có phiên đồ họa của
    user `typhon`, và không unit hệ thống hay unit người dùng nào lỗi. Các dòng `TYPHON-LIVE:` do
-   dịch vụ `typhon-live-report-*` trong ảnh live in ra `ttyS0` (chỉ khi boot bằng casper).
+   dịch vụ `typhon-live-report-*` trong ảnh live in ra `ttyS0` (chỉ khi boot live).
 
 Tải về ở trang của lần chạy, mục **Artifacts**:
 
@@ -90,18 +100,18 @@ Khác với ISO dựng trên máy:
 
 - Không ký GPG (khoá phát hành không nằm trên CI) và không có bản Secure Boot ký MOK.
 - Logo, hình nền và theme Plymouth `typhon-boot` không nằm trong git (`core/build/.gitignore`):
-  ISO CI dùng hình nền và theme khởi động mặc định của Ubuntu, log ghi `CẢNH BÁO`.
+  ISO CI dùng hình nền và theme khởi động mặc định của Debian, log ghi `CẢNH BÁO`.
 - Google Chrome lấy từ kho apt của Google (`TYPHON_CHROME=0` để bỏ). LibreOffice, VLC, snap
   (Firefox, Thunderbird) và công cụ lập trình/pentest của bản 1.0.0 không có trong danh sách gói.
 - Chưa có trình cài đặt lên ổ cứng: ISO là bản live.
 
-Dựng như CI trên máy Ubuntu của mình (cần khoảng 20 GB trống):
+Dựng như CI trên máy của mình (cần khoảng 20 GB trống):
 
 ```bash
 sudo env TYPHON_DESKTOP_DEB="$PWD/typhon-desktop_1.0.1_amd64.deb"      TYPHON_WORK_DIR=/var/tmp/typhon-build      bash core/build/scripts/typhon-build.sh
 ```
 
-Biến khác: `TYPHON_SUITE` (mặc định `stonking`), `TYPHON_MIRROR`, `TYPHON_PKG_LIST`,
+Biến khác: `TYPHON_SUITE` (mặc định `forky`), `TYPHON_MIRROR`, `TYPHON_PKG_LIST`,
 `TYPHON_OUT_DIR` (mặc định `core/build/release`), `TYPHON_CHROME`.
 
 ## Dựng trên máy Typhon đã cài
@@ -110,7 +120,7 @@ Mọi lệnh dưới đây chạy từ gốc repo (thư mục `src/`), trên má
 
 ### Cần có
 
-- Máy Typhon (Ubuntu 26.10 + GNOME) đã cài, có mạng. Script tải WhiteSur-icon-theme từ GitHub.
+- Máy Typhon nền Debian đã cài, có mạng. Script tải WhiteSur-icon-theme từ GitHub.
 - Trống ít nhất gấp đôi dung lượng hệ thống trong `/var/tmp` (chroot nằm ở
   `/var/tmp/typhon-iso-work`) và thêm khoảng 5 GB trong `core/build/release`.
 - Những gì có trên máy sẽ vào ISO, trừ `/home`, `/root`, Wi-Fi đã lưu, log và các mục loại trừ

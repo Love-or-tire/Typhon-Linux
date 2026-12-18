@@ -203,6 +203,9 @@ export const DockAbstractAppIcon = GObject.registerClass({
         });
         this.notify('urgent');
 
+        // macOS continuous wave magnification is driven smoothly by MacOSDockMagnifier (raised-cosine field);
+        // avoid conflicting single-icon jump scaling here.
+
         this._progressOverlayArea = null;
         this._progress = 0;
 

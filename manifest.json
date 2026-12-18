@@ -1,21 +1,40 @@
 {
   "os": "Typhon Linux",
   "channel": "stable",
+  "architecture": "amd64",
+  "immutable_model": "ab-overlayfs",
   "latest_version": "1.0.0",
   "min_version": "1.0.0",
-  "published": false,
+  "published": true,
+  "retention_policy": {
+    "r2_max_releases": 2,
+    "r2_budget_gb": 10
+  },
   "downloads": {
+    "cloudflare_r2_cdn": "https://typhon-linux.typhon-linux-1.workers.dev",
     "github_release": "https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.0.0",
-    "single_file_mirror": "https://typhon-linux.typhon-linux-1.workers.dev/",
-    "installer_page": "https://love-or-tire.github.io/Typhon-Linux/install.html"
+    "single_file_mirror": "https://typhon-linux.typhon-linux-1.workers.dev/iso/typhon-1.0.0-amd64.iso",
+    "installer_page": "https://love-or-tire.github.io/Typhon-Linux/install.html",
+    "app_index_url": "https://typhon-linux.typhon-linux-1.workers.dev/repo/index.json"
   },
   "iso": {
+    "profile": "minimal-immutable",
     "file": "typhon-1.0.0-amd64.iso",
     "size_bytes": 5235986432,
-    "sha256": "c26d1536592274594a95882cdafe9656410e567fd25f1e85829493e8595e4677"
+    "sha256": "c26d1536592274594a95882cdafe9656410e567fd25f1e85829493e8595e4677",
+    "parts": [
+      "typhon-1.0.0-amd64.iso.partaa",
+      "typhon-1.0.0-amd64.iso.partab",
+      "typhon-1.0.0-amd64.iso.partac"
+    ]
+  },
+  "ota": {
+    "sysupdate_url": "https://typhon-linux.typhon-linux-1.workers.dev/ota/stable/",
+    "bundle_file": "typhon-rootfs_1.0.0_x86-64.raw.zst",
+    "rollback_bootloader": "systemd-boot"
   },
   "gpg_key_url": "https://raw.githubusercontent.com/Love-or-tire/Typhon-Linux/main/typhon-release-key.gpg",
-  "notes": "Typhon Linux 1.0.0 baseline. OTA updates from 1.0.1 onward will be published as signed entries in this manifest.",
+  "notes": "Typhon Linux Minimal Immutable ISO & Atomic A/B OTA Hub. System apps are delivered via OTA & Cloudflare R2 App Index.",
   "upstream": {
     "author": "Love-or-tire",
     "repository": "https://github.com/Love-or-tire/Typhon-Linux"

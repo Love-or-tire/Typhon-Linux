@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Typhon
+Comment=Đăng nhập vào môi trường máy tính để bàn Typhon Linux
+Exec=env GNOME_SHELL_SESSION_MODE=typhon /usr/bin/gnome-session --session=typhon
+TryExec=/usr/bin/gnome-session
+Type=Application
+DesktopNames=Typhon;GNOME
+X-GDM-SessionRegisters=true
+X-GDM-CanRunHeadless=true

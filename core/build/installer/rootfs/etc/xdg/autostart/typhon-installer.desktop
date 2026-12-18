@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Install Typhon (live)
+Exec=sh -c "grep -q boot=live /proc/cmdline && exec /usr/libexec/typhon/typhon-installer"
+Terminal=false
+NoDisplay=true
