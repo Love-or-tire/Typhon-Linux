@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# Typhon Linux 1.0.0 — Automated Download & Bootable USB Creator (Linux / macOS)
+# Typhon Linux 1.1.0 — Automated Download & Bootable USB Creator (Linux / macOS)
 # SPDX-License-Identifier: MIT · Copyright (c) 2026 Love-or-tire
 # Run a pre-downloaded copy:  bash typhon-flash-usb.sh
 set -euo pipefail
 
 REPO="Love-or-tire/Typhon-Linux"
-TAG="v1.0.0"
+TAG="v1.1.0"
 BASE="https://github.com/$REPO/releases/download/$TAG"
-EXPECTED_SHA256="c26d1536592274594a95882cdafe9656410e567fd25f1e85829493e8595e4677"
-WORK="${TMPDIR:-/tmp}/typhon-1.0.0-install"
-ISO="$WORK/typhon-1.0.0-amd64.iso"
+EXPECTED_SHA256="65707919c6215f3b1f032e92fbe855742ab4eb0f321c9022c31207de0caebcb8"
+WORK="${TMPDIR:-/tmp}/typhon-1.1.0-install"
+ISO="$WORK/typhon-1.1.0-amd64.iso"
 mkdir -p "$WORK"
 cd "$WORK"
 
 echo "============================================================"
-echo "  Typhon Linux 1.0.0 — Auto Download & USB Creator"
+echo "  Typhon Linux 1.1.0 — Auto Download & USB Creator"
 echo "============================================================"
 echo "WARNING: Flashing a USB drive will ERASE ALL DATA on that USB."
 echo ""
@@ -23,18 +23,18 @@ if [ -n "${1:-}" ] && [ -b "${1:-}" ]; then
   TARGET="$1"
   echo "[skip] Using the USB device given on the command line: $TARGET"
 else
-  echo "[1/4] Downloading Typhon Linux 1.0.0 ISO parts..."
+  echo "[1/4] Downloading Typhon Linux 1.1.0 ISO parts..."
   for p in partaa partab partac; do
-    if [ ! -f "typhon-1.0.0-amd64.iso.$p" ]; then
+    if [ ! -f "typhon-1.1.0-amd64.iso.$p" ]; then
       curl -fL --retry 5 --retry-delay 3 --progress-bar \
-        -o "typhon-1.0.0-amd64.iso.$p" "$BASE/typhon-1.0.0-amd64.iso.$p"
+        -o "typhon-1.1.0-amd64.iso.$p" "$BASE/typhon-1.1.0-amd64.iso.$p"
     fi
   done
 
-  echo "[2/4] Reassembling typhon-1.0.0-amd64.iso..."
-  cat typhon-1.0.0-amd64.iso.partaa \
-      typhon-1.0.0-amd64.iso.partab \
-      typhon-1.0.0-amd64.iso.partac > "$ISO"
+  echo "[2/4] Reassembling typhon-1.1.0-amd64.iso..."
+  cat typhon-1.1.0-amd64.iso.partaa \
+      typhon-1.1.0-amd64.iso.partab \
+      typhon-1.1.0-amd64.iso.partac > "$ISO"
 
   echo "[3/4] Verifying SHA-256 checksum..."
   if command -v sha256sum >/dev/null 2>&1; then
@@ -91,4 +91,4 @@ echo "Flashing $TARGET..."
 sudo dd if="$ISO" of="$TARGET" bs=4M status=progress conv=fsync
 sync
 echo ""
-echo "DONE! Your USB ($TARGET) is ready to boot Typhon Linux 1.0.0."
+echo "DONE! Your USB ($TARGET) is ready to boot Typhon Linux 1.1.0."

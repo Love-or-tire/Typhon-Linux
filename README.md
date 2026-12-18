@@ -8,7 +8,7 @@
 
 <p align="center">
   <b><a href="https://github.com/Love-or-tire/Typhon-Linux/releases/latest">&rarr; Open the download page (all release files) &larr;</a></b><br>
-  <sub>ISO 4.88 GiB &middot; AMD64 &middot; 3 parts + checksums + signature &middot; free, no account</sub>
+  <sub>ISO 4.95 GiB &middot; AMD64 &middot; 3 parts + checksums &middot; free, no account</sub>
 </p>
 
 **Typhon Linux** is an early-stage desktop Linux OS project working toward a **Rust-based system core**. The goal is to make Linux more approachable for everyday users with familiar desktop workflows, one-click app management, and built-in recovery tools.
@@ -19,36 +19,49 @@ This repository is the community development home for Typhon Linux, alongside it
 
 [![Discord](https://img.shields.io/badge/Discord-Typhon%20Linux-5865F2?logo=discord&logoColor=white)](https://discord.gg/gByYt5QZF4)
 [![Contributions welcome](https://img.shields.io/badge/Contributions-welcome-brightgreen)](CONTRIBUTING.md)
-[![Release](https://img.shields.io/badge/Release-v1.0.0-crimson)](https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.0.0)
+[![Release](https://img.shields.io/badge/Release-v1.1.0-crimson)](https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.1.0)
 [![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 
 ---
 
-## ⬇ Download 1.0.0
+## ⬇ Download 1.1.0
 
-### [**▶ Download from the Releases page &rarr;**](https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.0.0)
+### [**▶ Download from the Releases page &rarr;**](https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.1.0)
 
-That page holds every file you need: `typhon-1.0.0-amd64.iso.partaa/partab/partac`, `SHA256SUMS` and the GPG signature.
+1.1.0 is the 1.0.0 system with the whole Typhon desktop built in: the Dynamic Island in place of the
+clock, macOS window buttons for every app, Dash to Dock, Share ByHand from the right-click menu,
+the WhiteSur theme and Vietnamese typing (Unikey) ready.
+
+That page holds every file you need: `typhon-1.1.0-amd64.iso.partaa/partab/partac` and `SHA256SUMS`.
 
 | Route | What you get |
 |---|---|
-| [**Releases page (official)**](https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.0.0) | Three parts (GitHub caps release assets at 2 GiB each), `SHA256SUMS`, signature |
-| [Single-file mirror](https://typhon-linux.typhon-linux-1.workers.dev/) | The whole 4.88 GiB ISO as one resumable download — no account, no parts |
+| [**Releases page (official)**](https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.1.0) | Three parts (GitHub caps release assets at 2 GiB each) and `SHA256SUMS` |
 | [USB installer page](https://love-or-tire.github.io/Typhon-Linux/install.html) | Guided one-line scripts for Windows and Linux/macOS |
 
 ```
-file    typhon-1.0.0-amd64.iso
-size    5,235,986,432 bytes (4.876 GiB)
-sha256  c26d1536592274594a95882cdafe9656410e567fd25f1e85829493e8595e4677
+file    typhon-1.1.0-amd64.iso
+size    5,318,246,400 bytes (4.95 GiB)
+sha256  65707919c6215f3b1f032e92fbe855742ab4eb0f321c9022c31207de0caebcb8
 ```
 
-Verify before you boot it:
+Join the parts and check them before you boot:
 
 ```bash
-sha256sum typhon-1.0.0-amd64.iso
-gpg --import typhon-release-key.gpg
-gpg --verify typhon-1.0.0-amd64.iso.asc typhon-1.0.0-amd64.iso
+cat typhon-1.1.0-amd64.iso.parta? > typhon-1.1.0-amd64.iso
+sha256sum -c --ignore-missing SHA256SUMS
 ```
+
+1.1.0 is not GPG-signed; the 1.0.0 release still is.
+
+### Already on Ubuntu 26.04 / 26.10? One line
+
+```bash
+curl -fsSL https://github.com/Love-or-tire/Typhon-Linux/releases/latest/download/typhon-install.sh | bash
+```
+
+It installs the Typhon desktop and the Typhon app list, and moves the stock Ubuntu Dock and desktop
+icons aside (`typhon-install.sh --undo` brings them back). Add `--no-apps` for the desktop alone.
 
 An 8 GB or larger USB drive is required. Writing the image erases that drive.
 

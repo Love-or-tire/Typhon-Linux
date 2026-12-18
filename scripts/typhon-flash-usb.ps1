@@ -1,20 +1,20 @@
-# Typhon Linux 1.0.0 — Automated Download & USB Setup Helper (Windows PowerShell)
+# Typhon Linux 1.1.0 — Automated Download & USB Setup Helper (Windows PowerShell)
 # SPDX-License-Identifier: MIT · Copyright (c) 2026 Love-or-tire
 # Recommended: save this file, then run:  powershell -ExecutionPolicy Bypass -File .\typhon-flash-usb.ps1
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $ErrorActionPreference = "Stop"
 
 $Repo           = "Love-or-tire/Typhon-Linux"
-$Tag            = "v1.0.0"
+$Tag            = "v1.1.0"
 $Base           = "https://github.com/$Repo/releases/download/$Tag"
-$ExpectedSha256 = "c26d1536592274594a95882cdafe9656410e567fd25f1e85829493e8595e4677"
-$Work           = Join-Path $env:USERPROFILE "Downloads\Typhon-Linux-1.0.0"
+$ExpectedSha256 = "65707919c6215f3b1f032e92fbe855742ab4eb0f321c9022c31207de0caebcb8"
+$Work           = Join-Path $env:USERPROFILE "Downloads\Typhon-Linux-1.1.0"
 $Persist        = Join-Path $env:LOCALAPPDATA "Typhon"
 
 New-Item -ItemType Directory -Force -Path $Work, $Persist | Out-Null
 
 Write-Host "============================================================" -ForegroundColor Red
-Write-Host "  Typhon Linux 1.0.0 — Auto Download & USB Setup (Windows)" -ForegroundColor White
+Write-Host "  Typhon Linux 1.1.0 — Auto Download & USB Setup (Windows)" -ForegroundColor White
 Write-Host "============================================================" -ForegroundColor Red
 Write-Host "WARNING: Writing the ISO to your USB drive will ERASE ALL DATA on that USB." -ForegroundColor Yellow
 Write-Host ""
@@ -41,13 +41,13 @@ $parts = @("partaa", "partab", "partac")
 $iso = $isoPath
 if (-not $iso) {
     foreach ($p in $parts) {
-        $dest = Join-Path $Work "typhon-1.0.0-amd64.iso.$p"
+        $dest = Join-Path $Work "typhon-1.1.0-amd64.iso.$p"
         if (-not (Test-Path $dest)) {
-            Write-Host "Downloading typhon-1.0.0-amd64.iso.$p ..." -ForegroundColor Cyan
+            Write-Host "Downloading typhon-1.1.0-amd64.iso.$p ..." -ForegroundColor Cyan
             # Retry loop: one dropped connection must not leave a truncated part behind.
             for ($attempt = 1; ; $attempt++) {
                 try {
-                    Invoke-WebRequest -Uri "$Base/typhon-1.0.0-amd64.iso.$p" -OutFile $dest -UseBasicParsing
+                    Invoke-WebRequest -Uri "$Base/typhon-1.1.0-amd64.iso.$p" -OutFile $dest -UseBasicParsing
                     break
                 } catch {
                     if ($attempt -ge 5) { throw }
@@ -58,13 +58,13 @@ if (-not $iso) {
         }
     }
 
-    $iso = Join-Path $Work "typhon-1.0.0-amd64.iso"
-    Write-Host "Reassembling typhon-1.0.0-amd64.iso..." -ForegroundColor Cyan
+    $iso = Join-Path $Work "typhon-1.1.0-amd64.iso"
+    Write-Host "Reassembling typhon-1.1.0-amd64.iso..." -ForegroundColor Cyan
     if (Test-Path $iso) { Remove-Item $iso -Force }
     $outStream = [System.IO.File]::Create($iso)
     try {
         foreach ($p in $parts) {
-            $inStream = [System.IO.File]::OpenRead((Join-Path $Work "typhon-1.0.0-amd64.iso.$p"))
+            $inStream = [System.IO.File]::OpenRead((Join-Path $Work "typhon-1.1.0-amd64.iso.$p"))
             try { $inStream.CopyTo($outStream) } finally { $inStream.Close() }
         }
     } finally {
@@ -123,7 +123,7 @@ Write-Host "Preparing disk..." -ForegroundColor Cyan
 Get-Partition -DiskNumber $usb.Number -ErrorAction SilentlyContinue | Remove-Partition -Confirm:$false -ErrorAction SilentlyContinue
 Clear-Disk -Number $usb.Number -RemoveData -Confirm:$false -ErrorAction SilentlyContinue
 
-Write-Host "Writing Typhon Linux 1.0.0 to $($usb.FriendlyName)..." -ForegroundColor Cyan
+Write-Host "Writing Typhon Linux 1.1.0 to $($usb.FriendlyName)..." -ForegroundColor Cyan
 $devPath = [string]::Concat("\\.\PhysicalDrive", $usb.Number)
 $src = [System.IO.File]::OpenRead($iso)
 try {
@@ -135,7 +135,7 @@ try {
 } finally { $src.Close() }
 
 Write-Host ""
-Write-Host "DONE! Your USB is ready to boot Typhon Linux 1.0.0." -ForegroundColor Green
+Write-Host "DONE! Your USB is ready to boot Typhon Linux 1.1.0." -ForegroundColor Green
 
 # --- Opt-in boot marker (default OFF). Set $env:TYPHON_BOOT_REPORT = "1" to enable.
 # Nothing leaves the machine here: a random id + model string is written to the stick,

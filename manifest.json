@@ -1,21 +1,27 @@
 {
   "os": "Typhon Linux",
   "channel": "stable",
-  "latest_version": "1.0.0",
+  "latest_version": "1.1.0",
   "min_version": "1.0.0",
   "published": false,
   "downloads": {
-    "github_release": "https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.0.0",
-    "single_file_mirror": "https://typhon-linux.typhon-linux-1.workers.dev/",
-    "installer_page": "https://love-or-tire.github.io/Typhon-Linux/install.html"
+    "github_release": "https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.1.0",
+    "single_file_mirror": "",
+    "installer_page": "https://love-or-tire.github.io/Typhon-Linux/install.html",
+    "desktop_installer": "https://github.com/Love-or-tire/Typhon-Linux/releases/latest/download/typhon-install.sh"
   },
   "iso": {
-    "file": "typhon-1.0.0-amd64.iso",
-    "size_bytes": 5235986432,
-    "sha256": "c26d1536592274594a95882cdafe9656410e567fd25f1e85829493e8595e4677"
+    "file": "typhon-1.1.0-amd64.iso",
+    "size_bytes": 5318246400,
+    "sha256": "65707919c6215f3b1f032e92fbe855742ab4eb0f321c9022c31207de0caebcb8",
+    "parts": [
+      "typhon-1.1.0-amd64.iso.partaa",
+      "typhon-1.1.0-amd64.iso.partab",
+      "typhon-1.1.0-amd64.iso.partac"
+    ]
   },
   "gpg_key_url": "https://raw.githubusercontent.com/Love-or-tire/Typhon-Linux/main/typhon-release-key.gpg",
-  "notes": "Typhon Linux 1.0.0 baseline. OTA updates from 1.0.1 onward will be published as signed entries in this manifest.",
+  "notes": "Typhon Linux 1.1.0: the 1.0.0 system with the Typhon desktop (Dynamic Island, macOS window controls, Dash to Dock, Share ByHand, WhiteSur theme). Checksums only, no GPG signature for this release.",
   "upstream": {
     "author": "Love-or-tire",
     "repository": "https://github.com/Love-or-tire/Typhon-Linux"
