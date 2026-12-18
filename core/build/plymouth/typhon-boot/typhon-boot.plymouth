@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Typhon Boot
+Description=Typhon boot splash (placeholder, logo only)
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/typhon-boot
+ScriptFile=/usr/share/plymouth/themes/typhon-boot/typhon-boot.script

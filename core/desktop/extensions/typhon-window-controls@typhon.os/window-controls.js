@@ -227,7 +227,7 @@ const TILINGSHELL_UUID = 'tilingshell@ferrarodomenico.com';
 // Custom-titlebar apps (Electron/Flutter) whose native right/left drawn buttons need a clean background mask
 // underneath our 12px pixel-accurate macOS traffic lights.
 const CUSTOM_TITLEBAR_MASKS = {
-    'com.anthropic.claude': {x: 0, y: 0, w: 108, h: 40, bg: '#1f1f1f', radiusTL: 16},  // Claude's toolbar colour (dark)
+    'com.anthropic.claude': {x: 0, y: 0, w: 108, h: 40, bg: '#242424', radiusTL: 16},  // fallback only: the real colour is sampled beside the mask
     // Chrome: no mask. It runs in its GTK theme, so its own buttons are drawn by the Typhon GTK
     // theme as clear slots and the dots sit straight on them (a mask showed as a mis-coloured box).
     'antigravity': {x: 0, y: 0, w: 88, h: 36, bg: '#19191c', radiusTL: 16, rx: 108, ry: 0, rw: 108, rh: 38, rbg: '#19191c', radiusTR: 16},
@@ -2443,30 +2443,47 @@ export class MacOSWindowControls {
 
     // A mask takes the app's real title-bar colour, read from the pixels right beside it, so it blends
     // in instead of showing as a dark box (themes, focus and app updates change that colour).
-    _scheduleMaskSample(entry, delay = 150) {
+    // An app repaints its title bar a little after a focus or theme change, so one early sample can
+    // read the old colour. Sample again at growing delays (about 0.15, 0.4, 1, 2.5 s) and keep the last.
+    _scheduleMaskSample(entry, delay = 150, tries = 4) {
         if (!entry.maskSpec || (!entry.leftMask && !entry.rightMask))
             return;
         if (entry.sampleId)
             GLib.source_remove(entry.sampleId);
         entry.sampleId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
             entry.sampleId = 0;
-            this._sampleMasks(entry);
+            this._sampleMasks(entry).catch(() => {}).finally(() => {
+                if (tries > 1 && entry.maskSpec && !entry.sampleId)
+                    this._scheduleMaskSample(entry, Math.round(delay * 2.5), tries - 1);
+            });
             return GLib.SOURCE_REMOVE;
         });
     }
 
     _pickColor(x, y) {
+        // Shell.Screenshot.pick_color is a GIO async call. GNOME's own screenshot.js promisifies it, so
+        // the promise form works; if that is missing, fall back to (x, y, cancellable, callback).
+        const toColor = r => {
+            const c = Array.isArray(r) ? r.find(v => v && typeof v === 'object' && 'red' in v) : r;
+            return c && 'red' in c ? c : null;
+        };
         return new Promise(resolve => {
+            let done = false;
+            const finish = c => { if (!done) { done = true; resolve(c); } };
+            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1500, () => { finish(null); return GLib.SOURCE_REMOVE; });
             try {
                 const shot = new Shell.Screenshot();
-                shot.pick_color(Math.round(x), Math.round(y), (o, res) => {
-                    try {
-                        const r = o.pick_color_finish(res);
-                        const c = Array.isArray(r) ? r.find(v => v && typeof v === 'object') : r;
-                        resolve(c && 'red' in c ? c : null);
-                    } catch (_e) { resolve(null); }
+                const px = Math.round(x), py = Math.round(y);
+                let p = null;
+                try { p = shot.pick_color(px, py); } catch (_e) { p = null; }
+                if (p && typeof p.then === 'function') {
+                    p.then(r => finish(toColor(r)), () => finish(null));
+                    return;
+                }
+                shot.pick_color(px, py, null, (o, res) => {
+                    try { finish(toColor(o.pick_color_finish(res))); } catch (_e) { finish(null); }
                 });
-            } catch (_e) { resolve(null); }
+            } catch (_e) { finish(null); }
         });
     }
 
