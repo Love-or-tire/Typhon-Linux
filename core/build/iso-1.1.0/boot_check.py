@@ -20,7 +20,7 @@ import time
 LAYER = "zz-typhon-desktop.squashfs"
 OVMF = ("/usr/share/OVMF/OVMF_CODE_4M.fd", "/usr/share/OVMF/OVMF_CODE.fd")
 REPORT = (
-    'gnome-extensions list --enabled > /tmp/u; '
+    'gnome-extensions list --enabled > /tmp/u; zsh --version >> /tmp/u; ls -a $HOME | xargs >> /tmp/u; ls $HOME/.local/share/org.gnome.Ptyxis/palettes | xargs echo palettes: >> /tmp/u; systemctl --user is-active typhon-skel | xargs echo skel: >> /tmp/u; dconf dump /org/gnome/Ptyxis/ | xargs echo ptyxis: >> /tmp/u; ps -u $USER -o comm= | sort -u | xargs >> /tmp/u; '
     'journalctl --user -b -o cat | grep -i -e "js error" -e "extension" | tail -n 40 >> /tmp/u; '
     'sudo sh -c "(echo report-start; cat /etc/issue; losetup -nO BACK-FILE; cat /tmp/u; '
     'echo failed: $(systemctl --failed --plain --no-legend --no-pager | cut -d. -f1,2 | cut -c1-60); '
@@ -28,7 +28,7 @@ REPORT = (
     'echo report-end) > /dev/ttyS0"\n'
 )
 PLAIN = {" ": "spc", "/": "slash", "-": "minus", ".": "dot", ";": "semicolon", "\n": "ret", ",": "comma", "=": "equal"}
-SHIFT = {">": "dot", "|": "backslash", '"': "apostrophe", "(": "9", ")": "0", "$": "4", ":": "semicolon"}
+SHIFT = {"@": "2", ">": "dot", "|": "backslash", '"': "apostrophe", "(": "9", ")": "0", "$": "4", ":": "semicolon"}
 
 
 class Vm:
@@ -104,6 +104,16 @@ def boot(iso, mode, out):
             vm.shot("report")
             if b"report-end" in vm.serial.read_bytes():
                 break
+        # PROBE="ext1 ext2": turn each off in turn and take a picture, to see what draws a part of the top bar.
+        for line in os.environ.get("PROBECMD", "").split(";;"):
+            if line.strip():
+                vm.type(line.strip() + "\n")
+                time.sleep(5)
+                vm.shot("cmd-" + str(abs(hash(line)) % 1000))
+        for ext in os.environ.get("PROBE", "").split():
+            vm.type(f"gnome-extensions disable {ext}\n")
+            time.sleep(4)
+            vm.shot("off-" + ext.split("@")[0])
     finally:
         vm.close()
     text = vm.serial.read_text("utf-8", "replace").replace("\r", "")

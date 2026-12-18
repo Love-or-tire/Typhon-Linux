@@ -15,6 +15,7 @@ development machine cannot go in: other library versions).
 import argparse
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -32,6 +33,20 @@ WHITEOUT = [f"usr/share/gnome-shell/extensions/{u}" for u in (
     "snapd-search-provider@canonical.com", "web-search-provider@ubuntu.com", "snapd-prompting@canonical.com")]
 
 WALLPAPER = "/usr/share/backgrounds/typhon-macos/typhon-sequoia-sunrise.png"
+# Newer component copies than the installed ones (applied over COMPONENTS).
+OVERRIDES = [pathlib.Path("/home/phuc/typhon-archive/stages/typhon-stage-20261218-i")]
+# zsh for the ISO's own release (stonking), registered in dpkg's database so apt knows it is installed.
+ZSH_DEBS = pathlib.Path("/var/tmp/typhon-zsh-debs")
+PTYXIS_PROFILE = "ddcf7805c2cb00b151ee276d6b1d607a"
+ZSHRC = """# Typhon zsh
+HISTFILE=~/.zsh_history HISTSIZE=10000 SAVEHIST=10000
+setopt share_history hist_ignore_dups autocd
+autoload -Uz compinit && compinit
+autoload -Uz colors && colors
+PROMPT='%F{magenta}%n%f@%F{green}%m%f %F{blue}%~%f %# '
+[ -f /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh ] && . /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh
+[ -f /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ] && . /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+"""
 
 
 def run(*cmd, **kw):
@@ -77,6 +92,15 @@ titlebar-font='Noto Sans Bold 11'
 sources=[('xkb', 'us'), ('ibus', 'Unikey')]
 per-window=false
 
+[org/gnome/Ptyxis]
+default-profile-uuid='{PTYXIS_PROFILE}'
+profile-uuids=['{PTYXIS_PROFILE}']
+
+[org/gnome/Ptyxis/Profiles/{PTYXIS_PROFILE}]
+palette='Typhon Jade-Amethyst'
+use-custom-command=true
+custom-command='/usr/bin/zsh'
+
 [org/gnome/shell/extensions/user-theme]
 name='WhiteSur-Dark-red'
 
@@ -104,6 +128,46 @@ hidden-pages=['focus', 'reminders']
 """
 
 
+def base_file(work, path):
+    return subprocess.run(["unsquashfs", "-cat", work / "filesystem.squashfs", path],
+                          check=True, capture_output=True).stdout.decode()
+
+
+def install_debs(layer, work):
+    """Unpack the zsh debs and add them to dpkg's status, as dpkg itself would."""
+    status = base_file(work, "var/lib/dpkg/status").rstrip("\n") + "\n"
+    info = layer / "var/lib/dpkg/info"
+    info.mkdir(parents=True, exist_ok=True)
+    debs = sorted(ZSH_DEBS.glob("*.deb"))
+    if not debs:
+        sys.exit(f"error: no debs in {ZSH_DEBS}")
+    for deb in debs:
+        run("dpkg-deb", "-x", deb, layer)
+        control = subprocess.run(["dpkg-deb", "-f", deb], check=True, capture_output=True, text=True).stdout
+        name = re.search(r"^Package: (\S+)", control, re.M).group(1)
+        arch = re.search(r"^Architecture: (\S+)", control, re.M).group(1)
+        control = re.sub(r"^Package: .*\n", "", control, count=1, flags=re.M)
+        status += f"\nPackage: {name}\nStatus: install ok installed\n{control.rstrip()}\n"
+        files = subprocess.run(["dpkg-deb", "-c", deb], check=True, capture_output=True, text=True).stdout
+        paths = sorted({"/" + l.split(None, 5)[5].split(" -> ")[0].lstrip("./").rstrip("/") for l in files.splitlines()} - {"/"})
+        key = name  # Multi-Arch: no for these, so dpkg names the list after the package alone
+        (info / f"{key}.list").write_text("/.\n" + "\n".join(paths) + "\n")
+    (layer / "var/lib/dpkg/status").write_text(status)
+    shells = base_file(work, "etc/shells").rstrip("\n") + "\n"
+    for sh in ("/bin/zsh", "/usr/bin/zsh"):
+        if sh not in shells.split():
+            shells += sh + "\n"
+    (layer / "etc/shells").write_text(shells)
+    adduser = base_file(work, "etc/adduser.conf")
+    adduser = re.sub(r"(?m)^#?DSHELL=.*$", "DSHELL=/usr/bin/zsh", adduser)
+    (layer / "etc/adduser.conf").write_text(adduser)
+    useradd = base_file(work, "etc/default/useradd")
+    useradd = re.sub(r"(?m)^#?\s*SHELL=.*$", "SHELL=/usr/bin/zsh", useradd)
+    (layer / "etc/default/useradd").parent.mkdir(parents=True, exist_ok=True)
+    (layer / "etc/default/useradd").write_text(useradd)
+    print(f"debs: {', '.join(d.name for d in debs)}", flush=True)
+
+
 def build_layer(base_iso, work):
     layer = work / "layer"
     shutil.rmtree(layer, ignore_errors=True)
@@ -111,6 +175,9 @@ def build_layer(base_iso, work):
     uuids = sorted(p.name for p in COMPONENTS.iterdir() if p.is_dir())
     for u in uuids:
         copy(COMPONENTS / u, ext / u)
+        for o in OVERRIDES:
+            if (o / u).is_dir():
+                copy(o / u, ext / u)
         meta = ext / u / "metadata.json"
         m = json.loads(meta.read_text())
         if "51" not in m.get("shell-version", []):
@@ -127,6 +194,35 @@ def build_layer(base_iso, work):
         copy(HOME / ".config/gtk-3.0" / f, skel / "gtk-3.0" / f)
     for f in ("gtk.css", "gtk-dark.css", "settings.ini", "assets", "windows-assets"):
         copy(HOME / ".config/gtk-4.0" / f, skel / "gtk-4.0" / f)
+
+    # Terminal: the Jade-Amethyst palette; zsh as every new account's shell.
+    copy(HOME / ".local/share/org.gnome.Ptyxis/palettes/typhon-jade-amethyst.palette",
+         layer / "etc/skel/.local/share/org.gnome.Ptyxis/palettes/Typhon Jade-Amethyst.palette")
+    (layer / "etc/skel/.zshrc").write_text(ZSHRC)
+    install_debs(layer, work)
+    # A home with no zsh startup file gets Typhon's .zshrc instead of zsh's first-run menu.
+    (layer / "etc/zsh/newuser.zshrc.recommended").write_text(ZSHRC)
+    (layer / "usr/share/zsh/5.9/scripts/newuser").write_text(
+        "# Typhon: give a new home the system .zshrc quietly; zsh reads it right after this.\n"
+        "[[ -e $HOME/.zshrc ]] || cp /etc/zsh/newuser.zshrc.recommended $HOME/.zshrc 2>/dev/null\n")
+    # The live account's home is not filled from /etc/skel, so copy what is missing at every login.
+    unit = layer / "usr/lib/systemd/user/typhon-skel.service"
+    unit.parent.mkdir(parents=True, exist_ok=True)
+    unit.write_text("""[Unit]
+Description=Typhon: copy missing /etc/skel files into the home folder
+Before=graphical-session-pre.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'cd /etc/skel && find . ! -type d | while read -r f; do [ -e "$$HOME/$$f" ] || [ -L "$$HOME/$$f" ] || { mkdir -p "$$HOME/$$(dirname "$$f")" && cp -P "$$f" "$$HOME/$$f"; }; done; exit 0'
+
+[Install]
+WantedBy=graphical-session-pre.target
+""")
+    wants = unit.parent / "graphical-session-pre.target.wants"
+    wants.mkdir(exist_ok=True)
+    (wants / "typhon-skel.service").unlink(missing_ok=True)
+    (wants / "typhon-skel.service").symlink_to("../typhon-skel.service")
 
     # Share ByHand: daemon (built from core/rust/services/typhon-airdrop-byhand), user unit, menu items.
     copy(HOME / ".local/libexec/typhon/typhon-airdrop-byhand", layer / "usr/libexec/typhon/typhon-airdrop-byhand")
