@@ -6,7 +6,7 @@ $ErrorActionPreference = "Stop"
 
 $Repo           = "Love-or-tire/Typhon-Linux"
 $Tag            = "v1.1.0"
-$Base           = "https://github.com/$Repo/releases/download/$Tag"
+$IsoUrl         = "https://typhon-linux.typhon-linux-1.workers.dev/iso"   # one file on Cloudflare R2
 $ExpectedSha256 = "cdd09f1812223f2924cbe077dd2b346c953e0fab7e93a555e1a42f608367b45a"
 $Work           = Join-Path $env:USERPROFILE "Downloads\Typhon-Linux-1.1.0"
 $Persist        = Join-Path $env:LOCALAPPDATA "Typhon"
@@ -37,47 +37,26 @@ for ($i = 0; $i -lt $args.Count - 1; $i++) {
     if ($args[$i] -eq "-DiskNumber") { $diskNumber = [int]$args[$i + 1] }
 }
 
-$parts = @("partaa", "partab", "partac")
 $iso = $isoPath
 if (-not $iso) {
-    foreach ($p in $parts) {
-        $dest = Join-Path $Work "typhon-1.1.0-amd64.iso.$p"
-        if (-not (Test-Path $dest)) {
-            Write-Host "Downloading typhon-1.1.0-amd64.iso.$p ..." -ForegroundColor Cyan
-            # Retry loop: one dropped connection must not leave a truncated part behind.
-            for ($attempt = 1; ; $attempt++) {
-                try {
-                    Invoke-WebRequest -Uri "$Base/typhon-1.1.0-amd64.iso.$p" -OutFile $dest -UseBasicParsing
-                    break
-                } catch {
-                    if ($attempt -ge 5) { throw }
-                    Write-Host "  retry $attempt/5 after: $($_.Exception.Message)" -ForegroundColor Yellow
-                    Start-Sleep -Seconds 3
-                }
-            }
-        }
-    }
-
     $iso = Join-Path $Work "typhon-1.1.0-amd64.iso"
-    Write-Host "Reassembling typhon-1.1.0-amd64.iso..." -ForegroundColor Cyan
-    if (Test-Path $iso) { Remove-Item $iso -Force }
-    $outStream = [System.IO.File]::Create($iso)
-    try {
-        foreach ($p in $parts) {
-            $inStream = [System.IO.File]::OpenRead((Join-Path $Work "typhon-1.1.0-amd64.iso.$p"))
-            try { $inStream.CopyTo($outStream) } finally { $inStream.Close() }
-        }
-    } finally {
-        $outStream.Close()
+    Write-Host "Downloading typhon-1.1.0-amd64.iso (4.96 GiB, resumes where it stopped)..." -ForegroundColor Cyan
+    # curl.exe ships with Windows 10+; -C - resumes a dropped download instead of starting over.
+    for ($attempt = 1; ; $attempt++) {
+        & curl.exe -fL -C - --retry 5 --retry-delay 3 -o $iso $IsoUrl
+        if ($LASTEXITCODE -eq 0) { break }
+        if ($attempt -ge 5) { throw "download failed (curl exit $LASTEXITCODE)" }
+        Write-Host "  retry $attempt/5" -ForegroundColor Yellow
+        Start-Sleep -Seconds 3
     }
 }
 
-# Verify before touching the USB - a truncated part would produce a non-booting stick.
+# Verify before touching the USB - a truncated download would produce a non-booting stick.
 $got = (Get-FileHash $iso -Algorithm SHA256).Hash.ToLower()
 Write-Host "expected SHA-256: $ExpectedSha256"
 Write-Host "actual   SHA-256: $got"
 if ($got -ne $ExpectedSha256) {
-    Write-Host "CHECKSUM MISMATCH - refusing to flash. Delete the .iso.part* files in $Work and re-run." -ForegroundColor Red
+    Write-Host "CHECKSUM MISMATCH - refusing to flash. Delete $iso and re-run." -ForegroundColor Red
     exit 1
 }
 Write-Host "Checksum OK." -ForegroundColor Green

@@ -6,7 +6,7 @@ set -euo pipefail
 
 REPO="Love-or-tire/Typhon-Linux"
 TAG="v1.1.0"
-BASE="https://github.com/$REPO/releases/download/$TAG"
+ISO_URL="https://typhon-linux.typhon-linux-1.workers.dev/iso"   # one file on Cloudflare R2 (too big for a GitHub release asset)
 EXPECTED_SHA256="cdd09f1812223f2924cbe077dd2b346c953e0fab7e93a555e1a42f608367b45a"
 WORK="${TMPDIR:-/tmp}/typhon-1.1.0-install"
 ISO="$WORK/typhon-1.1.0-amd64.iso"
@@ -23,18 +23,10 @@ if [ -n "${1:-}" ] && [ -b "${1:-}" ]; then
   TARGET="$1"
   echo "[skip] Using the USB device given on the command line: $TARGET"
 else
-  echo "[1/4] Downloading Typhon Linux 1.1.0 ISO parts..."
-  for p in partaa partab partac; do
-    if [ ! -f "typhon-1.1.0-amd64.iso.$p" ]; then
-      curl -fL --retry 5 --retry-delay 3 --progress-bar \
-        -o "typhon-1.1.0-amd64.iso.$p" "$BASE/typhon-1.1.0-amd64.iso.$p"
-    fi
-  done
+  echo "[1/4] Downloading Typhon Linux 1.1.0 ISO (one file, resumes where it stopped)..."
+  curl -fL -C - --retry 5 --retry-delay 3 --progress-bar -o "$ISO" "$ISO_URL"
 
-  echo "[2/4] Reassembling typhon-1.1.0-amd64.iso..."
-  cat typhon-1.1.0-amd64.iso.partaa \
-      typhon-1.1.0-amd64.iso.partab \
-      typhon-1.1.0-amd64.iso.partac > "$ISO"
+  echo "[2/4] Download complete: $ISO"
 
   echo "[3/4] Verifying SHA-256 checksum..."
   if command -v sha256sum >/dev/null 2>&1; then
@@ -48,7 +40,7 @@ else
   echo "expected: $EXPECTED_SHA256"
   echo "actual  : $GOT"
   if [ "$GOT" != "$EXPECTED_SHA256" ]; then
-    echo "CHECKSUM MISMATCH - refusing to flash. Delete the .iso.part* files and re-run." >&2
+    echo "CHECKSUM MISMATCH - refusing to flash. Delete $ISO and re-run." >&2
     exit 1
   fi
   echo "Checksum OK."
