@@ -139,7 +139,7 @@ const PLACEMENT = {
 //    keep them off the first tab as much as possible. Best fix for the user: enable
 //    "Use system title bar and borders" in chrome://settings/appearance.
 const CHROME_TAB_ROW_H = 34;
-const CHROME_EDGE_X = 8;
+const CHROME_EDGE_X = LEFT;  // GTK theme: Chrome keeps a slot for its (clear) buttons, so the macOS spot fits
 const CHROME_TABSTRIP = {
     x: CHROME_EDGE_X,
     y: Math.round(CHROME_TAB_ROW_H / 2 - DOT / 2),
