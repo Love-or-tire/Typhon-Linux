@@ -771,7 +771,13 @@ class TilePopover {
                 this._panel.add_child(line);
             });
         });
+        this._caption.visible = false; // no text: the Typhon logo instead
         this._panel.add_child(this._caption);
+        this._panel.add_child(new St.Label({
+            text: 'Typhon Linux',
+            x_align: Clutter.ActorAlign.CENTER,
+            style: `font-size: 12px; font-weight: 600; color: rgba(${fg}, 0.88);`,
+        }));
 
         // Every press / release: capture phase on the catcher + hit-test (see installPopoverInput).
         installPopoverInput(this);
@@ -1140,30 +1146,19 @@ class TilingShellPopover {
             row.add_child(make());
         });
 
-        // macOS: the window title under the layouts, then a dim hint naming the hovered tile.
+        // Under the layouts: only the Typhon logo (no window title, no hint text).
         this._panel.add_child(new St.Widget({
             height: 1,
             x_expand: true,
             style: `background-color: rgba(${fg}, ${dark ? 0.14 : 0.10}); margin: 2px 2px 0 2px;`,
         }));
-        const title = new St.Label({
-            text: (w.get_title?.() || w.get_wm_class?.() || '').trim() || 'Cửa sổ',
+        this._panel.add_child(new St.Label({
+            text: 'Typhon Linux',
             x_align: Clutter.ActorAlign.CENTER,
             style: `font-size: 12px; font-weight: 600; color: rgba(${fg}, 0.88);`,
-        });
-        title.clutter_text.set_ellipsize(3);
-        title.clutter_text.set_line_wrap(false);
-        this._panel.add_child(title);
-        this._defaultHint = w.fullscreen
-            ? 'Chọn ô để thoát toàn màn hình và xếp cửa sổ'
-            : 'Chọn một ô của bố cục Tiling Shell';
-        this._hint = new St.Label({
-            text: this._defaultHint,
-            x_align: Clutter.ActorAlign.CENTER,
-            style: `font-size: 11px; color: rgba(${fg}, 0.6);`,
-        });
-        this._hint.clutter_text.set_ellipsize(3);
-        this._hint.clutter_text.set_line_wrap(false);
+        }));
+        this._defaultHint = '';
+        this._hint = new St.Label({text: '', visible: false});
         this._panel.add_child(this._hint);
 
         // Every press / release: capture phase on the catcher + hit-test (see installPopoverInput).
