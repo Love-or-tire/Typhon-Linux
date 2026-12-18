@@ -227,7 +227,7 @@ const TILINGSHELL_UUID = 'tilingshell@ferrarodomenico.com';
 // Custom-titlebar apps (Electron/Flutter) whose native right/left drawn buttons need a clean background mask
 // underneath our 12px pixel-accurate macOS traffic lights.
 const CUSTOM_TITLEBAR_MASKS = {
-    'com.anthropic.claude': {x: 0, y: 0, w: 108, h: 40, bg: '#242424', radiusTL: 16},  // fallback only: the real colour is sampled beside the mask
+    'com.anthropic.claude': {x: 0, y: 0, w: 108, h: 40, bg: '#222222', radiusTL: 16},  // fallback only: the real colour is sampled beside the mask
     // Chrome: no mask. It runs in its GTK theme, so its own buttons are drawn by the Typhon GTK
     // theme as clear slots and the dots sit straight on them (a mask showed as a mis-coloured box).
     'antigravity': {x: 0, y: 0, w: 88, h: 36, bg: '#19191c', radiusTL: 16, rx: 108, ry: 0, rw: 108, rh: 38, rbg: '#19191c', radiusTR: 16},
@@ -2493,15 +2493,32 @@ export class MacOSWindowControls {
             return;
         const f = entry.w.get_frame_rect();
         const hex = c => `#${[c.red, c.green, c.blue].map(v => v.toString(16).padStart(2, '0')).join('')}`;
-        const apply = async (mask, x, y, radius) => {
+        // A sample that is far from the app's known title-bar colour is the wrong pixel (the panel, the
+        // wallpaper, the mask itself), not a theme change: a dark box on a lighter title bar is exactly
+        // the bug this guards against. Themes shift the colour a little, so allow a small difference.
+        const near = (c, fallback) => {
+            const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(fallback || '');
+            if (!m)
+                return true;
+            return [c.red, c.green, c.blue].every((v, i) => Math.abs(v - parseInt(m[i + 1], 16)) <= 24);
+        };
+        const apply = async (mask, x, y, radius, fallback) => {
             if (!alive(mask))
                 return;
             // The top edge is plain title bar in every app (icons sit lower); a second sample lower
             // down only confirms it, and a mismatch (gradient, icon) keeps the top one.
             const top = await this._pickColor(x, y + 3);
-            if (!top || !alive(mask))
+            if (!alive(mask))
                 return;
-            const col = hex(top);
+            const usable = top && near(top, fallback);
+            // A bad read keeps the last good one (the app's colour changes between #1f1f1f and #242424
+            // with focus and updates, so a fixed colour is wrong half the time); with none yet, use the
+            // fallback, which sits between the two so any mismatch stays invisible.
+            let col = usable ? hex(top) : (mask._typhonGood || fallback);
+            if (!/^#[0-9a-f]{6}$/i.test(col || ''))
+                return;
+            if (usable)
+                mask._typhonGood = col;
             if (mask._typhonBg !== col) {
                 mask._typhonBg = col;
                 mask.style = `background-color: ${col};${radius}`;
@@ -2509,10 +2526,10 @@ export class MacOSWindowControls {
         };
         if (entry.leftMask)
             await apply(entry.leftMask, f.x + spec.x + spec.w + 3, f.y + spec.y,
-                spec.radiusTL ? ` border-radius: ${spec.radiusTL}px 0 0 0;` : '');
+                spec.radiusTL ? ` border-radius: ${spec.radiusTL}px 0 0 0;` : '', spec.bg);
         if (entry.rightMask)
             await apply(entry.rightMask, f.x + f.width - spec.rx - 4, f.y + spec.ry,
-                spec.radiusTR ? ` border-radius: 0 ${spec.radiusTR}px 0 0;` : '');
+                spec.radiusTR ? ` border-radius: 0 ${spec.radiusTR}px 0 0;` : '', spec.rbg);
     }
 
     _syncAll() {
