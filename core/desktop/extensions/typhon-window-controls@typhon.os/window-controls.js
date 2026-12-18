@@ -2441,6 +2441,63 @@ export class MacOSWindowControls {
         }
     }
 
+    // A mask takes the app's real title-bar colour, read from the pixels right beside it, so it blends
+    // in instead of showing as a dark box (themes, focus and app updates change that colour).
+    _scheduleMaskSample(entry, delay = 150) {
+        if (!entry.maskSpec || (!entry.leftMask && !entry.rightMask))
+            return;
+        if (entry.sampleId)
+            GLib.source_remove(entry.sampleId);
+        entry.sampleId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
+            entry.sampleId = 0;
+            this._sampleMasks(entry);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _pickColor(x, y) {
+        return new Promise(resolve => {
+            try {
+                const shot = new Shell.Screenshot();
+                shot.pick_color(Math.round(x), Math.round(y), (o, res) => {
+                    try {
+                        const r = o.pick_color_finish(res);
+                        const c = Array.isArray(r) ? r.find(v => v && typeof v === 'object') : r;
+                        resolve(c && 'red' in c ? c : null);
+                    } catch (_e) { resolve(null); }
+                });
+            } catch (_e) { resolve(null); }
+        });
+    }
+
+    async _sampleMasks(entry) {
+        const spec = entry.maskSpec;
+        if (!spec || !entry.w || !entry.box?.visible)
+            return;
+        const f = entry.w.get_frame_rect();
+        const hex = c => `#${[c.red, c.green, c.blue].map(v => v.toString(16).padStart(2, '0')).join('')}`;
+        const apply = async (mask, x, y, radius) => {
+            if (!alive(mask))
+                return;
+            // The top edge is plain title bar in every app (icons sit lower); a second sample lower
+            // down only confirms it, and a mismatch (gradient, icon) keeps the top one.
+            const top = await this._pickColor(x, y + 3);
+            if (!top || !alive(mask))
+                return;
+            const col = hex(top);
+            if (mask._typhonBg !== col) {
+                mask._typhonBg = col;
+                mask.style = `background-color: ${col};${radius}`;
+            }
+        };
+        if (entry.leftMask)
+            await apply(entry.leftMask, f.x + spec.x + spec.w + 3, f.y + spec.y,
+                spec.radiusTL ? ` border-radius: ${spec.radiusTL}px 0 0 0;` : '');
+        if (entry.rightMask)
+            await apply(entry.rightMask, f.x + f.width - spec.rx - 4, f.y + spec.ry,
+                spec.radiusTR ? ` border-radius: 0 ${spec.radiusTR}px 0 0;` : '');
+    }
+
     _syncAll() {
         for (const entry of [...this._entries.values()])
             this._syncEntry(entry);
@@ -2514,6 +2571,9 @@ export class MacOSWindowControls {
 
         // Custom-drawn titlebar masks: shown exactly when the dots are shown.
         const maskVis = show && Boolean(entry.maskSpec);
+        if (maskVis && !entry.maskWasVis)
+            this._scheduleMaskSample(entry, 250);
+        entry.maskWasVis = maskVis;
         if (entry.leftMask && entry.maskSpec) {
             entry.leftMask.visible = maskVis;
             if (maskVis) {
@@ -2568,6 +2628,7 @@ export class MacOSWindowControls {
     }
 
     _refreshVisuals(entry) {
+        this._scheduleMaskSample(entry);
         const {w, box, lights} = entry;
         if (!alive(box))
             return;
@@ -3075,6 +3136,10 @@ export class MacOSWindowControls {
             const pop = entry.menu;
             entry.menu = null;
             try { pop.destroy(); } catch (_e) {}
+        }
+        if (entry.sampleId) {
+            GLib.source_remove(entry.sampleId);
+            entry.sampleId = 0;
         }
         for (const actor of [entry.box, entry.leftMask, entry.rightMask]) {
             if (alive(actor)) {
