@@ -203,6 +203,7 @@ if [ -f "$BUILD_SRC/plymouth/typhon-boot/typhon-boot.plymouth" ]; then
 else
   log "CẢNH BÁO: không có theme Plymouth typhon-boot (ảnh không nằm trong git): dùng theme có sẵn"
 fi
+install -Dm644 "$BUILD_SRC/configs/99-typhon-emoji.dconf" "$ROOTFS/etc/dconf/db/local.d/99-typhon-emoji"
 install -Dm644 "$BUILD_SRC/configs/99-typhon-adblock.conf" "$ROOTFS/etc/systemd/resolved.conf.d/99-typhon-adblock.conf"
 install -Dm644 "$BUILD_SRC/configs/95-typhon-adblock.json" "$ROOTFS/etc/opt/chrome/policies/managed/95-typhon-adblock.json"
 install -Dm644 "$BUILD_SRC/configs/chrome-policies/typhon.json" "$ROOTFS/etc/opt/chrome/policies/managed/typhon.json"

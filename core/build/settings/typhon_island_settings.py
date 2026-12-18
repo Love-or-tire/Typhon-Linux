@@ -516,7 +516,7 @@ class TyphonSettingsWindow(Adw.ApplicationWindow):
             grp_perf.add(r)
 
         row_emoji = Adw.ActionRow(
-            title="Bảng chọn Biểu tượng cảm xúc nhanh (Super + .)",
+            title="Bảng chọn Biểu tượng cảm xúc nhanh (Ctrl + Alt + Space)",
             subtitle="Hỗ trợ tìm kiếm tiếng Việt, Kaomoji, Ký tự đặc biệt và tự động chép nhanh",
         )
         btn_emoji = Gtk.Button(label="Mở thử", valign=Gtk.Align.CENTER)

@@ -55,6 +55,25 @@ sudo apt-get install -y zstd dconf-cli >/dev/null
 sudo tar --zstd -xf "$WORK/typhon-desktop.tar.zst" -C / --no-same-owner --exclude=etc/dconf/db/local
 grep -qx 'system-db:local' /etc/dconf/profile/user 2>/dev/null ||
     printf 'user-db:user\nsystem-db:local\n' | sudo tee /etc/dconf/profile/user >/dev/null
+# Emoji picker: Ctrl+Alt+Space (Super+. stays as a second shortcut).
+sudo install -d /etc/dconf/db/local.d
+sudo tee /etc/dconf/db/local.d/99-typhon-emoji >/dev/null <<'EMOJI'
+[desktop/ibus/panel/emoji]
+hotkey=@as []
+
+[org/gnome/settings-daemon/plugins/media-keys]
+custom-keybindings=['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/', '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/typhon-emoji-super/']
+
+[org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0]
+name='Typhon Emoji & Symbols'
+command='/usr/local/bin/typhon-emoji-picker'
+binding='<Control><Alt>space'
+
+[org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/typhon-emoji-super]
+name='Typhon Emoji (Super+.)'
+command='/usr/local/bin/typhon-emoji-picker'
+binding='<Super>period'
+EMOJI
 sudo dconf update
 
 say "Moving stock extensions aside"

@@ -2,9 +2,15 @@
 hotkey=@as []
 
 [org/gnome/settings-daemon/plugins/media-keys]
-custom-keybindings=['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/']
+custom-keybindings=['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/', '/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/typhon-emoji-super/']
 
+# Ctrl+Alt+Space is the main shortcut; Super+. stays as a second one.
 [org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0]
 name='Typhon Emoji & Symbols'
+command='/usr/local/bin/typhon-emoji-picker'
+binding='<Control><Alt>space'
+
+[org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/typhon-emoji-super]
+name='Typhon Emoji (Super+.)'
 command='/usr/local/bin/typhon-emoji-picker'
 binding='<Super>period'

@@ -72,6 +72,7 @@ install -Dm644 "$BUILD_SRC/assets/typhon-logo-512.png" "$ROOTFS/usr/share/icons/
 install -Dm644 "$BUILD_SRC/assets/typhon-wallpaper.png" "$ROOTFS/usr/share/backgrounds/typhon/typhon-wallpaper.png"
 
 # AdGuard DNS + Chrome uBlock Origin Lite Policy
+install -Dm644 "$BUILD_SRC/configs/99-typhon-emoji.dconf" "$ROOTFS/etc/dconf/db/local.d/99-typhon-emoji"
 install -Dm644 "$BUILD_SRC/configs/99-typhon-adblock.conf" "$ROOTFS/etc/systemd/resolved.conf.d/99-typhon-adblock.conf"
 install -Dm644 "$BUILD_SRC/configs/95-typhon-adblock.json" "$ROOTFS/etc/opt/chrome/policies/managed/95-typhon-adblock.json"
 install -Dm644 "$BUILD_SRC/configs/chrome-policies/typhon.json" "$ROOTFS/etc/opt/chrome/policies/managed/typhon.json"
