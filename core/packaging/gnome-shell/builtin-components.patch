@@ -1,0 +1,178 @@
+--- a/js/ui/extensionSystem.js
++++ b/js/ui/extensionSystem.js
+@@ -23,6 +23,12 @@
+ 
+ const UPDATE_CHECK_TIMEOUT = 24 * 60 * 60; // 1 day in seconds
+ 
++// Typhon: the desktop's own components (dock, Dynamic Island, window controls, ...) live in
++// <pkgdatadir>/typhon/<uuid>/ with the same layout as an extension. They are loaded through the
++// extension machinery but are part of the shell: always on, never listed over D-Bus (so not in the
++// Extensions app, gnome-extensions or extensions.gnome.org), and they cannot be disabled.
++const BUILTIN_DIR = GLib.build_filenamev([Config.PKGDATADIR, 'typhon']);
++
+ function stateToString(state) {
+     return Object.keys(ExtensionState).find(k => ExtensionState[k] === state);
+ }
+@@ -272,8 +278,17 @@
+         }
+     }
+ 
++    /** Typhon: true for a component built into the shell (see BUILTIN_DIR). */
++    isBuiltin(uuid) {
++        return Boolean(this.lookup(uuid)?.builtin);
++    }
++
++    _getBuiltinUuids() {
++        return [...this._extensions.values()].filter(e => e.builtin).map(e => e.uuid);
++    }
++
+     enableExtension(uuid) {
+-        if (!this._extensions.has(uuid))
++        if (!this._extensions.has(uuid) || this.isBuiltin(uuid))
+             return false;
+ 
+         const enabledExtensions = global.settings.get_strv(ENABLED_EXTENSIONS_KEY);
+@@ -293,7 +308,7 @@
+     }
+ 
+     disableExtension(uuid) {
+-        if (!this._extensions.has(uuid))
++        if (!this._extensions.has(uuid) || this.isBuiltin(uuid))
+             return false;
+ 
+         let enabledExtensions = global.settings.get_strv(ENABLED_EXTENSIONS_KEY);
+@@ -542,7 +557,7 @@
+             ? DISABLE_USER_EXTENSIONS_KEY
+             : ENABLED_EXTENSIONS_KEY;
+ 
+-        extension.canChange =
++        extension.canChange = !extension.builtin &&
+             global.settings.is_writable(changeKey) &&
+             (isMode || !modeOnly);
+     }
+@@ -557,7 +572,9 @@
+ 
+         // filter out 'disabled-extensions' which takes precedence
+         const disabledExtensions = global.settings.get_strv(DISABLED_EXTENSIONS_KEY);
+-        return extensions.filter(item => !disabledExtensions.includes(item));
++        const builtins = this._getBuiltinUuids();
++        // Typhon: built-in components always run, first, whatever the settings say.
++        return [...builtins, ...extensions.filter(item => !builtins.includes(item) && !disabledExtensions.includes(item))];
+     }
+ 
+     async _onUserExtensionsEnabledChanged() {
+@@ -714,6 +731,31 @@
+         const perUserDir = Gio.File.new_for_path(global.userdatadir);
+ 
+         const includeUserDir = global.settings.get_boolean('allow-extension-installation');
++        // Typhon: built-in components first, so a copy of one in an extensions dir is never loaded.
++        const builtinObjects = [];
++        try {
++            const builtinDir = Gio.File.new_for_path(BUILTIN_DIR);
++            const children = builtinDir.enumerate_children('standard::name,standard::type',
++                Gio.FileQueryInfoFlags.NONE, null);
++            let info;
++            while ((info = children.next_file(null))) {
++                if (info.get_file_type() !== Gio.FileType.DIRECTORY)
++                    continue;
++                const uuid = info.get_name();
++                try {
++                    const extension = this.createExtensionObject(uuid, builtinDir.get_child(uuid), ExtensionType.SYSTEM);
++                    extension.builtin = true;
++                    extension.canChange = false;
++                    builtinObjects.push(extension);
++                } catch (error) {
++                    logError(error, `Could not load built-in component ${uuid}`);
++                }
++            }
++        } catch (error) {
++            if (!error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND))
++                logError(error, `Could not read ${BUILTIN_DIR}`);
++        }
++        this._enabledExtensions = this._getEnabledExtensions();
+         const extensionFiles = [...FileUtils.collectFromDatadirs('extensions', includeUserDir)];
+         const extensionObjects = extensionFiles.map(({file: dir, info}) => {
+             const fileType = info.get_file_type();
+@@ -748,7 +790,7 @@
+         // update extensions before loading them
+         await this._handleMajorUpdate();
+ 
+-        for (const extension of extensionObjects) {
++        for (const extension of [...builtinObjects, ...extensionObjects]) {
+             // eslint-disable-next-line no-await-in-loop
+             await this.loadExtension(extension);
+         }
+--- a/js/ui/shellDBus.js
++++ b/js/ui/shellDBus.js
+@@ -440,6 +440,9 @@
+     ListExtensions() {
+         const out = {};
+         Main.extensionManager.getUuids().forEach(uuid => {
++            // Typhon: built-in components are part of the shell, not extensions.
++            if (Main.extensionManager.isBuiltin(uuid))
++                return;
+             const dbusObj = this.GetExtensionInfo(uuid);
+             out[uuid] = dbusObj;
+         });
+@@ -447,6 +450,8 @@
+     }
+ 
+     GetExtensionInfo(uuid) {
++        if (Main.extensionManager.isBuiltin(uuid))
++            return ExtensionUtils.serializeExtension({});
+         const extension = Main.extensionManager.lookup(uuid) || {};
+         return ExtensionUtils.serializeExtension(extension);
+     }
+@@ -510,6 +515,8 @@
+     }
+ 
+     _extensionStateChanged(_, newState) {
++        if (newState.builtin)
++            return;
+         const state = ExtensionUtils.serializeExtension(newState);
+         this._dbusImpl.emit_signal('ExtensionStateChanged',
+             new GLib.Variant('(sa{sv})', [newState.uuid, state]));
+--- a/js/extensions/sharedInternals.js
++++ b/js/extensions/sharedInternals.js
+@@ -201,16 +201,18 @@
+     }
+ 
+     #detectUrl() {
+-        const basePath = '/gnome-shell/extensions/';
++        // Typhon: built-in components live in <pkgdatadir>/typhon/ (see extensionSystem.js).
++        const basePaths = ['/gnome-shell/extensions/', '/gnome-shell/typhon/'];
+ 
+         // Search for an occurrence of an extension stack frame
+         // Start at 1 because 0 is the stack frame of this function
+         const [, ...stack] = new Error().stack.split('\n');
+         const extensionLine = stack.find(
+-            line => line.includes(basePath));
++            line => basePaths.some(p => line.includes(p)));
+ 
+         if (!extensionLine)
+             return null;
++        const basePath = basePaths.find(p => extensionLine.includes(p));
+ 
+         // The exact stack line differs depending on where the function
+         // was called (function or module scope), and whether it's called
+--- a/js/ui/dateMenu.js
++++ b/js/ui/dateMenu.js
+@@ -877,14 +877,11 @@
+             coordinate: Clutter.BindCoordinate.SIZE,
+         }));
+ 
+-        const box = new St.BoxLayout({style_class: 'clock-display-box'});
+-        box.add_child(indicatorPad);
+-        box.add_child(this._clockDisplay);
+-        box.add_child(this._indicator);
+-
+-        this.label_actor = this._clockDisplay;
++        // Typhon: no clock in the top bar. This button's place in the bar is the Dynamic Island's slot
++        // (the island draws the time); the button itself stays for its menu: calendar and notifications.
++        const box = new St.BoxLayout({name: 'typhon-island-slot', style_class: 'typhon-island-slot'});
++        this.accessible_name = _('Calendar and notifications');
+         this.add_child(box);
+-        this.add_style_class_name('clock-display');
+ 
+         const layout = new FreezableBinLayout();
+         const bin = new St.Widget({layout_manager: layout});

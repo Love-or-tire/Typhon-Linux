@@ -1,0 +1,65 @@
+.file-label, label.file-label:backdrop {
+    text-shadow: 0px 0px 3px black;
+    color: white;
+}
+
+.file-label-dark, label.file-label-dark:backdrop {
+    text-shadow: 0px 0px 3px white;
+    color: black;
+}
+
+.icon-item {
+    padding: 4px;
+}
+
+.file-item {
+    padding: 1px;
+    border-radius: 10px;
+    border-style: solid;
+    border-width: 3px;
+    border-color: transparent;
+}
+
+.not-found {
+    color: rgb(255, 0, 0);
+}
+
+/* Must put some alpha, never zero, to ensure that Gtk4 doesn't
+   ignore a "fully empty and transparent window" */
+window.desktopwindow {
+    background-color: rgba(0, 0, 0, 0.005);
+}
+
+window.testwindow {
+    background-color: rgba(0, 0, 0, 1);
+}
+
+.desktop-icons-selected {
+    background-color: color-mix(in srgb, var(--view-fg-color) 20%, transparent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--view-bg-color) 50%, transparent);
+}
+
+.desktop-icons-selected-keyboard:not(:backdrop) {
+    background-color: color-mix(in srgb, var(--view-fg-color) 20%, transparent);
+    border-color: color-mix(in srgb, var(--view-bg-color) 50%, transparent);
+}
+
+.file-item-hover {
+    background-color: color-mix(in srgb, var(--view-fg-color) 15%, transparent);
+}
+
+@media (prefers-contrast: more) {
+    .desktop-icons-selected {
+        background-color: color-mix(in srgb, var(--view-fg-color) 70%, transparent);
+        box-shadow: 0 0 0 1px color-mix(in srgb, var(--view-bg-color) 90%, transparent);
+    }
+
+    .desktop-icons-selected-keyboard:not(:backdrop) {
+        background-color: color-mix(in srgb, var(--view-fg-color) 70%, transparent);
+        border-color: color-mix(in srgb, var(--view-bg-color) 90%, transparent);
+    }
+
+    .file-item-hover {
+        background-color: color-mix(in srgb, var(--view-fg-color) 50%, transparent);
+    }
+}

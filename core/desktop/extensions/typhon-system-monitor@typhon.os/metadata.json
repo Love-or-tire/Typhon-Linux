@@ -1,0 +1,7 @@
+{
+  "uuid": "typhon-system-monitor@typhon.os",
+  "name": "Typhon System Monitor",
+  "description": "CPU, memory and CPU temperature in the top bar, next to the input source. Part of the Typhon shell.",
+  "shell-version": ["50", "51"],
+  "version": 1
+}

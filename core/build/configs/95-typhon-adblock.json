@@ -1,0 +1,46 @@
+{
+  "ExtensionInstallForcelist": [
+    "ddkjiahejlhfcafbddmgiahcphecmpfh;https://clients2.google.com/service/update2/crx",
+    "ofkcoonppcpckdgenheaphkhbnbpajak;http://127.0.0.1:8787/files/typhon-shield-updates.xml"
+  ],
+  "ExtensionSettings": {
+    "ddkjiahejlhfcafbddmgiahcphecmpfh": {
+      "installation_mode": "force_installed",
+      "update_url": "https://clients2.google.com/service/update2/crx",
+      "toolbar_pin": "force_pinned"
+    },
+    "ofkcoonppcpckdgenheaphkhbnbpajak": {
+      "installation_mode": "force_installed",
+      "update_url": "http://127.0.0.1:8787/files/typhon-shield-updates.xml"
+    }
+  },
+  "3rdparty": {
+    "extensions": {
+      "ddkjiahejlhfcafbddmgiahcphecmpfh": {
+        "defaultFiltering": "complete",
+        "strictBlockMode": false,
+        "disableFirstRunPage": true,
+        "rulesets": [
+          "+ublock-badware",
+          "+urlhaus-full",
+          "+annoyances-overlays",
+          "+annoyances-others",
+          "+vie-1"
+        ]
+      }
+    }
+  },
+  "DefaultPopupsSetting": 2,
+  "AdsSettingForIntrusiveAdsSites": 2,
+  "DnsOverHttpsMode": "automatic",
+  "DnsOverHttpsTemplates": "https://dns.adguard-dns.com/dns-query",
+  "SafeBrowsingProtectionLevel": 2,
+  "RestoreOnStartup": 5,
+  "PromotionalTabsEnabled": false,
+  "DefaultBrowserSettingEnabled": false,
+  "MetricsReportingEnabled": false,
+  "PrivacySandboxPromptEnabled": false,
+  "PrivacySandboxAdTopicsEnabled": false,
+  "PrivacySandboxSiteEnabledAdsEnabled": false,
+  "PrivacySandboxAdMeasurementEnabled": false
+}

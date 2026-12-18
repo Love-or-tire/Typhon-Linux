@@ -1,0 +1,12 @@
+[Unit]
+Description=Native macOS-style titlebars for X11 applications
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/libexec/typhon/mac-titlebars-guard
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target

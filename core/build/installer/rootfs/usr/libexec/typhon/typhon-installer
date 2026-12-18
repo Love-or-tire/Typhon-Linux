@@ -1,0 +1,5 @@
+#!/bin/sh
+# Calamares needs root; hand it the live user's display. live-config gives that user passwordless sudo.
+exec sudo env DISPLAY="${DISPLAY:-}" WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-}" \
+  XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-}" XAUTHORITY="${XAUTHORITY:-}" \
+  QT_QPA_PLATFORM="wayland;xcb" calamares

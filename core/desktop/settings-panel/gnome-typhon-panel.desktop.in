@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=Typhon
+Comment=Tình trạng máy, chặn quảng cáo DNS, sửa lỗi và báo cáo chẩn đoán
+Exec=gnome-control-center typhon
+Icon=typhon-symbolic
+Terminal=false
+Type=Application
+NoDisplay=true
+StartupNotify=true
+Categories=GNOME;GTK;Settings;X-GNOME-Settings-Panel;X-GNOME-SystemSettings;
+# Translators: search keywords for the Typhon panel
+Keywords=Typhon;TyHelp;Help;Repair;Fix;Battery;Network;DNS;Adblock;Sửa;Lỗi;Pin;Mạng;Chẩn đoán;

@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch Claude Desktop package files for titlebar updates
+
+[Path]
+PathChanged=/usr/lib/claude-desktop/resources
+PathChanged=/usr/lib/claude-desktop/resources/app.asar
+Unit=claude-macos-titlebar-patch.service
+
+[Install]
+WantedBy=multi-user.target

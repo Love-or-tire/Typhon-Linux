@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Install Typhon
+Name[vi]=Cài Typhon vào máy
+Exec=/usr/libexec/typhon/typhon-installer
+Icon=/etc/calamares/branding/typhon/logo.png
+Categories=System;
+Terminal=false

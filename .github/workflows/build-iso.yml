@@ -1,0 +1,248 @@
+name: Build ISO
+
+# Builds the Typhon live ISO from the package list (core/build/scripts/typhon-build.sh, RUST-PLAN
+# B1) and boot-tests it in QEMU (T1). The ISO is uploaded as the artifact typhon-iso, split into
+# parts under 2 GiB with SHA256SUMS (docs/BUILD-ISO.md says how to join them).
+on:
+  workflow_dispatch:
+  # Every night at 01:00 in Vietnam. GitHub runs schedules only from the default branch.
+  schedule:
+    - cron: "0 18 * * *"
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Shell syntax
+        run: |
+          for f in core/build/scripts/*.sh; do bash -n "$f"; echo "ok $f"; done
+
+      - name: WhiteSur icons pin
+        run: |
+          set -eu
+          s=core/build/scripts/lib-typhon-rootfs.sh
+          commit=$(sed -n 's/^ *WHITESUR_ICONS_COMMIT="${WHITESUR_ICONS_COMMIT:-\([0-9a-f]*\)}".*/\1/p' "$s")
+          sum=$(sed -n 's/^ *WHITESUR_ICONS_SHA256="${WHITESUR_ICONS_SHA256:-\([0-9a-f]*\)}".*/\1/p' "$s")
+          [ -n "$commit" ] && [ -n "$sum" ] || { echo "FAIL: pin not found in $s" >&2; exit 1; }
+          curl -fsSL --retry 3 -o ws.tar.gz \
+            "https://github.com/vinceliuice/WhiteSur-icon-theme/archive/$commit.tar.gz"
+          echo "$sum  ws.tar.gz" | sha256sum -c -
+          mkdir ws dest
+          tar -xzf ws.tar.gz -C ws --strip-components=1
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gtk-update-icon-cache
+          bash ws/install.sh -d "$PWD/dest"
+          theme=$(sed -n "s/^icon-theme='\(.*\)'\$/\1/p" core/build/configs/99-typhon-defaults.gschema.override | head -n 1)
+          [ -f "dest/$theme/index.theme" ] || { echo "FAIL: install.sh did not make $theme" >&2; ls dest; exit 1; }
+          echo "icon-theme $theme OK"
+
+  deb:
+    runs-on: ubuntu-latest
+    container: debian:forky@sha256:f3671d5a279b1ae356c7318ce6cdb84c600c2063d708ee97d3cce607bebfb85a
+    timeout-minutes: 60
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - name: Build dependencies
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends \
+            git ca-certificates build-essential dpkg-dev debhelper rustup \
+            libxcb1-dev pkg-config libglib2.0-bin libglib2.0-dev \
+            libgtk-4-dev gsettings-desktop-schemas-dev libx11-dev libxfixes-dev libxi-dev
+
+      - uses: actions/checkout@v4
+
+      - name: Rust toolchain
+        run: |
+          # Pinned in core/rust/rust-toolchain.toml.
+          rust=$(sed -n 's/^channel = "\(.*\)"$/\1/p' core/rust/rust-toolchain.toml)
+          rustup toolchain install "$rust" --profile minimal
+          rustup default "$rust"
+          dirname "$(rustup which cargo)" >> "$GITHUB_PATH"
+
+      - name: Build the package
+        working-directory: core/packaging/typhon-desktop
+        run: dpkg-buildpackage -us -uc -b -d
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: typhon-desktop-deb
+          path: core/packaging/typhon-desktop_*.deb
+          if-no-files-found: error
+
+  iso:
+    needs: [scripts, deb]
+    # GitHub's runner is only the host: GRUB, squashfs-tools and debootstrap come from Debian.
+    runs-on: ubuntu-latest
+    container:
+      image: debian:forky@sha256:f3671d5a279b1ae356c7318ce6cdb84c600c2063d708ee97d3cce607bebfb85a
+      options: --privileged
+      volumes: ["/:/host", "/mnt:/mnt"]
+    timeout-minutes: 150
+    steps:
+      - name: Tools
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends git ca-certificates curl build-essential rustup
+
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          rm -rf /host/usr/share/dotnet /host/opt/ghc /host/usr/local/lib/android \
+                 /host/usr/local/.ghcup /host/opt/hostedtoolcache/CodeQL /host/usr/share/swift
+          df -h / /mnt
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: typhon-desktop-deb
+          path: deb
+
+      # Skipped until the release with the images exists and build.lock names it.
+      - name: Logo, wallpaper and Plymouth theme
+        working-directory: core/rust
+        run: |
+          if grep -q '^base_url = ' ../build/build.lock; then
+            cargo run --locked -p typhon-build -- assets fetch
+          fi
+
+      - name: Build the ISO
+        run: |
+          set -eu
+          # The temporary disk on /mnt is larger than what is left on /.
+          work=/var/tmp/typhon-build
+          if [ "$(df --output=avail -BG /mnt | tail -n 1 | tr -dc 0-9)" -ge 30 ]; then work=/mnt/typhon-build; fi
+          echo "work dir: $work"
+          deb=$(ls "$PWD"/deb/typhon-desktop_*.deb | head -n 1)
+          TYPHON_DESKTOP_DEB="$deb" TYPHON_WORK_DIR="$work" TYPHON_OUT_DIR="$PWD/out" \
+            bash core/build/scripts/typhon-build.sh
+          rm -rf "$work"
+
+      - name: Split into parts
+        run: |
+          set -eu
+          cd out
+          iso=$(ls typhon-*-amd64.iso)
+          ls -l "$iso"
+          split -b 1900M -d -a 2 "$iso" "$iso.part"
+          rm "$iso"
+          sha256sum "$iso".part* >> SHA256SUMS
+          cat SHA256SUMS
+          ls -l
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: typhon-manifest
+          path: out/typhon-*-amd64.manifest
+          retention-days: 14
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: typhon-iso
+          path: out/
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
+  # M2: two builds of one commit must contain the same packages.
+  reproducible:
+    needs: iso
+    runs-on: ubuntu-latest
+    container:
+      image: debian:forky@sha256:f3671d5a279b1ae356c7318ce6cdb84c600c2063d708ee97d3cce607bebfb85a
+      options: --privileged
+      volumes: ["/mnt:/mnt"]
+    timeout-minutes: 120
+    steps:
+      - name: Tools
+        run: |
+          apt-get update -qq
+          apt-get install -y --no-install-recommends git ca-certificates curl build-essential rustup
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: typhon-desktop-deb
+          path: deb
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: typhon-manifest
+          path: first
+
+      - name: Build the package set again
+        run: |
+          set -eu
+          work=/var/tmp/typhon-build
+          if [ "$(df --output=avail -BG /mnt | tail -n 1 | tr -dc 0-9)" -ge 20 ]; then work=/mnt/typhon-build; fi
+          deb=$(ls "$PWD"/deb/typhon-desktop_*.deb | head -n 1)
+          TYPHON_DESKTOP_DEB="$deb" TYPHON_WORK_DIR="$work" TYPHON_OUT_DIR="$PWD/second" \
+            TYPHON_MANIFEST_ONLY=1 bash core/build/scripts/typhon-build.sh
+
+      - name: Compare the manifests
+        working-directory: core/rust
+        run: |
+          cargo run --locked -p typhon-build -- manifest diff \
+            "$GITHUB_WORKSPACE"/first/typhon-*-amd64.manifest "$GITHUB_WORKSPACE"/second/typhon-*-amd64.manifest
+
+  vmtest:
+    needs: iso
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: typhon-iso
+          path: iso
+
+      - name: Join and check the ISO
+        run: |
+          set -eu
+          cd iso
+          iso=$(ls typhon-*-amd64.iso.part00 | sed 's/\.part00$//')
+          cat "$iso".part* > "$iso"
+          rm "$iso".part*
+          grep " $iso\$" SHA256SUMS | sha256sum -c -
+          echo "ISO=$PWD/$iso" >> "$GITHUB_ENV"
+
+      - name: QEMU, OVMF, KVM
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 ovmf xorriso
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | \
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm /usr/share/OVMF/ || true
+
+      - name: Boot the live ISO with and without Plymouth
+        working-directory: core/rust
+        run: |
+          cargo run --release --locked -p typhon-vmtest -- boot "$ISO" \
+            --needles tools/typhon-vmtest/needles --out "$GITHUB_WORKSPACE/out"
+
+      - name: Report
+        if: always()
+        run: |
+          cat out/report.md >> "$GITHUB_STEP_SUMMARY" || true
+          for log in out/*/serial.log; do echo "----- $log -----"; cat "$log"; done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vmtest
+          path: out/

@@ -1,0 +1,10 @@
+PRETTY_NAME="Typhon 1.0.1"
+NAME="Typhon"
+VERSION_ID="1.0.1"
+VERSION="1.0.1"
+ID=typhon
+ID_LIKE=debian
+HOME_URL="https://typhon.local"
+LOGO=typhon-logo
+VENDOR_NAME="Typhon"
+VERSION_CODENAME=forky

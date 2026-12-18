@@ -1,0 +1,18 @@
+[Unit]
+Description=Keep Claude Desktop on the shared X11 titlebar after updates
+ConditionPathExists=/usr/lib/claude-desktop/resources/app.asar
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/claude-macos-titlebar-patch
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX
+ReadWritePaths=/usr/lib/claude-desktop/resources /var/lib/claude-macos-titlebar
+

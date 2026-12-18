@@ -1,0 +1,24 @@
+# systemd-sysupdate Transfer Definition 20: Unified Kernel Image (UKI) with Automatic Boot-Counting Rollback
+# Installs typhon-@v+3.efi into ESP so systemd-boot decrements boot tries on every boot.
+# If a new OTA slot fails to reach graphical.target / typhon-boot-bless.service within 3 attempts,
+# systemd-boot automatically falls back to the last known-good slot!
+
+[Transfer]
+ProtectVersion=%A
+Verify=true
+
+[Source]
+Type=url-file
+Path=https://r2.typhonlinux.org/ota/stable/
+MatchPattern=typhon-uki_@v_%a.efi.zst
+
+[Target]
+Type=regular-file
+Path=/boot/efi/EFI/Linux
+MatchPattern=typhon-@v+@l-@d.efi \
+             typhon-@v+@l.efi \
+             typhon-@v.efi
+Mode=0644
+TriesLeft=3
+TriesDone=0
+InstancesMax=2

@@ -1,0 +1,17 @@
+Name                       Version                         Rev    Tracking         Publisher            Notes
+bare                       1.0                             5      latest/stable    canonical**          base
+codex                      0.114.0                         34     latest/stable    jcat-nysasounds      -
+core24                     20261022                        2307   latest/stable    canonical**          base
+core26                     20261117                        848    latest/stable    canonical**          base
+desktop-security-center    0+git.1e248a17                  252    1/stable/…       canonical**          -
+firmware-updater           0+git.021a495                   293    1/stable/…       canonical**          -
+gnome-46-2404              0+git.b31ceab-sdk0+git.ef6f7e9  177    latest/stable    canonical**          -
+gnome-core26               0+git.d122561-sdk0+git.6fd1907  40     latest/stable    canonical**          -
+gtk-common-themes          0.1-81-g442e511                 1535   latest/stable/…  canonical**          -
+hwctl                      0.11.1                          146    latest/stable/…  ce-certification-qa  -
+mesa-2404                  25.2.8-snap288                  1839   latest/stable/…  canonical**          -
+mesa-2604                  26.0.3-snap278                  123    latest/stable    canonical**          -
+prompting-client           0+git.adefbd0                   286    1/stable/…       canonical**          -
+snap-store                 0+git.319ac514                  1509   2/stable/…       canonical**          -
+snapd                      2.78                            28332  latest/stable    canonical**          snapd
+snapd-desktop-integration  0.9                             391    latest/stable/…  canonical**          -

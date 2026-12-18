@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=Dynamic Island
+Comment=Giao diện Dynamic Island, thông báo, tiện ích AI và chia sẻ không chạm Share ByHand
+Exec=gnome-control-center dynamic-island
+Icon=preferences-desktop-display-symbolic
+Terminal=false
+Type=Application
+NoDisplay=true
+StartupNotify=true
+Categories=GNOME;GTK;Settings;DesktopSettings;X-GNOME-Settings-Panel;X-GNOME-PersonalizationSettings;
+# Translators: search keywords for the Dynamic Island panel
+Keywords=Dynamic Island;Island;Isle;ShareByHand;AirDrop;Notch;Pill;Clipboard;Chia sẻ;Thông báo;

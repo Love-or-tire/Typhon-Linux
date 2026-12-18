@@ -1,0 +1,23 @@
+/* Typhon top bar: transparent, uranium green (added 2026-12-13) */
+#panel, #panel.solid, #panel:overview, #panel:windowopen, #panel.unlock-screen, #panel.login-screen {
+  background-color: transparent; background-image: none; box-shadow: none; border: none;
+}
+#panel StLabel, #panel StIcon, #panel .panel-button, #panel .panel-button StLabel, #panel .panel-button StIcon,
+#panel .panel-button .clock, #panel .panel-button .system-status-icon {
+  color: #8cff2e;
+  text-shadow: 0 0 3px rgba(0, 0, 0, 0.9);
+  icon-shadow: 0 0 3px rgba(0, 0, 0, 0.9);
+}
+#panel .workspace-dot { background-color: #8cff2e; }
+
+/* Typhon: every indicator in the top bar is uranium green, icons included. Coloured (non-symbolic)
+ * icons from apps or other extensions are drawn as their symbolic variant so the colour applies. */
+#panel .panel-button StIcon, #panel .panel-button .popup-menu-icon, #panel .panel-button .system-status-icon,
+#panel .panel-button StBoxLayout StIcon, #panel .panel-button StBin StIcon {
+  -st-icon-style: symbolic;
+  color: #8cff2e;
+}
+#panel .panel-button StBoxLayout StLabel, #panel .panel-button StBin StLabel, #panel .panel-button StBoxLayout StBin StLabel {
+  color: #8cff2e;
+}
+#panel .panel-button StBoxLayout StLabel.typhon-sysmon-hot { color: #ff6961; }

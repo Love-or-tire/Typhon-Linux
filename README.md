@@ -102,10 +102,11 @@ These are recordings and screenshots from the project, not mockups. Start with t
 ## What Makes Typhon Linux Different
 
 - **Familiar for macOS & Windows Switchers**: Frosted glass dock, macOS traffic-light window controls, `Super + I` Settings shortcut (with Windows-style 1-click app uninstall), pure-red accent, **Jade-Amethyst Terminal**, and **Dynamic Island** (retains the last 99 messaging/browser notifications and clears screenshot toasts after 15 seconds).
-- **1-Click Apps & Direct `.exe` Support**: Install or remove software visually with **Typhon Center**; double-click `.exe` / `.msi` installers with automatic pre-run malware scanning and Wine execution.
-- **Unified `typhon` Rust CLI**: `typhon install`, `typhon remove`, `typhon search`, `typhon run <file.exe>`, `typhon update`, `typhon doctor`, `typhon fix`, `typhon info`.
-- **Share ByHand (Phone ↔ PC · PC ↔ Phone · PC ↔ PC · Phone ↔ Phone)**: Touchless hand-gesture transfer. No home-screen app icon on Android (lives in the Share Sheet and Quick Settings), per-device `pair_key` isolation, and a zero-text **Red → Purple → Red** edge-glow language.
+- **1-Click Apps & Direct `.exe` Support**: Install or remove software visually with **Typhon Center**; double-click `.exe` / `.msi` installers to run them with Wine, each in its own prefix. Files are **not** scanned for malware and Wine is not a sandbox, so only run installers you trust.
+- **`typhon` Rust CLI (in development)**: `install`, `remove`, `search`, `run`, `update`, `doctor`, `fix` and `info` are planned; today each one reports that it is not implemented yet.
+- **Share ByHand (Phone ↔ PC · PC ↔ Phone · PC ↔ PC · Phone ↔ Phone)**: Touchless hand-gesture transfer. No home-screen app icon on Android (lives in the Share Sheet and Quick Settings), per-device `pair_key` isolation, and a zero-text **Red → Purple → Red** edge-glow language. It stays silent on networks marked public (`nmcli connection modify "<network>" connection.zone public`).
 - **Built-In AdBlock Chrome & TyHelp Recovery**: Pre-configured auto-updating adblock Chromium, plus **TyHelp** 1-click repair and GRUB Root Recovery Mode.
+- **Automatic error reports (on by default)**: turn them off with the privacy switch in **TyHelp**. The source of the report sender is not in this repository yet.
 - **Multilingual Support**: English is the default, with multiple language options.
 
 ---

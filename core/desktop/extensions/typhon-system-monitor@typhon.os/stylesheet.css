@@ -1,0 +1,5 @@
+/* Typhon system monitor: one quiet row before the input source (vi/en). Tabular figures keep its width still. */
+.typhon-sysmon { padding: 0 6px; }
+.typhon-sysmon-row { spacing: 9px; }
+.typhon-sysmon-label { font-feature-settings: "tnum"; font-weight: 600; font-size: 12px; }
+.typhon-sysmon-hot { color: #ff6961 !important; }

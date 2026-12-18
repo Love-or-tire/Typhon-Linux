@@ -1,0 +1,31 @@
+# Parts of the 1280x800 desktop that must look the same after every boot. Each needle has its
+# picture in <name>.png. The regions leave out the clock, the wallpaper and the icons made from
+# files outside git, so the same needles work for CI and local builds.
+#
+# After a change that is meant: take screen.png from a checked boot and run
+#   cargo run -p typhon-vmtest -- crop screen.png 438,741,36,36 tools/typhon-vmtest/needles/dock-files.png
+
+# Left part of the Island: black, where the bare panel is dark grey (17 or more per channel).
+[[needle]]
+name = "island"
+region = "572,4,44,20"
+tolerance = 8
+max_difference = 0.02
+
+[[needle]]
+name = "dock-files"
+region = "438,741,36,36"
+tolerance = 16
+max_difference = 0.05
+
+[[needle]]
+name = "dock-chrome"
+region = "510,741,36,36"
+tolerance = 16
+max_difference = 0.05
+
+[[needle]]
+name = "dock-settings"
+region = "582,741,36,36"
+tolerance = 16
+max_difference = 0.05

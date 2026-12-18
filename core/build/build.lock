@@ -1,0 +1,15 @@
+# Pinned inputs of the Typhon ISO (docs/M2-DESIGN.md). Change it with `typhon-build lock update`.
+# typhon-build.sh reads suite and snapshot with sed: keep them as plain `key = "value"` lines.
+suite = "forky"
+# Moment of the Debian archive served by https://snapshot.debian.org (UTC).
+snapshot = "20261212T000000Z"
+
+[assets]
+# GitHub release that holds the files of assets.sha256, under the names `assets export` gives them.
+# Not published yet, so CI still builds without the logo, wallpaper and Plymouth theme.
+# base_url = "https://github.com/Love-or-tire/Typhon-Linux/releases/download/build-assets-1"
+
+[manifest]
+# Packages from outside the snapshot: their version may differ between two builds. Google keeps
+# only the newest Chrome, and the ISO should have its security fixes.
+floating = ["google-chrome-stable"]

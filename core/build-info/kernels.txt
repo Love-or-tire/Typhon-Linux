@@ -1,0 +1,38 @@
+ii  linux-base                                       4.17ubuntu1                   all          Linux image base package
+ii  linux-firmware                                   20260915.git1522c78a.1ubuntu  all          Firmware for Linux kernel drivers (metapackage)
+ii  linux-firmware-amd-graphics                      20260915.git1522c78a-0ubuntu1 all          Firmware for AMD/ATI graphics
+ii  linux-firmware-amd-misc                          20260915.git1522c78a-0ubuntu1 all          Firmware for AMD NPU accelerators
+ii  linux-firmware-broadcom-wireless                 20260915.git1522c78a-0ubuntu1 all          Firmware for Broadcom and Cypress Wi-Fi and Bluetooth adapters
+ii  linux-firmware-intel-graphics                    20260915.git1522c78a-0ubuntu1 all          Firmware for Intel graphics and IPU and VSC processors
+ii  linux-firmware-intel-misc                        20260915.git1522c78a-0ubuntu1 all          Firmware for miscellaneous Intel devices and adapters
+ii  linux-firmware-intel-wireless                    20260915.git1522c78a-0ubuntu1 all          Firmware for Intel Wi-Fi and Bluetooth adapters
+ii  linux-firmware-marvell-prestera                  20260915.git1522c78a-0ubuntu1 all          Firmware for Marvell Prestera ASIC devices
+ii  linux-firmware-marvell-wireless                  20260915.git1522c78a-0ubuntu1 all          Firmware for Marvell and NXP Wi-Fi adapters
+ii  linux-firmware-mediatek                          20260915.git1522c78a-0ubuntu1 all          Firmware for Mediatek Wi-Fi, Bluetooth, and Ethernet adapters and SoCs
+ii  linux-firmware-mellanox-spectrum                 20260915.git1522c78a-0ubuntu1 all          Firmware for Mellanox Spectrum switches
+ii  linux-firmware-misc                              20260915.git1522c78a-0ubuntu1 all          Firmware for miscellaneous devices and adapters
+ii  linux-firmware-netronome                         20260915.git1522c78a-0ubuntu1 all          Firmware for Netronome Ethernet adapters
+ii  linux-firmware-nvidia-graphics                   20260915.git1522c78a-0ubuntu1 all          Firmware for Nvidia graphics
+ii  linux-firmware-qlogic                            20260915.git1522c78a-0ubuntu1 all          Firmware for QLogic SCSI, FC, and IB host bus and Ethernet adapters
+ii  linux-firmware-qualcomm-graphics                 20260915.git1522c78a-0ubuntu1 all          Firmware for Qualcomm graphics and video processors
+ii  linux-firmware-qualcomm-misc                     20260915.git1522c78a-0ubuntu1 all          Firmware for miscellaneous Qualcomm devices
+ii  linux-firmware-qualcomm-wireless                 20260915.git1522c78a-0ubuntu1 all          Firmware for Qualcomm and Atheros Wi-Fi and Bluetooth adapters
+ii  linux-firmware-realtek                           20260915.git1522c78a-0ubuntu1 all          Firmware for Realtek Wi-Fi, Bluetooth, Ethernet and audio adapters
+ii  linux-generic-hwe-26.04                          7.3.0-11.12                   amd64        Complete Generic Linux kernel and headers
+ii  linux-headers-7.3.0-11                           7.3.0-11.12                   all          Header files related to Linux kernel version 7.3.0
+ii  linux-headers-7.3.0-11-generic                   7.3.0-11.12                   amd64        Linux kernel headers for version 7.3.0
+ii  linux-headers-7.3.1-macos                        7.3.1-2macos                  amd64        Linux kernel headers for 7.3.1-macos on amd64
+ii  linux-headers-generic-hwe-26.04                  7.3.0-11.12                   amd64        Generic Linux kernel headers
+ii  linux-image-7.3.0-11-generic                     7.3.0-11.12                   amd64        Signed kernel image generic
+ii  linux-image-7.3.1-macos                          7.3.1-2macos                  amd64        Linux kernel, version 7.3.1-macos
+ii  linux-image-generic-hwe-26.04                    7.3.0-11.12                   amd64        Generic Linux kernel image
+ii  linux-libc-dev:amd64                             7.3.0-11.12                   amd64        Linux Kernel Headers for development
+ii  linux-main-modules-v4l2loopback-7.3.0-11-generic 7.3.0-11.12                   amd64        Signed v4l2loopback module for 7.3.0-11
+ii  linux-main-modules-zfs-7.3.0-11-generic          7.3.0-11.12                   amd64        Signed zfs module for 7.3.0-11
+ii  linux-modules-7.3.0-11-generic                   7.3.0-11.12                   amd64        Linux kernel modules for version 7.3.0
+ii  linux-perf                                       7.3.0-11.12                   amd64        Performance analysis tools for Linux
+ii  linux-sound-base                                 1.0.25+dfsg-0ubuntu9          all          base package for ALSA and OSS sound systems
+ii  linux-sysctl-defaults                            4.17ubuntu1                   all          default sysctl configuration for Linux
+ii  linux-tools-7.3.0-11                             7.3.0-11.12                   amd64        Linux kernel version specific tools for version 7.3.0-11
+ii  linux-tools-7.3.0-11-generic                     7.3.0-11.12                   amd64        Linux kernel version specific tools for version 7.3.0-11
+ii  linux-tools-common                               7.3.0-11.12                   all          Linux kernel version specific tools for version 7.3.0

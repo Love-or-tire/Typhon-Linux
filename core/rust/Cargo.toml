@@ -1,0 +1,29 @@
+[workspace]
+members = [
+    "lib/typhon-common",
+    "lib/typhon-dbus",
+    "services/typhon-pkg-engine",
+    "services/typhon-pkgd",
+    "services/typhon-cli",
+    "services/typhon-bootgen",
+    "services/typhon-airdrop-byhand",
+    "services/tyhelp-core",
+    "services/tyhelpd",
+    "services/typhon-powerd",
+    "services/tyhelp-report",
+    "daemons/macos-power-daemon",
+    "daemons/mac-titlebars-guard",
+    "tools/typhon-build",
+    "tools/typhon-vmtest",
+]
+# typhon-control is an unfinished skeleton outside docs/RUST-PLAN.md: it does not build yet and
+# serves its device token to the LAN without authentication. Keep it out until both are fixed.
+exclude = ["services/typhon-control"]
+resolver = "2"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"

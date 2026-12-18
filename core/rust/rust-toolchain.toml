@@ -1,0 +1,6 @@
+# The one place that says which Rust builds Typhon (RUST-PLAN M2, D5). CI reads the channel from
+# here.
+[toolchain]
+channel = "1.93.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

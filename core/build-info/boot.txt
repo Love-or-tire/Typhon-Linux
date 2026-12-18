@@ -1,0 +1,14 @@
+config-7.3.0-11-generic
+config-7.3.1-macos
+efi
+grub
+initrd.img
+initrd.img-7.3.0-11-generic
+initrd.img-7.3.1-macos
+initrd.img.old
+System.map-7.3.0-11-generic
+System.map-7.3.1-macos
+vmlinuz
+vmlinuz-7.3.0-11-generic
+vmlinuz-7.3.1-macos
+vmlinuz.old

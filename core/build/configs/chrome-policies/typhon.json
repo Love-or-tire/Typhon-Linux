@@ -1,0 +1,22 @@
+{
+  "HighEfficiencyModeEnabled": true,
+  "MemorySaverModeSavings": 1,
+  "BackgroundModeEnabled": false,
+  "HardwareAccelerationModeEnabled": true,
+  "SitePerProcess": true,
+  "PromotionalTabsEnabled": false,
+  "AutoOpenFileTypes": [
+    "doc",
+    "docx",
+    "xls",
+    "xlsx",
+    "csv",
+    "ppt",
+    "pptx"
+  ],
+  "AutoOpenAllowedForURLs": [
+    "*"
+  ],
+  "SearchSuggestEnabled": true,
+  "NetworkPredictionOptions": 0
+}
