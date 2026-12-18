@@ -93,6 +93,9 @@ titlebar-font='Noto Sans Bold 11'
 sources=[('xkb', 'us'), ('ibus', 'Unikey')]
 per-window=false
 
+[org/gnome/desktop/peripherals/touchpad]
+click-method='areas'
+
 [org/gnome/Ptyxis]
 default-profile-uuid='{PTYXIS_PROFILE}'
 profile-uuids=['{PTYXIS_PROFILE}']
