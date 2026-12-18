@@ -14,6 +14,7 @@ development machine cannot go in: other library versions).
 """
 import argparse
 import json
+import os
 import pathlib
 import re
 import shutil
@@ -251,7 +252,10 @@ WantedBy=graphical-session-pre.target
     for f in layer.rglob("*"):
         if not f.is_symlink():
             f.chmod(0o755 if f.is_dir() or (f.stat().st_mode & 0o111) else 0o644)
-    leaks = subprocess.run(["grep", "-rlI", "-e", "phamphuc", "-e", "/home/phuc", layer],
+    # Words that must not ship: this machine's home path, plus the builder's own names from
+    # TYPHON_PRIVATE_WORDS (space separated), so the script itself names nobody.
+    words = [str(HOME)] + os.environ.get("TYPHON_PRIVATE_WORDS", "").split()
+    leaks = subprocess.run(["grep", "-rlI", *[a for w in words for a in ("-e", w)], layer],
                            capture_output=True, text=True).stdout.split()
     if leaks:
         sys.exit("error: personal data in the layer:\n" + "\n".join(leaks))

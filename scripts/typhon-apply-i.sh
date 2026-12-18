@@ -1,5 +1,5 @@
 #!/bin/bash
-# Top bar all uranium green (icons forced symbolic).
+# Top bar all uranium green; layout popups show only the Typhon logo.
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "run with sudo" >&2; exit 1; }
 HERE="$(dirname "$(readlink -f "$0")")"
