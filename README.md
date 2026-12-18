@@ -8,7 +8,7 @@
 
 <p align="center">
   <b><a href="https://github.com/Love-or-tire/Typhon-Linux/releases/latest">&rarr; Open the download page (all release files) &larr;</a></b><br>
-  <sub>ISO 4.95 GiB &middot; AMD64 &middot; 3 parts + checksums &middot; free, no account</sub>
+  <sub>ISO 4.96 GiB &middot; AMD64 &middot; 3 parts + checksums &middot; free, no account</sub>
 </p>
 
 **Typhon Linux** is an early-stage desktop Linux OS project working toward a **Rust-based system core**. The goal is to make Linux more approachable for everyday users with familiar desktop workflows, one-click app management, and built-in recovery tools.
@@ -41,8 +41,8 @@ That page holds every file you need: `typhon-1.1.0-amd64.iso.partaa/partab/parta
 
 ```
 file    typhon-1.1.0-amd64.iso
-size    5,318,246,400 bytes (4.95 GiB)
-sha256  65707919c6215f3b1f032e92fbe855742ab4eb0f321c9022c31207de0caebcb8
+size    5,325,651,968 bytes (4.96 GiB)
+sha256  cdd09f1812223f2924cbe077dd2b346c953e0fab7e93a555e1a42f608367b45a
 ```
 
 Join the parts and check them before you boot:

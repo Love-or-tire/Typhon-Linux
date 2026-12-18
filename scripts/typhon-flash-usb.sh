@@ -7,7 +7,7 @@ set -euo pipefail
 REPO="Love-or-tire/Typhon-Linux"
 TAG="v1.1.0"
 BASE="https://github.com/$REPO/releases/download/$TAG"
-EXPECTED_SHA256="65707919c6215f3b1f032e92fbe855742ab4eb0f321c9022c31207de0caebcb8"
+EXPECTED_SHA256="cdd09f1812223f2924cbe077dd2b346c953e0fab7e93a555e1a42f608367b45a"
 WORK="${TMPDIR:-/tmp}/typhon-1.1.0-install"
 ISO="$WORK/typhon-1.1.0-amd64.iso"
 mkdir -p "$WORK"

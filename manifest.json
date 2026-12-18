@@ -12,8 +12,8 @@
   },
   "iso": {
     "file": "typhon-1.1.0-amd64.iso",
-    "size_bytes": 5318246400,
-    "sha256": "65707919c6215f3b1f032e92fbe855742ab4eb0f321c9022c31207de0caebcb8",
+    "size_bytes": 5325651968,
+    "sha256": "cdd09f1812223f2924cbe077dd2b346c953e0fab7e93a555e1a42f608367b45a",
     "parts": [
       "typhon-1.1.0-amd64.iso.partaa",
       "typhon-1.1.0-amd64.iso.partab",
@@ -21,7 +21,7 @@
     ]
   },
   "gpg_key_url": "https://raw.githubusercontent.com/Love-or-tire/Typhon-Linux/main/typhon-release-key.gpg",
-  "notes": "Typhon Linux 1.1.0: the 1.0.0 system with the Typhon desktop (Dynamic Island, macOS window controls, Dash to Dock, Share ByHand, WhiteSur theme). Checksums only, no GPG signature for this release.",
+  "notes": "Typhon Linux 1.1.0: the 1.0.0 system with the Typhon desktop (Dynamic Island, macOS window controls, Dash to Dock, Share ByHand, WhiteSur theme, zsh and the Jade-Amethyst terminal). Checksums only, no GPG signature for this release.",
   "upstream": {
     "author": "Love-or-tire",
     "repository": "https://github.com/Love-or-tire/Typhon-Linux"

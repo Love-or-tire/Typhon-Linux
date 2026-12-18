@@ -7,7 +7,7 @@ $ErrorActionPreference = "Stop"
 $Repo           = "Love-or-tire/Typhon-Linux"
 $Tag            = "v1.1.0"
 $Base           = "https://github.com/$Repo/releases/download/$Tag"
-$ExpectedSha256 = "65707919c6215f3b1f032e92fbe855742ab4eb0f321c9022c31207de0caebcb8"
+$ExpectedSha256 = "cdd09f1812223f2924cbe077dd2b346c953e0fab7e93a555e1a42f608367b45a"
 $Work           = Join-Path $env:USERPROFILE "Downloads\Typhon-Linux-1.1.0"
 $Persist        = Join-Path $env:LOCALAPPDATA "Typhon"
 
