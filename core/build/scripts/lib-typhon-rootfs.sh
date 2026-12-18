@@ -91,19 +91,6 @@ Terminal=false
 Categories=System;PackageManager;
 StartupWMClass=org.typhon.Center
 EOF
-cat > "$ROOTFS/usr/share/applications/tyhelp.desktop" <<'EOF'
-[Desktop Entry]
-Version=1.0
-Type=Application
-Name=TyHelp
-Comment=Chẩn đoán, tự sửa chữa và khôi phục hệ thống Typhon
-Exec=python3 /usr/libexec/typhon/tyhelp.py
-Icon=/usr/share/icons/hicolor/512x512/apps/typhon-logo.png
-Terminal=false
-Categories=System;Settings;
-StartupWMClass=org.typhon.TyHelp
-X-Typhon-Essential=true
-EOF
 cat > "$ROOTFS/usr/share/applications/typhon-island-settings.desktop" <<'EOF'
 [Desktop Entry]
 Version=1.0

@@ -1,0 +1,230 @@
+#!/bin/sh
+# Typhon one-click repair: finds the usual self-inflicted breakage and fixes it.
+#
+#   boot-repair                runs everything (root). The GRUB entry "Typhon: tự sửa lỗi" boots
+#                              with `typhon.repair` and typhon-boot-repair.service calls this before login.
+#   boot-repair --check        only report what is wrong, change nothing
+#   boot-repair --schedule     make the next boot start the repair entry (used by the Help app)
+#   boot-repair --undo-last    put back what the newest Typhon install saved (GRUB entry: `typhon.undo`)
+#
+# Every file it touches is copied to /var/backups/typhon-repair-<time>/ first. Nothing is deleted:
+# bad files are moved into that folder. TYPHON_ROOT=/some/dir runs the file checks against a copy of the
+# system (used by the tests); system commands such as apt-get and systemctl are skipped then.
+
+ROOT="${TYPHON_ROOT:-}"
+export DEBIAN_FRONTEND=noninteractive LC_ALL=C
+
+case "${1:-}" in
+    --check) MODE=check ;;
+    --schedule) MODE=schedule ;;
+    --undo-last) MODE=undo ;;
+    "") if grep -qw typhon.undo /proc/cmdline 2>/dev/null; then MODE=undo; else MODE=fix; fi ;;
+    *) echo "usage: $0 [--check|--schedule|--undo-last]" >&2; exit 2 ;;
+esac
+
+LOG="$ROOT/var/log/typhon-repair.log"
+STATE="$ROOT/var/lib/typhon/last-repair"
+BACKUPS="$ROOT/var/backups"
+BK="$BACKUPS/typhon-repair-$(date +%Y%m%d-%H%M%S)"
+FOUND=0 FIXED=0 FAILED=0
+IS_ROOT=0; [ "$(id -u)" = 0 ] && IS_ROOT=1
+
+mkdir -p "$(dirname "$LOG")" 2>/dev/null
+say() { echo "[Typhon] $*"; echo "$(date '+%F %T') $*" >> "$LOG" 2>/dev/null; }
+# A real system command is only run on the real system and as root.
+real() { [ -z "$ROOT" ] && [ "$IS_ROOT" = 1 ]; }
+# Copy a file into the backup folder, keeping its path, before it is changed.
+bk() { mkdir -p "$BK" && cp -a --parents "$1" "$BK/" 2>/dev/null; }
+
+# problem "what is wrong"  -> counts it, prints it
+problem() { FOUND=$((FOUND + 1)); say "Phát hiện: $1"; }
+ok() { FIXED=$((FIXED + 1)); say "  -> đã sửa"; }
+bad() { FAILED=$((FAILED + 1)); say "  -> chưa sửa được ($*) — xem $LOG"; }
+# attempt <command...>: runs it unless this is only a check
+attempt() {
+    if [ "$MODE" = check ]; then say "  (chỉ kiểm tra, chưa sửa)"; return 0; fi
+    if "$@" >> "$LOG" 2>&1 < /dev/null; then ok; else bad "$1"; fi
+}
+
+finish() {
+    mkdir -p "$(dirname "$STATE")" 2>/dev/null
+    {
+        echo "time=$(date '+%F %T')"
+        echo "mode=$MODE"
+        echo "found=$FOUND"
+        echo "fixed=$FIXED"
+        echo "failed=$FAILED"
+        [ -d "$BK" ] && echo "backup=$BK"
+    } > "$STATE" 2>/dev/null
+    if [ "$FOUND" = 0 ]; then say "Không thấy lỗi nào."; else say "Xong: $FOUND lỗi, đã sửa $FIXED, chưa sửa được $FAILED."; fi
+}
+
+# ---------------------------------------------------------------- --schedule
+if [ "$MODE" = schedule ]; then
+    real || { echo "needs root on the real system" >&2; exit 1; }
+    grub-reboot typhon-repair && say "Lần khởi động tới sẽ vào chế độ tự sửa lỗi." && exit 0
+    exit 1
+fi
+
+# ---------------------------------------------------------------- --undo-last
+if [ "$MODE" = undo ]; then
+    say "Hoàn tác thay đổi Typhon gần nhất"
+    undo_script=""
+    for d in $(ls -td "$BACKUPS"/typhon-*/ 2>/dev/null); do
+        if [ -f "$d/UNDO.sh" ]; then undo_script="$d/UNDO.sh"; break; fi
+    done
+    if [ -z "$undo_script" ]; then
+        say "Không có bản sao lưu nào để hoàn tác."; FOUND=1; FAILED=1; finish; exit 1
+    fi
+    say "Dùng $undo_script"
+    FOUND=1
+    if [ -n "$ROOT" ] || [ "$MODE" = check ]; then say "  (chỉ ghi nhận)"; finish; exit 0; fi
+    if bash "$undo_script" >> "$LOG" 2>&1 < /dev/null; then ok; else bad "UNDO.sh"; fi
+    finish
+    grep -qw typhon.undo /proc/cmdline 2>/dev/null && sleep 6
+    exit 0
+fi
+
+say "Bắt đầu $([ "$MODE" = check ] && echo kiểm tra || echo tự sửa lỗi)"
+
+# 1. Disk space: a full disk makes every later step fail.
+used=$(df -P "$ROOT/" 2>/dev/null | awk 'NR==2 { gsub("%", "", $5); print $5 }')
+if [ -n "$used" ] && [ "$used" -ge 90 ]; then
+    problem "ổ đĩa đầy ${used}%"
+    if real; then
+        attempt apt-get clean
+        attempt journalctl --vacuum-time=3d
+    else
+        say "  (bỏ qua: không phải hệ thống thật)"
+    fi
+fi
+
+# 2. fstab: a missing disk with no `nofail` stops the boot in emergency mode.
+FSTAB="$ROOT/etc/fstab"
+if [ "$IS_ROOT" = 1 ] && [ -f "$FSTAB" ] && command -v blkid > /dev/null 2>&1; then
+    missing=""
+    while read -r spec mp _type opts _rest; do
+        case "$spec" in UUID=*) ;; *) continue ;; esac
+        [ "$mp" = "/" ] && continue
+        case ",$opts," in *,nofail,*) continue ;; esac
+        [ -n "$(blkid -U "${spec#UUID=}" 2>/dev/null)" ] || missing="$missing $spec"
+    done < "$FSTAB"
+    for spec in $missing; do
+        problem "fstab: ổ $spec không còn mà thiếu nofail (máy sẽ kẹt khi khởi động)"
+        if [ "$MODE" = check ]; then say "  (chỉ kiểm tra, chưa sửa)"; continue; fi
+        bk "$FSTAB"
+        tmp="$FSTAB.typhon-new"
+        if awk -v s="$spec" '$1 == s && $4 !~ /nofail/ { $4 = $4 ",nofail" } { print }' "$FSTAB" > "$tmp" \
+            && [ -s "$tmp" ] && cat "$tmp" > "$FSTAB"; then ok; else bad fstab; fi
+        rm -f "$tmp"
+    done
+fi
+
+# 3. sudoers: one broken file locks everybody out of sudo.
+if [ "$IS_ROOT" = 1 ] && command -v visudo > /dev/null 2>&1; then
+    for f in "$ROOT"/etc/sudoers.d/*; do
+        [ -f "$f" ] || continue
+        case "$f" in *README) continue ;; esac
+        visudo -cq -f "$f" > /dev/null 2>&1 && continue
+        problem "sudoers: $f có lỗi cú pháp"
+        if [ "$MODE" = check ]; then say "  (chỉ kiểm tra, chưa sửa)"; continue; fi
+        bk "$f"
+        mkdir -p "$BK/removed" && if mv "$f" "$BK/removed/"; then ok; else bad sudoers; fi
+    done
+    if [ -f "$ROOT/etc/sudoers" ] && ! visudo -cq -f "$ROOT/etc/sudoers" > /dev/null 2>&1; then
+        problem "sudoers: /etc/sudoers có lỗi cú pháp"
+        good=""
+        for c in $(ls -t "$BACKUPS"/*/etc/sudoers 2>/dev/null); do
+            visudo -cq -f "$c" > /dev/null 2>&1 && { good="$c"; break; }
+        done
+        if [ "$MODE" = check ]; then say "  (chỉ kiểm tra, chưa sửa; bản tốt: ${good:-không có})"
+        elif [ -n "$good" ]; then bk "$ROOT/etc/sudoers"; if install -m 0440 "$good" "$ROOT/etc/sudoers"; then ok; else bad sudoers; fi
+        else bad "không có bản sao lưu tốt của sudoers"; fi
+    fi
+fi
+
+# 4. Half-installed packages.
+if real && [ -n "$(dpkg --audit 2>/dev/null)" ]; then
+    problem "có gói cài dở hoặc hỏng"
+    attempt dpkg --configure -a
+    attempt apt-get -y --no-remove -f install
+fi
+
+# 5. Home folders: files owned by root, or a home the owner cannot enter (chmod/chown gone wrong).
+if [ "$IS_ROOT" = 1 ]; then
+    while IFS=: read -r user _pw uid _gid _gecos home _shell; do
+        [ "$uid" -ge 1000 ] 2>/dev/null && [ "$uid" -lt 60000 ] || continue
+        h="$ROOT$home"
+        [ -d "$h" ] || continue
+        mode=$(stat -c %a "$h")
+        owner_bits=$((mode / 100))
+        if [ $((owner_bits & 7)) -ne 7 ]; then
+            problem "thư mục nhà $home của $user bị đổi quyền ($mode)"
+            if [ "$MODE" = check ]; then say "  (chỉ kiểm tra, chưa sửa)"; else attempt chmod u+rwx "$h"; fi
+        fi
+        stray=$(find "$h" -xdev ! -user "$user" -print -quit 2>/dev/null)
+        if [ -n "$stray" ]; then
+            problem "trong $home có file thuộc sai chủ (ví dụ $stray)"
+            if [ "$MODE" = check ]; then say "  (chỉ kiểm tra, chưa sửa)"
+            else attempt find "$h" -xdev ! -user "$user" -exec chown -h "$user" {} +; fi
+        fi
+    done < "$ROOT/etc/passwd"
+fi
+
+# 6. Typhon desktop files: a damaged extension stops the whole desktop from starting.
+EXT_DIR="$ROOT/usr/share/gnome-shell/typhon"
+if [ -d "$EXT_DIR" ] && command -v python3 > /dev/null 2>&1; then
+    for d in "$EXT_DIR"/*/; do
+        [ -f "$d/metadata.json" ] || [ -d "$d" ] || continue
+        name=$(basename "$d")
+        broken=0
+        python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$d/metadata.json" 2> /dev/null || broken=1
+        [ -s "$d/extension.js" ] || broken=1
+        [ "$broken" = 0 ] && continue
+        problem "tiện ích Typhon $name bị hỏng"
+        saved=""
+        for b in $(ls -td "$BACKUPS"/typhon-stage-*/ 2>/dev/null); do
+            [ -s "$b/$name/extension.js" ] && [ -f "$b/$name/metadata.json" ] && { saved="$b/$name"; break; }
+        done
+        if [ "$MODE" = check ]; then say "  (chỉ kiểm tra, chưa sửa; bản sao lưu: ${saved:-không có})"
+        elif [ -n "$saved" ]; then
+            bk "$d"
+            if rm -rf "${EXT_DIR:?}/$name" && cp -a "$saved" "$EXT_DIR/$name"; then ok; else bad "$name"; fi
+        else bad "không có bản sao lưu của $name"; fi
+    done
+fi
+
+# 7. Boot files: kernel image, initramfs and a GRUB menu that still has the repair entry.
+if real; then
+    kver=$(ls /lib/modules 2>/dev/null | sort -V | tail -1)
+    if [ -n "$kver" ] && [ ! -s "/boot/initrd.img-$kver" ]; then
+        problem "thiếu initramfs của nhân $kver"
+        attempt update-initramfs -c -k "$kver"
+    fi
+    if [ ! -s /boot/grub/grub.cfg ] || ! grep -q typhon-repair /boot/grub/grub.cfg 2> /dev/null; then
+        problem "menu GRUB thiếu hoặc mất mục tự sửa lỗi"
+        attempt update-grub
+    fi
+fi
+
+# 8. Services: login screen, network, anything left in the failed state.
+if real; then
+    if ! systemctl is-enabled display-manager.service > /dev/null 2>&1; then
+        problem "màn hình đăng nhập không được bật"
+        attempt systemctl enable gdm3.service
+    fi
+    if ! systemctl is-enabled NetworkManager.service > /dev/null 2>&1; then
+        problem "NetworkManager không được bật"
+        attempt systemctl enable NetworkManager.service
+    fi
+    failed_units=$(systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | tr '\n' ' ')
+    if [ -n "$failed_units" ]; then
+        problem "dịch vụ đang lỗi: $failed_units"
+        attempt systemctl reset-failed
+    fi
+fi
+
+finish
+df -h "$ROOT/" 2>/dev/null | tee -a "$LOG" > /dev/null
+[ "$MODE" = fix ] && grep -qw typhon.repair /proc/cmdline 2>/dev/null && sleep 6
+exit 0

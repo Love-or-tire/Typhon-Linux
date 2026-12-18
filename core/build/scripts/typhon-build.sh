@@ -216,7 +216,12 @@ cp "$BUILD_SRC/app-center/typhon_center.py" "$BUILD_SRC/app-center/rust_bridge.p
 for b in typhon-pkg-engine tyhelp-core typhon-airdrop-byhand; do
   [ -x "$ROOTFS/usr/libexec/typhon/$b" ] && ln -sf "/usr/libexec/typhon/$b" "$ROOTFS/usr/local/bin/$b"
 done
-install -Dm755 "$BUILD_SRC/tyhelp/tyhelp.py" "$ROOTFS/usr/libexec/typhon/tyhelp.py"
+# One-click repair (GRUB entry "Typhon: tự sửa lỗi"); the Help app (yelp, patched) shows it and runs it.
+install -Dm755 "$BUILD_SRC/../system/repair/typhon-boot-repair" "$ROOTFS/usr/libexec/typhon/boot-repair"
+install -Dm755 "$BUILD_SRC/../system/repair/42_typhon" "$ROOTFS/etc/grub.d/42_typhon"
+install -Dm644 "$BUILD_SRC/../system/repair/typhon-boot-repair.service" "$ROOTFS/etc/systemd/system/typhon-boot-repair.service"
+install -Dm644 "$BUILD_SRC/../system/repair/io.typhon.help.boot-repair.policy" \
+  "$ROOTFS/usr/share/polkit-1/actions/io.typhon.help.boot-repair.policy"
 install -Dm755 "$BUILD_SRC/tyhelp/telemetry-toggle" "$ROOTFS/usr/libexec/typhon/telemetry-toggle"
 install -Dm644 "$BUILD_SRC/tyhelp/org.typhon.telemetry-toggle.policy" \
   "$ROOTFS/usr/share/polkit-1/actions/org.typhon.telemetry-toggle.policy"

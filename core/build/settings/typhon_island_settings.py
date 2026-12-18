@@ -528,15 +528,14 @@ class TyphonSettingsWindow(Adw.ApplicationWindow):
         row_emoji.add_suffix(btn_emoji)
         grp_perf.add(row_emoji)
 
-        if os.path.isfile("/home/phuc/typhon-src/core/build/tyhelp/tyhelp.py") or shutil.which("tyhelp"):
+        if shutil.which("yelp"):
             row_help = Adw.ActionRow(
-                title="Trung tâm Chẩn đoán & Tự phục hồi TyHelp",
+                title="Help: chẩn đoán và tự sửa lỗi",
                 subtitle="Kiểm tra sức khỏe dịch vụ, mạng, DNS chặn quảng cáo và sửa lỗi hệ thống",
             )
-            btn_help = Gtk.Button(label="Mở TyHelp", valign=Gtk.Align.CENTER)
+            btn_help = Gtk.Button(label="Mở Help", valign=Gtk.Align.CENTER)
             btn_help.add_css_class("primary-btn")
-            cmd = [shutil.which("tyhelp")] if shutil.which("tyhelp") else ["python3", "/home/phuc/typhon-src/core/build/tyhelp/tyhelp.py"]
-            btn_help.connect("clicked", lambda *_: subprocess.Popen(cmd))
+            btn_help.connect("clicked", lambda *_: subprocess.Popen(["yelp", "typhon:"]))
             row_help.add_suffix(btn_help)
             grp_perf.add(row_help)
 
