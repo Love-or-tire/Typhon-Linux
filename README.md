@@ -59,7 +59,7 @@ echo "cdd09f1812223f2924cbe077dd2b346c953e0fab7e93a555e1a42f608367b45a  typhon-1
 ### Already on Ubuntu 26.04 / 26.10? One line
 
 ```bash
-curl -fsSL https://github.com/Love-or-tire/Typhon-Linux/releases/latest/download/typhon-install.sh | bash
+curl -fsSL https://github.com/Love-or-tire/Typhon-Linux/releases/latest/download/typhon-install.sh | sudo bash
 ```
 
 It installs the Typhon desktop and the Typhon app list, and moves the stock Ubuntu Dock and desktop
