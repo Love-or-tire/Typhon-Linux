@@ -6,7 +6,7 @@
   "published": false,
   "downloads": {
     "github_release": "https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.1.0",
-    "single_file_mirror": "",
+    "single_file_mirror": "https://typhon-linux.typhon-linux-1.workers.dev/",
     "installer_page": "https://love-or-tire.github.io/Typhon-Linux/install.html",
     "desktop_installer": "https://github.com/Love-or-tire/Typhon-Linux/releases/latest/download/typhon-install.sh"
   },

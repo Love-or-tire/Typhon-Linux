@@ -1,14 +1,14 @@
 # Typhon Linux
 
 <p align="center">
-  <a href="https://github.com/Love-or-tire/Typhon-Linux/releases/latest">
+  <a href="https://typhon-linux.typhon-linux-1.workers.dev/">
     <img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F_DOWNLOAD-CLICK_HERE_TO_GET_TYPHON-ff1744?style=for-the-badge&labelColor=7a0016" alt="Download Typhon Linux" height="56">
   </a>
 </p>
 
 <p align="center">
-  <b><a href="https://github.com/Love-or-tire/Typhon-Linux/releases/latest">&rarr; Open the download page (all release files) &larr;</a></b><br>
-  <sub>ISO 4.96 GiB &middot; AMD64 &middot; 3 parts + checksums &middot; free, no account</sub>
+  <b><a href="https://typhon-linux.typhon-linux-1.workers.dev/">&rarr; Download the ISO as one file &larr;</a></b><br>
+  <sub>ISO 4.96 GiB &middot; AMD64 &middot; one resumable file &middot; free, no account &middot; <a href="https://github.com/Love-or-tire/Typhon-Linux/releases/latest">or the 3 parts on GitHub</a></sub>
 </p>
 
 **Typhon Linux** is an early-stage desktop Linux OS project working toward a **Rust-based system core**. The goal is to make Linux more approachable for everyday users with familiar desktop workflows, one-click app management, and built-in recovery tools.
@@ -26,16 +26,17 @@ This repository is the community development home for Typhon Linux, alongside it
 
 ## ⬇ Download 1.1.0
 
-### [**▶ Download from the Releases page &rarr;**](https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.1.0)
+### [**▶ Download the ISO (one file) &rarr;**](https://typhon-linux.typhon-linux-1.workers.dev/)
 
 1.1.0 is the 1.0.0 system with the whole Typhon desktop built in: the Dynamic Island in place of the
 clock, macOS window buttons for every app, Dash to Dock, Share ByHand from the right-click menu,
 the WhiteSur theme and Vietnamese typing (Unikey) ready.
 
-That page holds every file you need: `typhon-1.1.0-amd64.iso.partaa/partab/partac` and `SHA256SUMS`.
+The [Releases page](https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.1.0) holds the same ISO as `typhon-1.1.0-amd64.iso.partaa/partab/partac` and `SHA256SUMS`.
 
 | Route | What you get |
 |---|---|
+| [**Single-file mirror**](https://typhon-linux.typhon-linux-1.workers.dev/) | The whole 4.96 GiB ISO as one resumable download, no parts to join |
 | [**Releases page (official)**](https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.1.0) | Three parts (GitHub caps release assets at 2 GiB each) and `SHA256SUMS` |
 | [USB installer page](https://love-or-tire.github.io/Typhon-Linux/install.html) | Guided one-line scripts for Windows and Linux/macOS |
 
