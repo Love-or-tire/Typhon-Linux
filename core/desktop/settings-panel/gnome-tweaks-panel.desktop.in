@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=Tinh chỉnh
+Comment=Chủ đề, biểu tượng, phông chữ, thanh tiêu đề, Dock, chia khung cửa sổ và khởi động cùng máy
+Exec=gnome-control-center tweaks
+Icon=applications-graphics-symbolic
+Terminal=false
+Type=Application
+NoDisplay=true
+StartupNotify=true
+Categories=GNOME;GTK;Settings;DesktopSettings;X-GNOME-Settings-Panel;X-GNOME-PersonalizationSettings;
+# Translators: search keywords for the Tweaks panel
+Keywords=Tweaks;Tinh chỉnh;Theme;Chủ đề;Icon;Cursor;Font;Phông chữ;Dock;Tiling;Startup;Autostart;Khởi động;Cửa sổ;

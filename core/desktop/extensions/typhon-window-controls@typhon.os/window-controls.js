@@ -228,6 +228,10 @@ const TILINGSHELL_UUID = 'tilingshell@ferrarodomenico.com';
 // underneath our 12px pixel-accurate macOS traffic lights.
 const CUSTOM_TITLEBAR_MASKS = {
     'com.anthropic.claude': {x: 0, y: 0, w: 108, h: 40, bg: '#1f1f1f', radiusTL: 16},  // Claude's toolbar colour (dark)
+    // Chrome's own tab strip draws close/minimize/maximize from the button layout; cover them up to
+    // the tab-search button (#242424 = its dark frame, sampled).
+    'google-chrome': {x: 0, y: 0, w: 128, h: 40, bg: '#242424', radiusTL: 12},
+    'chromium': {x: 0, y: 0, w: 128, h: 40, bg: '#242424', radiusTL: 12},
     'antigravity': {x: 0, y: 0, w: 88, h: 36, bg: '#19191c', radiusTL: 16, rx: 108, ry: 0, rw: 108, rh: 38, rbg: '#19191c', radiusTR: 16},
     'snap-store': {x: 0, y: 0, w: 86, h: 36, bg: 'transparent', rx: 114, ry: 0, rw: 114, rh: 40, rbg: '#2b2b2b', radiusTR: 16},
     'firmware-updater': {x: 0, y: 0, w: 86, h: 36, bg: 'transparent', rx: 114, ry: 0, rw: 114, rh: 40, rbg: '#2b2b2b', radiusTR: 16},
@@ -2557,8 +2561,10 @@ export class MacOSWindowControls {
         }
 
         // Yellow is disabled (grey, unclickable) in fullscreen.
-        // Typhon: yellow minimizes in fullscreen too (macOS greys it out there).
-        lights.minimize.enabled = true;
+        // Typhon: like macOS, yellow is grey and does nothing while the window fills the screen
+        // (fullscreen, or maximized by the green button).
+        const filled = full || isMaximized(w);
+        lights.minimize.enabled = !filled;
         if (full)
             lights.minimize.pressed = false;
 
@@ -2574,6 +2580,7 @@ export class MacOSWindowControls {
             return;
 
         const full = Boolean(w.fullscreen);
+        const filled = full || isMaximized(w);
         const groupHovered = entry.groupHover || Object.values(lights).some(l => l.hover) || Boolean(entry.menu);
         const focused = Boolean(w.has_focus?.() || global.display.focus_window === w || w.appears_focused);
         const grey = this._dark ? UNFOCUSED.dark : UNFOCUSED.light;
@@ -2583,7 +2590,7 @@ export class MacOSWindowControls {
         for (const [role, light] of Object.entries(lights)) {
             if (!alive(light.area))
                 continue;
-            const isDisabledYellow = false;
+            const isDisabledYellow = role === 'minimize' && filled;
 
             let fill, edge;
             const pressedNow = light.pressed && light.hover;
