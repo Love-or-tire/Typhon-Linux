@@ -11,6 +11,7 @@ import pathlib
 import sys
 
 import boto3
+from botocore.config import Config
 from boto3.s3.transfer import TransferConfig
 
 
@@ -29,7 +30,9 @@ def main():
     env = load_env(os.environ.get("R2_ENV", pathlib.Path.home() / ".config/typhon/r2-upload.env"))
     s3 = boto3.client("s3", endpoint_url=env["R2_ENDPOINT"], region_name="auto",
                       aws_access_key_id=env["R2_ACCESS_KEY_ID"],
-                      aws_secret_access_key=env["R2_SECRET_ACCESS_KEY"])
+                      aws_secret_access_key=env["R2_SECRET_ACCESS_KEY"],
+                      config=Config(retries={"max_attempts": 10, "mode": "adaptive"},
+                                    connect_timeout=30, read_timeout=300))
     total = src.stat().st_size
     done = [0, -1]
 
@@ -40,7 +43,7 @@ def main():
             done[1] = pct
             print(f"{pct}% ({done[0] / 2**30:.2f} GiB)", flush=True)
 
-    cfg = TransferConfig(multipart_threshold=64 * 2**20, multipart_chunksize=64 * 2**20, max_concurrency=8)
+    cfg = TransferConfig(multipart_threshold=64 * 2**20, multipart_chunksize=64 * 2**20, max_concurrency=4)
     s3.upload_file(str(src), env["R2_BUCKET"], key, Config=cfg, Callback=progress,
                    ExtraArgs={"ContentType": "application/octet-stream"})
     head = s3.head_object(Bucket=env["R2_BUCKET"], Key=key)
