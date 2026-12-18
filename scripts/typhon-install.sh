@@ -1,15 +1,18 @@
 #!/bin/bash
 # Typhon Linux: one command turns an Ubuntu 26.04/26.10 GNOME install into the Typhon desktop.
 #
-#   curl -fsSL https://github.com/Love-or-tire/Typhon-Linux/releases/latest/download/typhon-install.sh | bash
+#   curl -fsSL https://github.com/Love-or-tire/Typhon-Linux/releases/latest/download/typhon-install.sh | sudo bash
 #
+# Run it from your own account with sudo (or without it: the script then asks for sudo itself).
 # What it does (asks for sudo once):
 #   1. Downloads typhon-desktop.tar.zst from the release and checks its SHA-256.
 #   2. Puts the desktop in place: shell components, themes, wallpapers, Share ByHand, dconf defaults.
 #   3. Moves the stock extensions that fight it (Ubuntu Dock, desktop icons, tiling assistant) aside
 #      with dpkg-divert, so the packages stay installed and apt keeps working. Undo: typhon-install.sh --undo
 #   4. Installs the apps of the Typhon app list (core/build/packages/typhon-apps.list) and Chrome.
-#   5. Gives your account the Typhon GTK styling (your old files are kept as *.before-typhon).
+#   5. Installs the Typhon builds of GNOME Shell, Settings and Help (patched .deb files from the release)
+#      when the Ubuntu base version matches, the one-click repair that the GRUB menu offers, and Claude Desktop.
+#   6. Gives your account the Typhon GTK styling (your old files are kept as *.before-typhon).
 # Options: --no-apps (desktop only), --undo.
 set -euo pipefail
 
@@ -28,7 +31,17 @@ for a in "$@"; do
 done
 
 say() { printf '\033[1;31m▸\033[0m %s\n' "$*"; }
-[[ $EUID -eq 0 ]] && { echo "Run it as your own user (it asks for sudo itself)." >&2; exit 1; }
+if [[ $EUID -eq 0 ]]; then
+    TARGET_USER=${SUDO_USER:-}
+    [[ -n $TARGET_USER && $TARGET_USER != root ]] || {
+        echo "Run it from your own account: curl -fsSL $REL/typhon-install.sh | sudo bash" >&2; exit 1; }
+    sudo() { "$@"; }          # already root: the sudo calls below just run
+    as_user() { runuser -u "$TARGET_USER" -- "$@"; }
+else
+    TARGET_USER=$USER
+    as_user() { "$@"; }
+fi
+TARGET_HOME=$(getent passwd "$TARGET_USER" | cut -d: -f6)
 
 if [[ ${UNDO:-0} == 1 ]]; then
     for u in "${STOCK[@]}"; do
@@ -102,16 +115,57 @@ if [[ $APPS == 1 ]]; then
     sudo apt-get install -y "${have[@]}"
 fi
 
+if [[ $APPS == 1 ]]; then
+    say "Typhon builds of GNOME Shell, Settings and Help"
+    # The patched packages were built on top of one Ubuntu version; on any other they could break the system.
+    curl -fsSL -o "$WORK/typhon-debs.tar" "$REL/typhon-debs.tar"
+    curl -fsSL -o "$WORK/typhon-debs.tar.sha256" "$REL/typhon-debs.tar.sha256"
+    (cd "$WORK" && sha256sum -c typhon-debs.tar.sha256)
+    mkdir -p "$WORK/debs" && tar -xf "$WORK/typhon-debs.tar" -C "$WORK/debs"
+    want_debs=()
+    for d in "$WORK"/debs/*.deb; do
+        pkg=$(dpkg-deb -f "$d" Package); ver=$(dpkg-deb -f "$d" Version); base=${ver%+typhon*}
+        cur=$(dpkg-query -W -f='${Version}' "$pkg" 2>/dev/null || true)
+        if [[ $cur == "$base" || $cur == "$ver" ]]; then want_debs+=("$d"); else
+            echo "  skip $pkg: needs Ubuntu build $base, this system has ${cur:-none}"; fi
+    done
+    (( ${#want_debs[@]} )) && sudo apt-get install -y --allow-downgrades "${want_debs[@]}"
+
+    say "One-click repair (GRUB menu entry)"
+    for f in typhon-boot-repair:/usr/libexec/typhon/boot-repair:755 42_typhon:/etc/grub.d/42_typhon:755 \
+             typhon-boot-repair.service:/etc/systemd/system/typhon-boot-repair.service:644 \
+             io.typhon.help.boot-repair.policy:/usr/share/polkit-1/actions/io.typhon.help.boot-repair.policy:644; do
+        IFS=: read -r name dst mode <<< "$f"
+        curl -fsSL -o "$WORK/$name" "https://raw.githubusercontent.com/$REPO/main/core/system/repair/$name"
+        sudo install -Dm"$mode" "$WORK/$name" "$dst"
+    done
+    sudo systemctl daemon-reload
+    sudo systemctl enable typhon-boot-repair.service
+    sudo update-grub >/dev/null 2>&1 || true
+
+    say "Claude Desktop"
+    if ! dpkg -s claude-desktop >/dev/null 2>&1; then
+        curl -fsSL -o "$WORK/claude.asc" "$REL/claude-desktop-archive-keyring.asc"
+        sudo install -Dm644 "$WORK/claude.asc" /usr/share/keyrings/claude-desktop-archive-keyring.asc
+        echo "deb [arch=amd64,arm64 signed-by=/usr/share/keyrings/claude-desktop-archive-keyring.asc] https://downloads.claude.ai/claude-desktop/apt/stable stable main" |
+            sudo tee /etc/apt/sources.list.d/claude-desktop.list >/dev/null
+        sudo apt-get update -qq && sudo apt-get install -y claude-desktop || echo "  Claude Desktop was not installed"
+    fi
+fi
+
 say "Styling your account"
+as_user bash -s "$TARGET_HOME" <<'ACCOUNT'
+HOME_DIR=$1
 for f in gtk-3.0/gtk.css gtk-3.0/settings.ini gtk-4.0/gtk.css gtk-4.0/gtk-dark.css gtk-4.0/settings.ini; do
-    dst=$HOME/.config/$f
+    dst=$HOME_DIR/.config/$f
     mkdir -p "$(dirname "$dst")"
     [[ -f $dst && ! -f $dst.before-typhon ]] && cp -- "$dst" "$dst.before-typhon"
     cp -- "/etc/skel/.config/$f" "$dst"
 done
-cp -rn /etc/skel/.config/gtk-3.0/windows-assets "$HOME/.config/gtk-3.0/" 2>/dev/null || true
-cp -rn /etc/skel/.config/gtk-4.0/assets /etc/skel/.config/gtk-4.0/windows-assets "$HOME/.config/gtk-4.0/" 2>/dev/null || true
-systemctl --user daemon-reload
-systemctl --user enable --now airdrop-byhand.service 2>/dev/null || true
+cp -rn /etc/skel/.config/gtk-3.0/windows-assets "$HOME_DIR/.config/gtk-3.0/" 2>/dev/null || true
+cp -rn /etc/skel/.config/gtk-4.0/assets /etc/skel/.config/gtk-4.0/windows-assets "$HOME_DIR/.config/gtk-4.0/" 2>/dev/null || true
+ACCOUNT
+as_user env XDG_RUNTIME_DIR="/run/user/$(id -u "$TARGET_USER")" systemctl --user daemon-reload 2>/dev/null || true
+as_user env XDG_RUNTIME_DIR="/run/user/$(id -u "$TARGET_USER")" systemctl --user enable --now airdrop-byhand.service 2>/dev/null || true
 
 say "Done. Log out and in again to start the Typhon desktop."
