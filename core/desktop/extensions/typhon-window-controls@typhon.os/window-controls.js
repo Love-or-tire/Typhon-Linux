@@ -2408,7 +2408,7 @@ export class MacOSWindowControls {
             if (role === 'close') {
                 w.delete(global.get_current_time());
             } else if (role === 'minimize') {
-                if (!w.fullscreen && w.can_minimize?.() !== false)
+                if (w.can_minimize?.() !== false)
                     w.minimize();
             }
         }
@@ -2557,7 +2557,8 @@ export class MacOSWindowControls {
         }
 
         // Yellow is disabled (grey, unclickable) in fullscreen.
-        lights.minimize.enabled = !full;
+        // Typhon: yellow minimizes in fullscreen too (macOS greys it out there).
+        lights.minimize.enabled = true;
         if (full)
             lights.minimize.pressed = false;
 
@@ -2582,7 +2583,7 @@ export class MacOSWindowControls {
         for (const [role, light] of Object.entries(lights)) {
             if (!alive(light.area))
                 continue;
-            const isDisabledYellow = role === 'minimize' && full;
+            const isDisabledYellow = false;
 
             let fill, edge;
             const pressedNow = light.pressed && light.hover;

@@ -1117,6 +1117,44 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
                 &format!("{{\"ok\":true,\"camera\":{cam}}}"),
             );
         }
+        // Typhon: "Share ByHand" in a right-click menu (Files, Chrome): the item to send comes with the
+        // request (url= or file=, from this machine only) instead of from the clipboard.
+        ("POST", "/api/share") => {
+            if !local {
+                send_json(&mut stream, 403, "{\"ok\":false,\"error\":\"local only\"}");
+                return;
+            }
+            if !cfg.enabled {
+                send_json(&mut stream, 200, "{\"ok\":false,\"disabled\":true}");
+                return;
+            }
+            let url = query_param(query, "url").filter(|u| is_http_url(u));
+            let file = query_param(query, "file")
+                .map(|f| PathBuf::from(f.strip_prefix("file://").map(url_decode).unwrap_or(f)))
+                .filter(|p| p.is_file());
+            let (kind, files) = match (&url, file) {
+                (Some(_), _) => ("url", Vec::new()),
+                (None, Some(p)) => ("files", vec![p]),
+                (None, None) => {
+                    send_json(&mut stream, 400, "{\"ok\":false,\"error\":\"need url= or file=\"}");
+                    return;
+                }
+            };
+            let mut st = state.lock().unwrap();
+            st.mode = "sending".into();
+            st.pending_kind = Some(kind.into());
+            st.pending_files = files;
+            st.pending_url = url.clone();
+            st.transfer_now = false;
+            st.ignore_clip_until = Instant::now() + Duration::from_secs(5);
+            let cam = spawn_cam_locked(&mut st, "sending", cfg.cam_timeout_secs);
+            if !cam {
+                st.mode = "idle".into();
+            }
+            drop(st);
+            set_island_fx("armed");
+            send_json(&mut stream, 200, &format!("{{\"ok\":true,\"camera\":{cam},\"kind\":\"{kind}\"}}"));
+        }
         ("POST", "/api/pc-stop-cam") => {
             let mut st = state.lock().unwrap();
             st.mode = "idle".into();

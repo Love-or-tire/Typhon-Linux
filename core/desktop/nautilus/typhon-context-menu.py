@@ -163,10 +163,39 @@ def _set_wallpaper(path: str) -> None:
     _notify("Đã đặt hình nền", os.path.basename(path))
 
 
+def _share_by_gesture(path: str) -> bool:
+    """Hand the file to the Share ByHand daemon (127.0.0.1:5890): it opens the camera and sends it on the
+    "grab and throw" gesture, the same protocol as the island. False when the daemon is off or refuses."""
+    import json
+    import urllib.parse
+    import urllib.request
+    url = "http://127.0.0.1:5890/api/share?file=" + urllib.parse.quote(path)
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, method="POST"), timeout=3) as r:
+            return bool(json.load(r).get("ok"))
+    except Exception:
+        return False
+
+
 def _share_byhand(paths: list[str], uris: list[str]) -> None:
+    # Several items or a folder travel as one zip, so one gesture sends them all.
+    if len(paths) > 1 or (paths and os.path.isdir(paths[0])):
+        tmp_dir = tempfile.mkdtemp(prefix="sharebyhand-")
+        stage = os.path.join(tmp_dir, "Share ByHand")
+        os.makedirs(stage)
+        for p in paths:
+            dst = os.path.join(stage, os.path.basename(p.rstrip("/")))
+            (shutil.copytree if os.path.isdir(p) else shutil.copy2)(p, dst)
+        one = shutil.make_archive(stage, "zip", root_dir=tmp_dir, base_dir="Share ByHand")
+    else:
+        one = paths[0] if paths else ""
+    if one and _share_by_gesture(one):
+        _notify("Share ByHand", "Camera đã bật: đưa tay ra trước camera để gửi " + os.path.basename(one))
+        return
+
     typhon = _find_typhon_cli()
     if not typhon:
-        _notify("Share ByHand", "Không tìm thấy công cụ typhon trên hệ thống.")
+        _notify("Share ByHand", "Dịch vụ Share ByHand chưa chạy (airdrop-byhand.service).")
         return
 
     send_targets: list[str] = []
@@ -207,7 +236,7 @@ class TyphonContextMenuExtension(GObject.GObject, Nautilus.MenuProvider):
         items: list[Nautilus.MenuItem] = []
 
         # 1. Mandatory Share ByHand top-level item (files, images, and folders)
-        if _find_typhon_cli():
+        if True:
             share_item = Nautilus.MenuItem(
                 name="Typhon::ShareByHand",
                 label="Share ByHand",
