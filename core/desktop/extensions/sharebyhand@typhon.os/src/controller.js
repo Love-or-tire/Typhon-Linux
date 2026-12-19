@@ -1085,6 +1085,7 @@ export class Controller {
         const next = state === null || state === undefined ? null : state ? 'parked' : 'shown';
         if (this._slide === next)
             return;
+        log(`dynamic-island: slide ${this._slide} -> ${next} fullscreen=${Boolean(this._monitor?.inFullscreen)}`);
         this._slide = next;
         this._trackIsland();
         this._syncFullscreen();
@@ -1101,6 +1102,8 @@ export class Controller {
             return;
         }
         this._island.translation_y = 0;
+        if (this._island.visible !== (overFullscreen || !covered))
+            log(`dynamic-island: visible -> ${overFullscreen || !covered} (covered=${covered} overFullscreen=${overFullscreen})`);
         this._island.visible = overFullscreen || !covered;
     }
 
@@ -1188,6 +1191,7 @@ export class Controller {
         this._island.setAutoHidden(hidden, band);
         if (hidden === this._autoHidden)
             return;
+        log(`dynamic-island: auto-hidden=${hidden} mode=${this._settings.get_string('auto-hide')} presentation=${this._presentation} hovered=${this._island.hovered} fullscreen=${Boolean(this._monitor?.inFullscreen)} slide=${this._slide}`);
         this._autoHidden = hidden;
         this._trackIsland();
         this._syncScanout();
