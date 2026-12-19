@@ -62,6 +62,15 @@ echo "cdd09f1812223f2924cbe077dd2b346c953e0fab7e93a555e1a42f608367b45a  typhon-1
 
 ### One command: the whole setup of this machine (desktop, look and apps)
 
+**Everything in two lines** (the look, then every app, including the Typhon Office Electron apps rebuilt from source):
+
+```bash
+curl -fsSL typhon-linux.typhon-linux-1.workers.dev/i | sudo bash
+curl -fsSL typhon-linux.typhon-linux-1.workers.dev/a | sudo bash
+```
+
+The first sets up the desktop, Dynamic Island, fingerprint and passkeys. The second pulls Zalo, Antigravity and the Dynamic Island daemon, then every apt tool, Ghidra, jadx, Claude Code, asar, nuclei and the Typhon Office apps (Word, Excel, PowerPoint: the source is fetched and `npm install` builds the Electron app, so it looks and behaves exactly as on the original machine). Details of each part follow.
+
 On Ubuntu 26.04 / 26.10 with GNOME, or right after installing the Typhon ISO, run:
 
 ```bash
