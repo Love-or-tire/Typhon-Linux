@@ -1088,6 +1088,8 @@ export class Controller {
         this._slide = next;
         this._trackIsland();
         this._syncFullscreen();
+        // Shown beside the bar, the closed island comes out of auto-hide; parked, it goes back into it.
+        this._syncAutoHide();
     }
 
     _syncFullscreen() {
@@ -1095,7 +1097,7 @@ export class Controller {
         const overFullscreen = this._settings.get_boolean('alerts-over-fullscreen');
         if (covered && !overFullscreen && this._slide) {
             this._island.visible = true;
-            this._island.translation_y = this._slide === 'parked' ? -this._island.height : 0;
+            this._island.translation_y = this._slide === 'parked' ? -(this._island.height + Math.ceil(24 * uiScale())) : 0;
             return;
         }
         this._island.translation_y = 0;
@@ -1122,7 +1124,8 @@ export class Controller {
         const island = mirror?.island ?? this._island;
         const monitor = mirror?.monitor ?? this._monitor;
         const mode = this._settings.get_string('auto-hide');
-        const fullscreen = this._overFullscreenOn(monitor);
+        // With the top bar slid down over a full-screen app (window-controls), the island is beside it, not hidden.
+        const fullscreen = this._overFullscreenOn(monitor) && this._slide !== 'shown';
         const when = autoHide({
             mode, fullscreen,
             // A copy shows the island's alert, or else the closed island.

@@ -26,9 +26,8 @@ function pickUrl(info, tab) {
   return order.find(isWeb);
 }
 
-chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  const url = pickUrl(info, tab);
-  if (!url) {
+async function share(url) {
+  if (!isWeb(url)) {
     notify('Chỉ chia sẻ được liên kết http/https.');
     return;
   }
@@ -40,4 +39,12 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   } catch (_e) {
     notify('Dịch vụ Share ByHand chưa chạy.');
   }
+}
+
+chrome.contextMenus.onClicked.addListener((info, tab) => share(pickUrl(info, tab)));
+
+// YouTube's player draws its own right-click menu (Chrome's never shows over the video): youtube.js adds an item
+// there and asks for the share through this message.
+chrome.runtime.onMessage.addListener((msg, sender) => {
+  if (msg && msg.type === 'share' && sender.tab) share(msg.url);
 });

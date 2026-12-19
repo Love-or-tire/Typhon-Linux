@@ -1,9 +1,29 @@
 {
   "manifest_version": 3,
   "name": "Share ByHand",
-  "version": "1.0.1",
-  "description": "Typhon: share the page, a link or an image with the hand gesture (Share ByHand).",
-  "permissions": ["contextMenus", "notifications"],
-  "host_permissions": ["http://127.0.0.1:5890/*"],
-  "background": {"service_worker": "background.js"}
+  "version": "1.1.1",
+  "description": "Typhon: share the page, a link or an image with the hand gesture (Share ByHand), also from YouTube’s player menu.",
+  "permissions": [
+    "contextMenus",
+    "notifications"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:5890/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*",
+        "https://music.youtube.com/*"
+      ],
+      "js": [
+        "youtube.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
 }

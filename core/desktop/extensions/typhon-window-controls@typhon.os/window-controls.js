@@ -66,6 +66,7 @@ const GREEN_MAXIMIZES = true;
 const REVEAL_STRIP_PX = 3;    // top-edge hover detection strip height in fullscreen
 const SLIDE_MS = 220;         // smooth slide duration (ease-out)
 const HIDE_DELAY_MS = 200;    // debounce before sliding back up once the pointer left
+const REVEAL_BAR_ON_HOVER = false; // over a full-screen app the bar stays up; only the island comes down (for an alert)
 const REVEAL_DWELL_MS = 150;  // pointer must rest at y <= 2px this long before revealing
 const POINTER_POLL_MS = 100;  // while revealed: poll the pointer (crossing events are not reliable)
 const TOP_CHROME_MARGIN = 6;  // px of slack around the bar / island before counting as "left"
@@ -1398,6 +1399,8 @@ class FullscreenTopBar {
                     this._scheduleHide();
                 return Clutter.EVENT_PROPAGATE;
             }),
+            // An alert opens (or closes) the island: down while it shows, parked again once it is closed.
+            islandActor.connect('notify::height', () => this._islandResized()),
         ];
     }
 
@@ -1409,6 +1412,32 @@ class FullscreenTopBar {
         }
         this._islandSigs = [];
         this._watchedIslandActor = null;
+    }
+
+    /** Whether the island shows more than its closed pill (an alert, a peek, an open page). */
+    _islandAlerting(ctrl = findIslandController()) {
+        const shown = ctrl?._presentation;
+        return Boolean(shown) && shown !== 'compact';
+    }
+
+    /** The parked island grew into an alert, or shrank back: bring it down whole, or park it again. */
+    _islandResized() {
+        const island = this._watchedIslandActor;
+        if (!this._islandParked || !island || !alive(island))
+            return;
+        const alerting = this._islandAlerting();
+        if (alerting === Boolean(this._islandDownForAlert))
+            return;
+        this._islandDownForAlert = alerting;
+        const hideOffset = -Math.max(island.height + 16, (Main.panel.height || 32) + 16);
+        island.remove_all_transitions();
+        island.visible = true;
+        island.ease({
+            translation_y: alerting ? 0 : hideOffset,
+            opacity: alerting ? 255 : 0,
+            duration: SLIDE_MS,
+            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+        });
     }
 
     /**
@@ -1454,9 +1483,14 @@ class FullscreenTopBar {
             return;
         }
 
+        // Over a full-screen app the island is parked up (see `_islandAlerting`), but an alert it is showing must
+        // come down whole: parked by its closed size, a taller alert would hang half above the screen.
+        this._islandParked = parked === true;
+        this._islandDownForAlert = parked === true && this._islandAlerting(ctrl);
         const hideOffset = -Math.max(island.height + 16, (Main.panel.height || 32) + 16);
-        const targetY = parked ? hideOffset : 0;
-        const targetOp = parked ? 0 : 255;
+        const alerting = parked && this._islandAlerting(ctrl);
+        const targetY = parked && !alerting ? hideOffset : 0;
+        const targetOp = parked && !alerting ? 0 : 255;
         island.visible = true;
 
         if (animate) {
@@ -1640,7 +1674,7 @@ class FullscreenTopBar {
     }
 
     _startDwell() {
-        if (this._dwellId)
+        if (this._dwellId || !REVEAL_BAR_ON_HOVER)
             return;
         this._dwellId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, REVEAL_DWELL_MS, () => {
             this._dwellId = 0;

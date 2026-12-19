@@ -9,6 +9,9 @@
 #              TYPHON_REL (release URL holding typhon-desktop.tar.zst and typhon-debs.tar)
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "Run with sudo" >&2; exit 1; }
+# apt must never wait for the terminal (a stopped apt hangs the build)
+exec </dev/null
+export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
 
 REPO_DIR=$(cd "$(dirname "$0")/.." && pwd)
 VER=${TYPHON_VERSION:-1.1.1}

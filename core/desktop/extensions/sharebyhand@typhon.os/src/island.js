@@ -495,7 +495,10 @@ export const Island = GObject.registerClass({
         this._liftTimeline = null;
         if (!hidden)
             this._showSettledView();
-        const out = -Math.ceil(this.height);
+        // Past the layers' own height (the shape and rim are drawn taller than the island, with a glow below):
+        // the clip at the island's top cuts what is up there, so over-lifting costs nothing and no sliver peeks
+        // out at the screen's edge (seen over a full-screen video).
+        const out = -Math.ceil(Math.max(this.height, this._room?.height ?? 0) + 24 + 2 * SHAPE_PAD);
         if (!St.Settings.get().enable_animations) {
             this._setLift(hidden ? out : 0);
             this.opacity = hidden ? 0 : 255;
