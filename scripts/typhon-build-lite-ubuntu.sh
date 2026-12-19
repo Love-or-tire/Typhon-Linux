@@ -92,6 +92,7 @@ tar --zstd -xf "$WORK/dl/typhon-desktop.tar.zst" -C "$R" --no-same-owner --exclu
 mkdir -p "$R/etc/dconf/profile"
 printf 'user-db:user\nsystem-db:local\n' > "$R/etc/dconf/profile/user"
 install -Dm644 "$REPO_DIR/core/build/configs/99-typhon-emoji.dconf" "$R/etc/dconf/db/local.d/99-typhon-emoji"
+install -Dm644 "$REPO_DIR/core/build/configs/20-typhon-tiling.dconf" "$R/etc/dconf/db/local.d/20-typhon-tiling"
 chroot_do dconf update
 chroot_do pam-auth-update --enable fprintd || true     # fingerprint for sudo, polkit and the lock screen
 

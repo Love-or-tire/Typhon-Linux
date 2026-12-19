@@ -20,6 +20,7 @@ cp -a "$REPO/core/desktop/chrome/sharebyhand-extension" "$C/"
 install -m 644 "$REPO/core/desktop/chrome/dist/sharebyhand.crx" "$REPO/core/desktop/chrome/dist/updates.xml" "$C/"
 VER=$(grep -o "version='[^']*'" "$REPO/core/desktop/chrome/dist/updates.xml" | tail -1 | cut -d"'" -f2)
 install -d "$T/etc/opt/chrome/policies/managed"
+mkdir -p "$T/etc/dconf/db/local.d"; install -m644 "$REPO/core/build/configs/20-typhon-tiling.dconf" "$T/etc/dconf/db/local.d/20-typhon-tiling"
 cat > "$T/etc/opt/chrome/policies/managed/typhon-adblock.json" <<JSON
 {
   "ExtensionInstallForcelist": [

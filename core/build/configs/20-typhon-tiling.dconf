@@ -1,0 +1,3 @@
+# Tiling layouts live in the green traffic-light button; no extra icon in the top bar.
+[org/gnome/shell/extensions/tilingshell]
+show-indicator=false
