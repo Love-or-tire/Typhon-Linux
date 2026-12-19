@@ -1,20 +1,20 @@
-# Typhon Linux 1.1.0 — Automated Download & USB Setup Helper (Windows PowerShell)
+# Typhon Linux 1.1.1 — Automated Download & USB Setup Helper (Windows PowerShell)
 # SPDX-License-Identifier: MIT · Copyright (c) 2026 Love-or-tire
 # Recommended: save this file, then run:  powershell -ExecutionPolicy Bypass -File .\typhon-flash-usb.ps1
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $ErrorActionPreference = "Stop"
 
 $Repo           = "Love-or-tire/Typhon-Linux"
-$Tag            = "v1.1.0"
+$Tag            = "v1.1.1"
 $IsoUrl         = "https://typhon-linux.typhon-linux-1.workers.dev/iso"   # one file on Cloudflare R2
-$ExpectedSha256 = "cdd09f1812223f2924cbe077dd2b346c953e0fab7e93a555e1a42f608367b45a"
-$Work           = Join-Path $env:USERPROFILE "Downloads\Typhon-Linux-1.1.0"
+$ExpectedSha256 = "818479b063f6a076199e5d1dabe6d844b5c0adf7173317f63967d9de65e8d714"
+$Work           = Join-Path $env:USERPROFILE "Downloads\Typhon-Linux-1.1.1"
 $Persist        = Join-Path $env:LOCALAPPDATA "Typhon"
 
 New-Item -ItemType Directory -Force -Path $Work, $Persist | Out-Null
 
 Write-Host "============================================================" -ForegroundColor Red
-Write-Host "  Typhon Linux 1.1.0 — Auto Download & USB Setup (Windows)" -ForegroundColor White
+Write-Host "  Typhon Linux 1.1.1 — Auto Download & USB Setup (Windows)" -ForegroundColor White
 Write-Host "============================================================" -ForegroundColor Red
 Write-Host "WARNING: Writing the ISO to your USB drive will ERASE ALL DATA on that USB." -ForegroundColor Yellow
 Write-Host ""
@@ -39,8 +39,8 @@ for ($i = 0; $i -lt $args.Count - 1; $i++) {
 
 $iso = $isoPath
 if (-not $iso) {
-    $iso = Join-Path $Work "typhon-1.1.0-amd64.iso"
-    Write-Host "Downloading typhon-1.1.0-amd64.iso (4.96 GiB, resumes where it stopped)..." -ForegroundColor Cyan
+    $iso = Join-Path $Work "typhon-1.1.1-lite-amd64.iso"
+    Write-Host "Downloading typhon-1.1.1-lite-amd64.iso (1.76 GiB, resumes where it stopped)..." -ForegroundColor Cyan
     # curl.exe ships with Windows 10+; -C - resumes a dropped download instead of starting over.
     for ($attempt = 1; ; $attempt++) {
         & curl.exe -fL -C - --retry 5 --retry-delay 3 -o $iso $IsoUrl
@@ -102,7 +102,7 @@ Write-Host "Preparing disk..." -ForegroundColor Cyan
 Get-Partition -DiskNumber $usb.Number -ErrorAction SilentlyContinue | Remove-Partition -Confirm:$false -ErrorAction SilentlyContinue
 Clear-Disk -Number $usb.Number -RemoveData -Confirm:$false -ErrorAction SilentlyContinue
 
-Write-Host "Writing Typhon Linux 1.1.0 to $($usb.FriendlyName)..." -ForegroundColor Cyan
+Write-Host "Writing Typhon Linux 1.1.1 to $($usb.FriendlyName)..." -ForegroundColor Cyan
 $devPath = [string]::Concat("\\.\PhysicalDrive", $usb.Number)
 $src = [System.IO.File]::OpenRead($iso)
 try {
@@ -114,7 +114,7 @@ try {
 } finally { $src.Close() }
 
 Write-Host ""
-Write-Host "DONE! Your USB is ready to boot Typhon Linux 1.1.0." -ForegroundColor Green
+Write-Host "DONE! Your USB is ready to boot Typhon Linux 1.1.1." -ForegroundColor Green
 
 # --- Opt-in boot marker (default OFF). Set $env:TYPHON_BOOT_REPORT = "1" to enable.
 # Nothing leaves the machine here: a random id + model string is written to the stick,

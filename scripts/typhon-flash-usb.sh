@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# Typhon Linux 1.1.0 — Automated Download & Bootable USB Creator (Linux / macOS)
+# Typhon Linux 1.1.1 — Automated Download & Bootable USB Creator (Linux / macOS)
 # SPDX-License-Identifier: MIT · Copyright (c) 2026 Love-or-tire
 # Run a pre-downloaded copy:  bash typhon-flash-usb.sh
 set -euo pipefail
 
 REPO="Love-or-tire/Typhon-Linux"
-TAG="v1.1.0"
+TAG="v1.1.1"
 ISO_URL="https://typhon-linux.typhon-linux-1.workers.dev/iso"   # one file on Cloudflare R2 (too big for a GitHub release asset)
-EXPECTED_SHA256="cdd09f1812223f2924cbe077dd2b346c953e0fab7e93a555e1a42f608367b45a"
-WORK="${TMPDIR:-/tmp}/typhon-1.1.0-install"
-ISO="$WORK/typhon-1.1.0-amd64.iso"
+EXPECTED_SHA256="818479b063f6a076199e5d1dabe6d844b5c0adf7173317f63967d9de65e8d714"
+WORK="${TMPDIR:-/tmp}/typhon-1.1.1-install"
+ISO="$WORK/typhon-1.1.1-lite-amd64.iso"
 mkdir -p "$WORK"
 cd "$WORK"
 
 echo "============================================================"
-echo "  Typhon Linux 1.1.0 — Auto Download & USB Creator"
+echo "  Typhon Linux 1.1.1 — Auto Download & USB Creator"
 echo "============================================================"
 echo "WARNING: Flashing a USB drive will ERASE ALL DATA on that USB."
 echo ""
@@ -23,7 +23,7 @@ if [ -n "${1:-}" ] && [ -b "${1:-}" ]; then
   TARGET="$1"
   echo "[skip] Using the USB device given on the command line: $TARGET"
 else
-  echo "[1/4] Downloading Typhon Linux 1.1.0 ISO (one file, resumes where it stopped)..."
+  echo "[1/4] Downloading Typhon Linux 1.1.1 ISO (one file, resumes where it stopped)..."
   curl -fL -C - --retry 5 --retry-delay 3 --progress-bar -o "$ISO" "$ISO_URL"
 
   echo "[2/4] Download complete: $ISO"
@@ -83,4 +83,4 @@ echo "Flashing $TARGET..."
 sudo dd if="$ISO" of="$TARGET" bs=4M status=progress conv=fsync
 sync
 echo ""
-echo "DONE! Your USB ($TARGET) is ready to boot Typhon Linux 1.1.0."
+echo "DONE! Your USB ($TARGET) is ready to boot Typhon Linux 1.1.1."
