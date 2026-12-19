@@ -8,8 +8,6 @@ ExecStart=/usr/bin/python3 -I /usr/local/bin/typhon-hello
 Restart=always
 RestartSec=3
 NoNewPrivileges=yes
-ProtectSystem=strict
-ReadWritePaths=%h/.local/share/typhon-hello
 PrivateTmp=yes
 
 [Install]

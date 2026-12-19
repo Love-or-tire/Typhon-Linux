@@ -70,7 +70,7 @@ chroot_do apt-get install -y --no-install-recommends \
     pipewire-audio pipewire-pulse wireplumber bluez ibus ibus-gtk4 ibus-unikey \
     fonts-noto-core fonts-noto-color-emoji fonts-liberation plymouth plymouth-theme-spinner \
     zstd git zsh python3 python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 yelp polkitd pkexec ptyxis \
-    wl-clipboard shared-mime-info
+    wl-clipboard shared-mime-info fprintd libpam-fprintd python3-cryptography
 # nice to have; the build goes on without any of them
 for p in ubiquity ubiquity-frontend-gtk ubiquity-casper ubiquity-ubuntu-artwork ubiquity-slideshow-ubuntu \
          gnome-calculator evince eog gnome-screenshot; do
@@ -87,6 +87,7 @@ mkdir -p "$R/etc/dconf/profile"
 printf 'user-db:user\nsystem-db:local\n' > "$R/etc/dconf/profile/user"
 install -Dm644 "$REPO_DIR/core/build/configs/99-typhon-emoji.dconf" "$R/etc/dconf/db/local.d/99-typhon-emoji"
 chroot_do dconf update
+chroot_do pam-auth-update --enable fprintd || true     # fingerprint for sudo, polkit and the lock screen
 for u in "${STOCK[@]}"; do rm -rf "$R/usr/share/gnome-shell/extensions/$u"; done
 
 # patched GNOME Shell / Settings / Help: only when the Ubuntu build matches the one they were made on

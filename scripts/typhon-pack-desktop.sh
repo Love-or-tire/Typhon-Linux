@@ -1,0 +1,48 @@
+#!/bin/bash
+# Rebuild typhon-desktop.tar.zst: the previous release tarball plus what changed in this repo
+# (island and window controls, Share ByHand for Chrome, Typhon Hello passkeys, fingerprint login helpers).
+#   bash scripts/typhon-pack-desktop.sh <old typhon-desktop.tar.zst> <output dir>
+set -euo pipefail
+OLD=${1:?old typhon-desktop.tar.zst}; OUT=${2:?output dir}
+REPO="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+T=$(mktemp -d); trap 'rm -rf -- "$T"' EXIT
+mkdir -p "$OUT"
+echo "unpacking $OLD"; tar --zstd -xf "$OLD" -C "$T" --no-same-owner
+
+X=$T/usr/share/gnome-shell/extensions
+for e in sharebyhand@typhon.os typhon-window-controls@typhon.os; do
+    rm -rf "$X/$e"; cp -a "$REPO/core/desktop/extensions/$e" "$X/$e"
+done
+
+C=$T/usr/share/typhon/chrome
+rm -rf "$C"; mkdir -p "$C"
+cp -a "$REPO/core/desktop/chrome/sharebyhand-extension" "$C/"
+install -m 644 "$REPO/core/desktop/chrome/dist/sharebyhand.crx" "$REPO/core/desktop/chrome/dist/updates.xml" "$C/"
+VER=$(grep -o "version='[^']*'" "$REPO/core/desktop/chrome/dist/updates.xml" | tail -1 | cut -d"'" -f2)
+install -d "$T/etc/opt/chrome/policies/managed"
+cat > "$T/etc/opt/chrome/policies/managed/typhon-adblock.json" <<JSON
+{
+  "ExtensionInstallForcelist": [
+    "ddkjiahejlhfcafbddmgiahcphecmpfh;https://clients2.google.com/service/update2/crx",
+    "aechlimadfcpfgokpklknpcanlddkklb;file:///usr/share/typhon/chrome/updates.xml?v=$VER"
+  ],
+  "DefaultPopupsSetting": 2,
+  "AbusiveExperienceInterventionEnforce": true,
+  "AdsSettingForIntrusiveAdsSites": 2,
+  "3rdparty": { "extensions": { "ddkjiahejlhfcafbddmgiahcphecmpfh": { "defaultFiltering": "complete" } } }
+}
+JSON
+
+H=$REPO/core/system/hello
+install -Dm755 "$H/typhon-hello" "$T/usr/local/bin/typhon-hello"
+install -Dm644 "$H/70-typhon-hello.rules" "$T/etc/udev/rules.d/70-typhon-hello.rules"
+install -Dm644 "$H/typhon-hello.service" "$T/etc/systemd/user/typhon-hello.service"
+install -d "$T/etc/systemd/user/default.target.wants" "$T/etc/modules-load.d"
+ln -sf ../typhon-hello.service "$T/etc/systemd/user/default.target.wants/typhon-hello.service"
+echo uhid > "$T/etc/modules-load.d/typhon-hello.conf"
+install -Dm755 "$REPO/scripts/typhon-fingerprint.sh" "$T/usr/libexec/typhon/fingerprint-setup"
+
+NEW=$OUT/typhon-desktop.tar.zst
+(cd "$T" && tar --owner=0 --group=0 --numeric-owner --sort=name -c . | zstd -T0 -19 -q -f -o "$NEW")
+(cd "$OUT" && sha256sum typhon-desktop.tar.zst > typhon-desktop.tar.zst.sha256 && cat typhon-desktop.tar.zst.sha256)
+ls -la "$NEW"

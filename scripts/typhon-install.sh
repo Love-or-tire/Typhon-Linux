@@ -105,6 +105,14 @@ for u in "${STOCK[@]}"; do
     sudo find "$d" -depth -type d -empty -delete
 done
 
+say "Fingerprint login and passkeys"
+# fprintd for sudo / lock screen / polkit, and Typhon Hello: a virtual security key that Chrome uses for passkeys.
+sudo apt-get install -y fprintd libpam-fprintd python3-cryptography >/dev/null || true
+sudo modprobe uhid 2>/dev/null || true
+sudo udevadm control --reload 2>/dev/null || true
+sudo udevadm trigger --subsystem-match=misc --sysname-match=uhid 2>/dev/null || true
+sudo pam-auth-update --enable fprintd 2>/dev/null || true
+
 fi
 
 if [[ $APPS == 1 ]]; then

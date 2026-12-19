@@ -37,6 +37,10 @@ UV_TRIES = 3             # wrong fingers before it gives up
 BROADCAST = b'\xff\xff\xff\xff'
 
 
+def log(msg):
+    print(f'typhon-hello: {msg}', file=sys.stderr, flush=True)
+
+
 # ---------------------------------------------------------------- CBOR (just what CTAP2 uses)
 
 def cbor_enc(o):
@@ -209,6 +213,10 @@ class Authenticator:
             if not request:
                 raise CtapError(ERR_INVALID_CBOR)
             cmd, body = request[0], (cbor_dec(request[1:]) if len(request) > 1 else {})
+            names = {1: 'makeCredential', 2: 'getAssertion', 4: 'getInfo', 8: 'getNext', 0x0B: 'selection'}
+            if cmd != 0x04:
+                log(f"{names.get(cmd, hex(cmd))} rp={body.get(2, {}).get('id') if cmd == 1 else body.get(1)}"
+                    f" probe={(8 in body and not body[8]) or (6 in body and not body[6])}")
             if cmd == 0x04:
                 return b'\x00' + cbor_enc(self.get_info())
             if cmd == 0x01:
@@ -326,8 +334,9 @@ def fprintd_verify(cancel, keepalive):
     if os.environ.get('TYPHON_HELLO_FAKE_UV') == '1':
         return True
     deadline = time.monotonic() + UV_TIMEOUT
-    for _ in range(UV_TRIES):
-        proc = subprocess.Popen(['fprintd-verify'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    tries = 0
+    while tries < UV_TRIES:
+        proc = subprocess.Popen(['fprintd-verify', '-f', 'any'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         try:
             while proc.poll() is None:
                 if cancel.is_set() or time.monotonic() > deadline:
@@ -335,13 +344,18 @@ def fprintd_verify(cancel, keepalive):
                 keepalive()
                 time.sleep(0.1)
             out = proc.stdout.read()
+            log('fprintd-verify -> ' + ' | '.join(l.strip() for l in out.splitlines() if l.strip())[-300:])
         finally:
             if proc.poll() is None:
                 proc.terminate()
         if proc.returncode == 0 and 'verify-match' in out:
             return True
+        if 'AlreadyInUse' in out and time.monotonic() < deadline:
+            time.sleep(0.5)     # sudo or the lock screen has the sensor: wait for it instead of failing
+            continue
         if 'verify-no-match' not in out:
-            return False        # no sensor, no enrolled finger, or fprintd busy: do not loop
+            return False        # no sensor, no enrolled finger: do not loop
+        tries += 1
     return False
 
 

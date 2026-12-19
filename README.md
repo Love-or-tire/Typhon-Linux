@@ -32,6 +32,10 @@ This repository is the community development home for Typhon Linux, alongside it
 clock, macOS window buttons for every app, Dash to Dock, Share ByHand from the right-click menu,
 the WhiteSur theme and Vietnamese typing (Unikey) ready.
 
+**New in 1.1.1** (desktop installer and the light ISO): fingerprint for sudo, the lock screen and polkit with the island's green tick;
+passkeys in Chrome unlocked by the fingerprint (Typhon Hello, see [docs/FINGERPRINT-PASSKEYS.md](docs/FINGERPRINT-PASSKEYS.md));
+notifications over full-screen video come down whole while the top bar stays up; Share ByHand in YouTube's right-click menu.
+
 The ISO is too big for a GitHub release asset (2 GiB cap), so it lives on Cloudflare as one file; the [Releases page](https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.1.0) has the notes, `SHA256SUMS` and the desktop installer.
 
 | Route | What you get |
