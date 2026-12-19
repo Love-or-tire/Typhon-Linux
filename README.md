@@ -8,7 +8,7 @@
 
 <p align="center">
   <b><a href="https://typhon-linux.typhon-linux-1.workers.dev/">&rarr; Download the ISO as one file &larr;</a></b><br>
-  <sub>ISO 4.96 GiB &middot; AMD64 &middot; one resumable file &middot; free, no account &middot; served by Cloudflare &middot; <a href="https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.1.0">release notes on GitHub</a></sub>
+  <sub>ISO 1.76 GiB &middot; AMD64 &middot; one resumable file &middot; free, no account &middot; served by Cloudflare &middot; <a href="https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.1.0">release notes on GitHub</a></sub>
 </p>
 
 **Typhon Linux** is an early-stage desktop Linux OS project working toward a **Rust-based system core**. The goal is to make Linux more approachable for everyday users with familiar desktop workflows, one-click app management, and built-in recovery tools.
@@ -40,22 +40,22 @@ The ISO is too big for a GitHub release asset (2 GiB cap), so it lives on Cloudf
 
 | Route | What you get |
 |---|---|
-| [**Download page**](https://typhon-linux.typhon-linux-1.workers.dev/) | The whole 4.96 GiB ISO as one resumable download |
+| [**Download page**](https://typhon-linux.typhon-linux-1.workers.dev/) | The whole 1.76 GiB ISO as one resumable download |
 | [Direct link](https://typhon-linux.typhon-linux-1.workers.dev/iso) | The same file, for `curl -C -`, `wget -c` or a download manager |
 | [Releases page](https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.1.0) | Release notes, `SHA256SUMS`, the one-line desktop installer |
 | [USB installer page](https://love-or-tire.github.io/Typhon-Linux/install.html) | Guided one-line scripts for Windows and Linux/macOS |
 
 ```
-file    typhon-1.1.0-amd64.iso
-size    5,325,651,968 bytes (4.96 GiB)
-sha256  cdd09f1812223f2924cbe077dd2b346c953e0fab7e93a555e1a42f608367b45a
+file    typhon-1.1.1-lite-amd64.iso
+size    1,887,987,712 bytes (1.76 GiB)
+sha256  818479b063f6a076199e5d1dabe6d844b5c0adf7173317f63967d9de65e8d714
 ```
 
 Download and check it before you boot:
 
 ```bash
-curl -fL -C - -o typhon-1.1.0-amd64.iso https://typhon-linux.typhon-linux-1.workers.dev/iso
-echo "cdd09f1812223f2924cbe077dd2b346c953e0fab7e93a555e1a42f608367b45a  typhon-1.1.0-amd64.iso" | sha256sum -c
+curl -fL -C - -o typhon-1.1.1-lite-amd64.iso https://typhon-linux.typhon-linux-1.workers.dev/iso
+echo "818479b063f6a076199e5d1dabe6d844b5c0adf7173317f63967d9de65e8d714  typhon-1.1.1-lite-amd64.iso" | sha256sum -c
 ```
 
 1.1.0 is not GPG-signed; the 1.0.0 release still is.
