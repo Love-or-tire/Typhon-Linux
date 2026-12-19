@@ -1935,7 +1935,32 @@ export class Controller {
     }
 
     /** The pointer came or went: holds or times out alerts and answers, and opens or closes the island. */
+    /** Safety net: once the pointer has left, the closed island is there unless a rule (full-screen app, auto-hide
+     * mode) hides it. If it is gone with no such rule, bring it back and say so in the log. */
+    _ensureShownAfterLeave() {
+        if (this._destroying || !this._island || this._island.hovered)
+            return;
+        const mode = this._settings.get_string('auto-hide');
+        const covered = Boolean(this._monitor?.inFullscreen) && this._slide !== 'shown';
+        if (covered || mode !== 'off' || this._expandWanted || this._presentation !== 'compact')
+            return;
+        const island = this._island;
+        if (!this._autoHidden && island.visible && island.opacity > 0)
+            return;
+        log(`dynamic-island: gone after pointer left (autoHidden=${this._autoHidden} visible=${island.visible} opacity=${island.opacity} slide=${this._slide}); restoring`);
+        if (this._autoHidden)
+            this._setAutoHidden(false);
+        island.remove_all_transitions();
+        island.visible = true;
+        island.translation_y = 0;
+        island.opacity = 255;
+    }
+
     _onHoverChanged(moved = false) {
+        if (!this._island.hovered) {
+            this._cancel('hover-guard');
+            this._later('hover-guard', 900, () => this._ensureShownAfterLeave());
+        }
         // With copies, the island stays on the display the pointer is on it in, until the pointer leaves.
         if (this._island.hovered && this._mirrors.length) {
             this._pointedMonitor = this._monitor;
