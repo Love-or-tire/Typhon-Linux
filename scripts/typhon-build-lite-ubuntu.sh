@@ -45,7 +45,12 @@ done
 say "3/8 debootstrap $SUITE (minimal)"
 umount_all
 rm -rf "$R"; mkdir -p "$R" "$ISO/casper" "$ISO/boot/grub"
-debootstrap --variant=minbase --include=ca-certificates,gnupg "$SUITE" "$R" "$MIRROR"
+# A mirror can fail on single packages while syncing: try it twice, then the main Ubuntu archive.
+for m in "$MIRROR" "$MIRROR" "http://archive.ubuntu.com/ubuntu"; do
+    if debootstrap --variant=minbase --include=ca-certificates,gnupg "$SUITE" "$R" "$m"; then MIRROR="$m"; break; fi
+    echo "debootstrap failed on $m, retrying"; umount_all; rm -rf "$R"; mkdir -p "$R"; sleep 5
+done
+[ -x "$R/bin/sh" ] || { echo "debootstrap failed on every mirror" >&2; exit 1; }
 
 mount --bind /dev "$R/dev"; mount -t devpts devpts "$R/dev/pts"
 mount -t proc proc "$R/proc"; mount -t sysfs sys "$R/sys"; mount -t tmpfs tmpfs "$R/run"
@@ -55,6 +60,7 @@ deb $MIRROR $SUITE main restricted universe multiverse
 deb $MIRROR $SUITE-updates main restricted universe multiverse
 deb http://security.ubuntu.com/ubuntu $SUITE-security main restricted universe multiverse
 EOF
+printf 'Acquire::Retries "5";\nAcquire::http::Timeout "30";\n' > "$R/etc/apt/apt.conf.d/99typhon-retries"
 echo typhon > "$R/etc/hostname"
 printf '#!/bin/sh\nexit 101\n' > "$R/usr/sbin/policy-rc.d"; chmod +x "$R/usr/sbin/policy-rc.d"   # no daemons in the chroot
 chroot_do() { chroot "$R" env DEBIAN_FRONTEND=noninteractive LC_ALL=C "$@"; }
