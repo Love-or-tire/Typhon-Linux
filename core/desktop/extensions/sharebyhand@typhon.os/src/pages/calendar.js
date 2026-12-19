@@ -815,7 +815,7 @@ export const CalendarPage = GObject.registerClass({
             event.date === dayKey(day));
         const hint = Date.now() >= (this._savedHereUntil ?? 0)
             ? this._calendars.length ? `e.g. Dinner ${eight}` : `Add event · e.g. Dinner ${eight}`
-            : waiting ? 'Offline · syncs once online' : 'Saved in Isle instead';
+            : waiting ? 'Offline · syncs once online' : 'Saved in Dynamic Island instead';
         // Set only when it changes: St makes the hint's label anew each time.
         if (this._entry.hint_text !== hint)
             this._entry.hint_text = hint;
@@ -929,7 +929,7 @@ export const CalendarPage = GObject.registerClass({
         this._target.visible = this._calendars.length > 0;
         this._renderDayHeader();
         this._syncNoAccounts();
-        this._targetName.text = target ? shortName(target.name) : 'Isle';
+        this._targetName.text = target ? shortName(target.name) : 'Dynamic Island';
         this._targetDot.style = `background-color: ${target?.color || cssColor(target ? SYSTEM_COLOR : OWN_COLOR)};`;
         if (!this._calendars.length && this._picking)
             this._setPicking(false);
@@ -967,7 +967,7 @@ export const CalendarPage = GObject.registerClass({
     _buildTargets() {
         this._targetList.destroy_all_children();
         const chosen = this._targetCalendar?.uid ?? 'isle';
-        const own = {uid: 'isle', name: 'Isle', account: 'On this computer', color: cssColor(OWN_COLOR)};
+        const own = {uid: 'isle', name: 'Dynamic Island', account: 'On this computer', color: cssColor(OWN_COLOR)};
         for (const calendar of [...this._calendars, own])
             this._targetList.add_child(this._targetRow(calendar, calendar.uid === chosen));
     }

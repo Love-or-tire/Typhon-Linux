@@ -17,7 +17,7 @@
       </choices>
       <default>'black'</default>
       <summary>The island's look</summary>
-      <description>black: Isle's own black island. glass: clear glass over what is behind it, blurred, its edge catching the light.</description>
+      <description>black: Dynamic Island's own black island. glass: clear glass over what is behind it, blurred, its edge catching the light.</description>
     </key>
     <key name="open-size" type="s">
       <choices>
@@ -41,7 +41,7 @@
       </choices>
       <default>'system'</default>
       <summary>The island's clock</summary>
-      <description>system: as GNOME's own clock is set. 24h: 20:40. 12h: 8:40 PM, with AM or PM. Every time Isle shows follows it.</description>
+      <description>system: as GNOME's own clock is set. 24h: 20:40. 12h: 8:40 PM, with AM or PM. Every time Dynamic Island shows follows it.</description>
     </key>
     <key name="glass-tint" type="i">
       <range min="0" max="100"/>
@@ -86,8 +86,8 @@
     </key>
     <key name="check-updates" type="b">
       <default>true</default>
-      <summary>Say when a newer Isle is out</summary>
-      <description>Isle asks GitHub for its latest release at most once a day.</description>
+      <summary>Say when a newer Dynamic Island is out</summary>
+      <description>Dynamic Island asks GitHub for its latest release at most once a day.</description>
     </key>
     <key name="update-shown" type="s">
       <default>''</default>
@@ -197,7 +197,7 @@
     <key name="event-calendar" type="s">
       <default>''</default>
       <summary>Where new events go</summary>
-      <description>The desktop calendar (an Evolution Data Server source uid, such as an Online Accounts calendar) the Calendar page and the assistant add events to; "isle" for Isle's own calendar on this computer; empty for the first account's calendar, or Isle's own without one.</description>
+      <description>The desktop calendar (an Evolution Data Server source uid, such as an Online Accounts calendar) the Calendar page and the assistant add events to; "isle" for Dynamic Island's own calendar on this computer; empty for the first account's calendar, or Dynamic Island's own without one.</description>
     </key>
     <key name="world-clocks" type="b">
       <default>true</default>
@@ -212,7 +212,7 @@
     <key name="weather-auto-location" type="b">
       <default>true</default>
       <summary>Use the current location on the Weather page</summary>
-      <description>Requests neighborhood-level location from GNOME only while the Weather page is open. Coordinates are sent to Open-Meteo for forecasts and are not saved by Isle.</description>
+      <description>Requests neighborhood-level location from GNOME only while the Weather page is open. Coordinates are sent to Open-Meteo for forecasts and are not saved by Dynamic Island.</description>
     </key>
     <key name="hidden-pages" type="as">
       <default>[]</default>
@@ -237,17 +237,17 @@
     <key name="agent-alerts-claude" type="b">
       <default>true</default>
       <summary>Answer Claude Code from the island</summary>
-      <description>When on, Isle adds a hook to Claude Code's settings so it hears when Claude needs you or is done; off removes it.</description>
+      <description>When on, Dynamic Island adds a hook to Claude Code's settings so it hears when Claude needs you or is done; off removes it.</description>
     </key>
     <key name="agent-alerts-codex" type="b">
       <default>true</default>
       <summary>Answer Codex from the island</summary>
-      <description>When on, Isle adds hooks to Codex's hooks.json so it hears when Codex needs you or is done; off removes them.</description>
+      <description>When on, Dynamic Island adds hooks to Codex's hooks.json so it hears when Codex needs you or is done; off removes them.</description>
     </key>
     <key name="agents-announced" type="as">
       <default>[]</default>
       <summary>AI agents already told they are connected</summary>
-      <description>Isle says once, the first time, that it connected to each agent.</description>
+      <description>Dynamic Island says once, the first time, that it connected to each agent.</description>
     </key>
     <key name="gnome-banners" type="b">
       <default>false</default>
@@ -263,7 +263,7 @@
       </choices>
       <default>'calendar'</default>
       <summary>What Super+V (GNOME's calendar shortcut) opens</summary>
-      <description>"isle": the island's clipboard history. "calendar": the island's Calendar page. "none": nothing. "gnome" is from before and reads as "calendar". With that page left out of the island, it opens the other one. It is GNOME's own shortcut (Super+V and Super+M), so Isle adds none.</description>
+      <description>"isle": the island's clipboard history. "calendar": the island's Calendar page. "none": nothing. "gnome" is from before and reads as "calendar". With that page left out of the island, it opens the other one. It is GNOME's own shortcut (Super+V and Super+M), so Dynamic Island adds none.</description>
     </key>
     <key name="track-peek" type="b">
       <default>false</default>
@@ -290,7 +290,7 @@
     <key name="focus-dnd-owned" type="b">
       <default>false</default>
       <summary>Internal: Do Not Disturb was turned on by a focus session</summary>
-      <description>Kept across restarts and the lock screen so Isle can turn it off again afterwards.</description>
+      <description>Kept across restarts and the lock screen so Dynamic Island can turn it off again afterwards.</description>
     </key>
     <key name="focus-dnd-declined" type="x">
       <default>-1</default>
@@ -424,7 +424,7 @@
     <key name="bot-color" type="s">
       <default>'cloud'</default>
       <summary>The assistant's colour</summary>
-      <description>One of Isle's colours (cloud, ink, peach, coral, amber, mint, teal, sky, lavender, rose, graphite) or a colour as #rrggbb.</description>
+      <description>One of Dynamic Island's colours (cloud, ink, peach, coral, amber, mint, teal, sky, lavender, rose, graphite) or a colour as #rrggbb.</description>
     </key>
     <key name="bot-glow" type="s">
       <default>'match'</default>

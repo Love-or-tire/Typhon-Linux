@@ -1029,8 +1029,8 @@ export function openSetUp(model, shortcut = 'Super+I') {
 }
 
 // Runs isle-setup-voice ($2…), then says what next ($1); a shell stays open afterwards.
-const SET_UP = 'next="$1"; shift; "$@" && printf "\\nIsle: done. %s\\n" "$next" || ' +
-    'printf "\\nIsle: that did not finish; run isle-setup-voice again.\\n"; exec bash';
+const SET_UP = 'next="$1"; shift; "$@" && printf "\\nDynamic Island: done. %s\\n" "$next" || ' +
+    'printf "\\nDynamic Island: that did not finish; run isle-setup-voice again.\\n"; exec bash';
 
 /** How each AI CLI signs in, run in a terminal (`agy` and `claude` ask on start). */
 const SIGN_IN = {
@@ -1073,7 +1073,7 @@ function inTerminal(argv) {
 
 // Shows `$1` typed at a bash prompt, run only once Enter is pressed (it can be edited first); a shell stays
 // open afterwards. Passed as an argument, the command is never part of the script itself.
-const TYPED_COMMAND = 'printf "\\033[2mIsle: press Enter to run it, edit it first, or Ctrl+C to cancel.\\033[0m\\n"; ' +
+const TYPED_COMMAND = 'printf "\\033[2mDynamic Island: press Enter to run it, edit it first, or Ctrl+C to cancel.\\033[0m\\n"; ' +
     'read -r -e -i "$1" -p "$ " line && eval "$line"; exec bash';
 
 /** Opens a terminal with `command` typed in, waiting for the user to press Enter. */
@@ -1330,7 +1330,7 @@ const ACTIONS = {
     // closed); run, it starts as a systemd unit of its own, which isled follows to its end.
     run: async (action, {decide}) => {
         if (!runnable(action, shellUser()))
-            return failed('Isle refused to start it: it was not the command shown');
+            return failed('Dynamic Island refused to start it: it was not the command shown');
         const answer = await decide(action);
         if (answer === 'unanswered')
             return failed('no answer in time');
