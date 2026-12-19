@@ -21,6 +21,10 @@ install -m 644 "$REPO/core/desktop/chrome/dist/sharebyhand.crx" "$REPO/core/desk
 VER=$(grep -o "version='[^']*'" "$REPO/core/desktop/chrome/dist/updates.xml" | tail -1 | cut -d"'" -f2)
 install -d "$T/etc/opt/chrome/policies/managed"
 rm -rf "$T/usr/share/gnome-shell/extensions/tilingshell@ferrarodomenico.com"
+# AirDrop daemon without the clipboard poller (it mapped a hidden window every 0.5 s on GNOME). Built from core/rust.
+if [ -x "$REPO/core/rust/target/release/typhon-airdrop-byhand" ]; then
+    install -Dm755 "$REPO/core/rust/target/release/typhon-airdrop-byhand" "$T/usr/libexec/typhon/typhon-airdrop-byhand"
+else echo "WARNING: build typhon-airdrop-byhand first (cargo build --release -p typhon-airdrop-byhand in core/rust)" >&2; fi
 sed -i "s/'tilingshell@ferrarodomenico.com', //; s/, 'tilingshell@ferrarodomenico.com'//" "$T"/etc/dconf/db/local.d/10-typhon-desktop
 cat > "$T/etc/opt/chrome/policies/managed/typhon-adblock.json" <<JSON
 {

@@ -50,7 +50,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             enabled: true,
-            auto_clipboard_cam: true,
+            auto_clipboard_cam: false, // GNOME has no data-control: every wl-paste maps a hidden window (flicker, focus steal); off by default
             cam_timeout_secs: 30,
             inbox_dir: home_dir().join("Downloads/AirDrop ByHand"),
             auto_open_images: true,
