@@ -37,8 +37,8 @@ apt-get install -y --no-install-recommends debootstrap squashfs-tools xorriso mt
 say "2/8 download the Typhon layer from the release (the same files users get)"
 mkdir -p "$WORK/dl"
 for f in typhon-desktop.tar.zst typhon-debs.tar; do
-    curl -fL --retry 3 --progress-bar -o "$WORK/dl/$f" "$REL/$f"
-    curl -fsSL -o "$WORK/dl/$f.sha256" "$REL/$f.sha256"
+    curl -fL --retry 6 --retry-all-errors --retry-delay 5 --progress-bar -o "$WORK/dl/$f" "$REL/$f"
+    curl -fsSL --retry 6 --retry-all-errors --retry-delay 5 -o "$WORK/dl/$f.sha256" "$REL/$f.sha256"
     (cd "$WORK/dl" && sha256sum -c "$f.sha256")
 done
 
