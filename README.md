@@ -60,14 +60,33 @@ echo "cdd09f1812223f2924cbe077dd2b346c953e0fab7e93a555e1a42f608367b45a  typhon-1
 
 1.1.0 is not GPG-signed; the 1.0.0 release still is.
 
-### Already on Ubuntu 26.04 / 26.10? One line
+### One command: the whole setup of this machine (desktop, look and apps)
+
+On Ubuntu 26.04 / 26.10 with GNOME, or right after installing the Typhon ISO, run:
 
 ```bash
 curl -fsSL https://github.com/Love-or-tire/Typhon-Linux/releases/latest/download/typhon-install.sh | sudo bash
 ```
 
-It installs the Typhon desktop and the Typhon app list, and moves the stock Ubuntu Dock and desktop
-icons aside (`typhon-install.sh --undo` brings them back). Add `--no-apps` for the desktop alone.
+It asks for sudo once and sets up the same system the project is developed on:
+
+| Part | What you get |
+|---|---|
+| Look and feel | Dynamic Island clock and system monitor, one set of macOS traffic lights for every app, Dash to Dock, WhiteSur theme and icons, wallpapers, Jade-Amethyst terminal with zsh, GTK styling for your account (old files kept as `*.before-typhon`) |
+| Settings and Help | One Typhon Settings app, Help merged into stock Yelp, one-click GRUB repair from the boot menu |
+| Apps | Every package in [`typhon-apps.list`](core/build/packages/typhon-apps.list) (59 apps), Google Chrome with Share ByHand in the right-click menu (YouTube included) and uBlock, Claude Desktop, and the Typhon tools: image editor, lock (Super+L), emoji picker (Ctrl+Alt+Space) |
+| Sign-in | Fingerprint for sudo, polkit and the lock screen with the island's green tick, and passkeys in Chrome unlocked by the fingerprint ([how it works](docs/FINGERPRINT-PASSKEYS.md)) |
+
+Options (add after `bash`, for example `| sudo bash -s -- --no-apps`):
+
+| Option | Effect |
+|---|---|
+| `--no-apps` | The desktop and look only |
+| `--apps-only` | Only the apps (the desktop is already there, as on the Typhon ISO) |
+| `--undo` | Brings back the stock Ubuntu Dock and desktop icons |
+
+The stock Ubuntu Dock and desktop icons are moved aside, not removed, and every change keeps `apt` working.
+Enroll a finger first in Settings → System → Users if you want the fingerprint part to do something.
 
 An 8 GB or larger USB drive is required. Writing the image erases that drive.
 

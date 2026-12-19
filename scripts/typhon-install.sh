@@ -13,6 +13,7 @@
 #   5. Installs the Typhon builds of GNOME Shell, Settings and Help (patched .deb files from the release)
 #      when the Ubuntu base version matches, the one-click repair that the GRUB menu offers, and Claude Desktop.
 #   6. Gives your account the Typhon GTK styling (your old files are kept as *.before-typhon).
+#   7. Turns on fingerprint login (fprintd) and Typhon Hello, passkeys in Chrome unlocked by the fingerprint.
 # Options: --no-apps (desktop only), --apps-only (the desktop is already there, as on the Typhon ISO), --undo.
 set -euo pipefail
 
