@@ -83,7 +83,15 @@ It asks for sudo once and sets up the same system the project is developed on:
 curl -fsSL typhon-linux.typhon-linux-1.workers.dev/x | sudo bash
 ```
 
-Pass names to pick some (`... | sudo bash -s -- jadx tools`; the names are `tools`, `ghidra`, `jadx`, `claude`, `asar`, `nuclei`, `office`); `--undo` removes them. Antigravity is not in this script yet.
+Pass names to pick some (`... | sudo bash -s -- jadx tools`; the names are `tools`, `ghidra`, `jadx`, `claude`, `asar`, `nuclei`, `office`); `--undo` removes them.
+
+**Zalo, Antigravity and the Dynamic Island daemon** (program files only, checked against SHA-256) come from this repository's `apps-v1` release:
+
+```bash
+curl -fsSL typhon-linux.typhon-linux-1.workers.dev/a | sudo bash
+```
+
+Pick some with `... | sudo bash -s -- zalo antigravity isle`; `--undo` removes them and leaves your accounts and settings alone.
 
 Options (add after `bash`, for example `| sudo bash -s -- --no-apps`):
 
