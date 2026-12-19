@@ -88,6 +88,24 @@ printf 'user-db:user\nsystem-db:local\n' > "$R/etc/dconf/profile/user"
 install -Dm644 "$REPO_DIR/core/build/configs/99-typhon-emoji.dconf" "$R/etc/dconf/db/local.d/99-typhon-emoji"
 chroot_do dconf update
 chroot_do pam-auth-update --enable fprintd || true     # fingerprint for sudo, polkit and the lock screen
+
+# isled, the Dynamic Island's background service (GPL-3.0, upstream Isle release mirrored on apps-v1). Without it the
+# island shows a red warning triangle on first boot. Only the daemon is installed, not Isle's own GNOME extension.
+APPS_REL="https://github.com/Love-or-tire/Typhon-Linux/releases/download/apps-v1"
+mkdir -p "$WORK/isle" && curl -fL --retry 3 -o "$WORK/isle/SHA256SUMS" "$APPS_REL/SHA256SUMS" \
+    && curl -fL --retry 3 -o "$WORK/isle/isle.tar.gz" "$APPS_REL/isle-1.8.6-x86_64-linux.tar.gz"
+(cd "$WORK/isle" && grep ' isle-1.8.6-x86_64-linux.tar.gz$' SHA256SUMS | sed 's| isle-1.8.6-x86_64-linux.tar.gz| isle.tar.gz|' | sha256sum -c -)
+tar -xzf "$WORK/isle/isle.tar.gz" -C "$WORK/isle"
+ID="$WORK/isle/isle-1.8.6-x86_64-linux"
+install -m755 "$ID/bin/isled" "$ID/bin/isle-shelf" "$ID/bin/isle-whisper" "$R/usr/local/bin/"
+install -m755 "$ID/scripts/isle-charge-limit" "$R/usr/local/bin/isle-charge-limit"
+install -m755 "$ID/scripts/setup-voice.sh" "$R/usr/local/bin/isle-setup-voice"
+mkdir -p "$R/etc/systemd/user/graphical-session.target.wants" "$R/usr/share/dbus-1/services"
+sed 's|@BINDIR@|/usr/local/bin|' "$ID/data/isled.service" > "$R/etc/systemd/user/isled.service"
+ln -sf ../isled.service "$R/etc/systemd/user/graphical-session.target.wants/isled.service"
+for sv in Daemon ShelfWindow; do
+    sed 's|@BINDIR@|/usr/local/bin|' "$ID/data/io.github.zickrian.isle.$sv.service" > "$R/usr/share/dbus-1/services/io.github.zickrian.isle.$sv.service"
+done
 for u in "${STOCK[@]}"; do rm -rf "$R/usr/share/gnome-shell/extensions/$u"; done
 
 # patched GNOME Shell / Settings / Help: only when the Ubuntu build matches the one they were made on
