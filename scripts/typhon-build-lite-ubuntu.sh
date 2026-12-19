@@ -89,10 +89,12 @@ echo 'LANG=en_US.UTF-8' > "$R/etc/default/locale"
 say "5/8 Typhon layer"
 # desktop tarball, same as the installer does; the stock extensions that fight it are not installed at all
 tar --zstd -xf "$WORK/dl/typhon-desktop.tar.zst" -C "$R" --no-same-owner --exclude=etc/dconf/db/local
+# No Tiling Shell: window layouts live in the green traffic-light button (its own halves and quarters).
+rm -rf "$R/usr/share/gnome-shell/extensions/tilingshell@ferrarodomenico.com"
+sed -i "s/'tilingshell@ferrarodomenico.com', //; s/, 'tilingshell@ferrarodomenico.com'//" "$R"/etc/dconf/db/local.d/10-typhon-desktop
 mkdir -p "$R/etc/dconf/profile"
 printf 'user-db:user\nsystem-db:local\n' > "$R/etc/dconf/profile/user"
 install -Dm644 "$REPO_DIR/core/build/configs/99-typhon-emoji.dconf" "$R/etc/dconf/db/local.d/99-typhon-emoji"
-install -Dm644 "$REPO_DIR/core/build/configs/20-typhon-tiling.dconf" "$R/etc/dconf/db/local.d/20-typhon-tiling"
 chroot_do dconf update
 chroot_do pam-auth-update --enable fprintd || true     # fingerprint for sudo, polkit and the lock screen
 
