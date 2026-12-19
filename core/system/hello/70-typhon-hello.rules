@@ -1,0 +1,3 @@
+# Typhon Hello creates a virtual FIDO security key through /dev/uhid: the person at the machine may use it.
+# (The hidraw node it makes is tagged for the same person by systemd's 60-fido-id / 70-uaccess rules.)
+KERNEL=="uhid", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uhid"

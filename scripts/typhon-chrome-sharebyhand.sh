@@ -16,7 +16,10 @@ install -d -m 755 /usr/share/typhon/chrome
 install -m 644 "$DIST/sharebyhand.crx" "$DIST/updates.xml" /usr/share/typhon/chrome/
 
 # One force-install list for every extension: Chrome takes a policy from one file only.
-python3 - "$POL/typhon-adblock.json" "$ID;file:///usr/share/typhon/chrome/updates.xml" <<'EOF'
+# The version in the query makes Chrome see a new update source and check it at once (it can sit on an old
+# version for hours otherwise); the file scheme ignores the query.
+VER=$(grep -o "version='[^']*'" "$DIST/updates.xml" | tail -1 | cut -d"'" -f2)
+python3 - "$POL/typhon-adblock.json" "$ID;file:///usr/share/typhon/chrome/updates.xml?v=$VER" <<'EOF'
 import json, sys
 path, entry = sys.argv[1], sys.argv[2]
 data = json.load(open(path))

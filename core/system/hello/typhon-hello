@@ -1,0 +1,573 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Typhon Hello: passkeys in Chrome (and any WebAuthn browser) unlocked with the laptop's fingerprint.
+
+Linux browsers have no platform authenticator like Windows Hello, but they all talk to FIDO2 security keys.
+This daemon is one: a virtual USB security key (uhid) that keeps its credentials in this user's home and
+checks the user with fprintd before it signs anything. The browser shows "touch your security key"; the
+finger on the sensor is the touch (and the user verification), and Isle's island shows its usual scan and tick,
+since it follows fprintd.
+
+    typhon-hello              run the authenticator (a user service)
+    typhon-hello --selftest   exercise CTAP2 end to end without a sensor or a device (no root needed)
+"""
+import hashlib
+import json
+import os
+import secrets
+import selectors
+import signal
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+AAGUID = hashlib.sha256(b'typhon-hello').digest()[:16]
+DATA_DIR = os.environ.get('TYPHON_HELLO_DIR') or os.path.join(
+    os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share'), 'typhon-hello')
+UV_TIMEOUT = 30          # seconds the user has to touch the sensor
+UV_TRIES = 3             # wrong fingers before it gives up
+BROADCAST = b'\xff\xff\xff\xff'
+
+
+# ---------------------------------------------------------------- CBOR (just what CTAP2 uses)
+
+def cbor_enc(o):
+    def head(major, n):
+        if n < 24:
+            return bytes([major << 5 | n])
+        if n < 256:
+            return bytes([major << 5 | 24, n])
+        if n < 65536:
+            return bytes([major << 5 | 25]) + struct.pack('>H', n)
+        if n < 2 ** 32:
+            return bytes([major << 5 | 26]) + struct.pack('>I', n)
+        return bytes([major << 5 | 27]) + struct.pack('>Q', n)
+    if o is True:
+        return b'\xf5'
+    if o is False:
+        return b'\xf4'
+    if o is None:
+        return b'\xf6'
+    if isinstance(o, int):
+        return head(0, o) if o >= 0 else head(1, -1 - o)
+    if isinstance(o, (bytes, bytearray)):
+        return head(2, len(o)) + bytes(o)
+    if isinstance(o, str):
+        b = o.encode()
+        return head(3, len(b)) + b
+    if isinstance(o, (list, tuple)):
+        return head(4, len(o)) + b''.join(cbor_enc(x) for x in o)
+    if isinstance(o, dict):
+        # CTAP2 canonical form: keys by encoded length, then bytewise.
+        items = sorted(((cbor_enc(k), cbor_enc(v)) for k, v in o.items()), key=lambda kv: (len(kv[0]), kv[0]))
+        return head(5, len(items)) + b''.join(k + v for k, v in items)
+    raise TypeError(f'cannot encode {type(o)}')
+
+
+def cbor_dec(b):
+    def item(i):
+        ib = b[i]
+        major, ai = ib >> 5, ib & 31
+        i += 1
+        if ai < 24:
+            n = ai
+        elif ai == 24:
+            n = b[i]
+            i += 1
+        elif ai == 25:
+            n = struct.unpack('>H', b[i:i + 2])[0]
+            i += 2
+        elif ai == 26:
+            n = struct.unpack('>I', b[i:i + 4])[0]
+            i += 4
+        elif ai == 27:
+            n = struct.unpack('>Q', b[i:i + 8])[0]
+            i += 8
+        else:
+            raise ValueError('indefinite length')
+        if major == 0:
+            return n, i
+        if major == 1:
+            return -1 - n, i
+        if major == 2:
+            return bytes(b[i:i + n]), i + n
+        if major == 3:
+            return bytes(b[i:i + n]).decode(), i + n
+        if major == 4:
+            out = []
+            for _ in range(n):
+                v, i = item(i)
+                out.append(v)
+            return out, i
+        if major == 5:
+            out = {}
+            for _ in range(n):
+                k, i = item(i)
+                v, i = item(i)
+                out[k] = v
+            return out, i
+        if major == 6:
+            return item(i)
+        return {20: False, 21: True, 22: None}.get(n), i
+    value, end = item(0)
+    return value
+
+
+# ---------------------------------------------------------------- the authenticator itself (CTAP2)
+
+class CtapError(Exception):
+    def __init__(self, code):
+        super().__init__(f'CTAP error 0x{code:02x}')
+        self.code = code
+
+
+ERR_INVALID_COMMAND, ERR_INVALID_CBOR, ERR_MISSING_PARAMETER = 0x01, 0x12, 0x14
+ERR_CREDENTIAL_EXCLUDED, ERR_UNSUPPORTED_ALGORITHM, ERR_OPERATION_DENIED = 0x19, 0x26, 0x27
+ERR_KEEPALIVE_CANCEL, ERR_NO_CREDENTIALS, ERR_USER_ACTION_TIMEOUT = 0x2D, 0x2E, 0x2F
+ERR_PIN_NOT_SET, ERR_NOT_ALLOWED = 0x35, 0x30
+
+
+class Store:
+    """The master key (wraps every credential's private key) and the discoverable credentials, in the user's
+    home with mode 600, as an SSH key would be."""
+
+    def __init__(self, directory):
+        self.dir = directory
+        os.makedirs(directory, mode=0o700, exist_ok=True)
+        os.chmod(directory, 0o700)
+        self._lock = threading.Lock()
+        key_path = os.path.join(directory, 'master.key')
+        if not os.path.exists(key_path):
+            self._write(key_path, secrets.token_bytes(32))
+        with open(key_path, 'rb') as f:
+            self.master = f.read()
+        self.path = os.path.join(directory, 'store.json')
+        self.data = {'counter': 0, 'creds': []}
+        if os.path.exists(self.path):
+            with open(self.path) as f:
+                self.data = json.load(f)
+
+    @staticmethod
+    def _write(path, content):
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path))
+        with os.fdopen(fd, 'wb') as f:
+            f.write(content)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+
+    def save(self):
+        self._write(self.path, json.dumps(self.data, indent=1).encode())
+
+    def next_counter(self):
+        with self._lock:
+            self.data['counter'] += 1
+            self.save()
+            return self.data['counter']
+
+    def wrap(self, private_bytes, rp_hash):
+        nonce = os.urandom(12)
+        return b'TH1' + nonce + AESGCM(self.master).encrypt(nonce, private_bytes, rp_hash)
+
+    def unwrap(self, cred_id, rp_hash):
+        """The private key of a credential made here for this relying party, else None."""
+        if not cred_id.startswith(b'TH1') or len(cred_id) < 3 + 12 + 16 + 32:
+            return None
+        try:
+            return AESGCM(self.master).decrypt(cred_id[3:15], cred_id[15:], rp_hash)
+        except InvalidTag:
+            return None
+
+    def remember(self, entry):
+        with self._lock:
+            self.data['creds'] = [c for c in self.data['creds']
+                                  if not (c['rp'] == entry['rp'] and c['user'] == entry['user'])]
+            self.data['creds'].append(entry)
+            self.save()
+
+    def for_rp(self, rp_id):
+        return sorted((c for c in self.data['creds'] if c['rp'] == rp_id), key=lambda c: -c['created'])
+
+
+class Authenticator:
+    def __init__(self, store, verify_user):
+        self.store = store
+        self.verify_user = verify_user      # verify_user(cancel_event, keepalive) -> bool
+        self._pending = []                  # credentials left for getNextAssertion
+        self._pending_hash = b''
+
+    def handle(self, request, cancel, keepalive):
+        """One CTAPHID_CBOR payload in, the response payload (status byte first) out."""
+        try:
+            if not request:
+                raise CtapError(ERR_INVALID_CBOR)
+            cmd, body = request[0], (cbor_dec(request[1:]) if len(request) > 1 else {})
+            if cmd == 0x04:
+                return b'\x00' + cbor_enc(self.get_info())
+            if cmd == 0x01:
+                return b'\x00' + cbor_enc(self.make_credential(body, cancel, keepalive))
+            if cmd == 0x02:
+                return b'\x00' + cbor_enc(self.get_assertion(body, cancel, keepalive))
+            if cmd == 0x08:
+                return b'\x00' + cbor_enc(self.get_next_assertion())
+            if cmd == 0x0B:                 # authenticatorSelection: a touch
+                self._user(cancel, keepalive)
+                return b'\x00'
+            raise CtapError(ERR_INVALID_COMMAND)
+        except CtapError as e:
+            return bytes([e.code])
+        except (ValueError, KeyError, IndexError, TypeError, struct.error):
+            return bytes([ERR_INVALID_CBOR])
+
+    def get_info(self):
+        return {
+            1: ['FIDO_2_0'],
+            3: AAGUID,
+            4: {'rk': True, 'up': True, 'uv': True, 'plat': False},
+            5: 1200,
+            10: [{'alg': -7, 'type': 'public-key'}],
+        }
+
+    def _user(self, cancel, keepalive):
+        if not self.verify_user(cancel, keepalive):
+            if cancel.is_set():
+                raise CtapError(ERR_KEEPALIVE_CANCEL)
+            raise CtapError(ERR_OPERATION_DENIED)
+
+    @staticmethod
+    def _cose(public):
+        n = public.public_numbers()
+        return {1: 2, 3: -7, -1: 1, -2: n.x.to_bytes(32, 'big'), -3: n.y.to_bytes(32, 'big')}
+
+    def make_credential(self, req, cancel, keepalive):
+        client_hash = req[1]
+        rp, user = req[2], req[3]
+        if not any(p.get('alg') == -7 and p.get('type') == 'public-key' for p in req[4]):
+            raise CtapError(ERR_UNSUPPORTED_ALGORITHM)
+        rp_id = rp['id']
+        rp_hash = hashlib.sha256(rp_id.encode()).digest()
+        options = req.get(7, {})
+        if 8 in req and len(req[8]) == 0:           # a touch to pick this authenticator among several
+            self._user(cancel, keepalive)
+            raise CtapError(ERR_PIN_NOT_SET)
+        for desc in req.get(5, []):
+            if self.store.unwrap(desc.get('id', b''), rp_hash) is not None:
+                self._user(cancel, keepalive)
+                raise CtapError(ERR_CREDENTIAL_EXCLUDED)
+        self._user(cancel, keepalive)
+        key = ec.generate_private_key(ec.SECP256R1())
+        raw = key.private_numbers().private_value.to_bytes(32, 'big')
+        cred_id = self.store.wrap(raw, rp_hash)
+        if options.get('rk'):
+            self.store.remember({'id': cred_id.hex(), 'rp': rp_id, 'user': user['id'].hex(),
+                                 'name': user.get('name', ''), 'display': user.get('displayName', ''),
+                                 'created': int(time.time())})
+        attested = (AAGUID + struct.pack('>H', len(cred_id)) + cred_id + cbor_enc(self._cose(key.public_key())))
+        auth_data = rp_hash + bytes([0x01 | 0x04 | 0x40]) + struct.pack('>I', self.store.next_counter()) + attested
+        return {1: 'none', 2: auth_data, 3: {}}
+
+    def _assertion(self, cred, client_hash, rp_hash, with_user, count=None):
+        key = ec.derive_private_key(int.from_bytes(cred['key'], 'big'), ec.SECP256R1())
+        auth_data = rp_hash + bytes([0x01 | 0x04]) + struct.pack('>I', self.store.next_counter())
+        out = {1: {'id': cred['id'], 'type': 'public-key'}, 2: auth_data,
+               3: key.sign(auth_data + client_hash, ec.ECDSA(hashes.SHA256()))}
+        if with_user and cred.get('user') is not None:
+            out[4] = {'id': cred['user'], 'name': cred.get('name', ''), 'displayName': cred.get('display', '')}
+        if count:
+            out[5] = count
+        return out
+
+    def get_assertion(self, req, cancel, keepalive):
+        rp_id, client_hash = req[1], req[2]
+        rp_hash = hashlib.sha256(rp_id.encode()).digest()
+        if 6 in req and len(req[6]) == 0:
+            self._user(cancel, keepalive)
+            raise CtapError(ERR_PIN_NOT_SET)
+        found = []
+        allow = req.get(3)
+        if allow:
+            for desc in allow:
+                raw = self.store.unwrap(desc.get('id', b''), rp_hash)
+                if raw is not None:
+                    found.append({'id': desc['id'], 'key': raw, 'user': None})
+        else:
+            for c in self.store.for_rp(rp_id):
+                cid = bytes.fromhex(c['id'])
+                raw = self.store.unwrap(cid, rp_hash)
+                if raw is not None:
+                    found.append({'id': cid, 'key': raw, 'user': bytes.fromhex(c['user']),
+                                  'name': c['name'], 'display': c['display']})
+        if not found:
+            raise CtapError(ERR_NO_CREDENTIALS)
+        self._user(cancel, keepalive)
+        first, rest = found[0], found[1:]
+        self._pending, self._pending_hash, self._pending_client = rest, rp_hash, client_hash
+        return self._assertion(first, client_hash, rp_hash, not allow, count=len(found) if len(found) > 1 else None)
+
+    def get_next_assertion(self):
+        if not self._pending:
+            raise CtapError(ERR_NOT_ALLOWED)
+        cred = self._pending.pop(0)
+        return self._assertion(cred, self._pending_client, self._pending_hash, True)
+
+
+# ---------------------------------------------------------------- the fingerprint
+
+def fprintd_verify(cancel, keepalive):
+    """Asks fprintd for the user's finger; true on a match. Isle's island follows fprintd, so it shows the scan
+    and the green tick by itself."""
+    if os.environ.get('TYPHON_HELLO_FAKE_UV') == '1':
+        return True
+    deadline = time.monotonic() + UV_TIMEOUT
+    for _ in range(UV_TRIES):
+        proc = subprocess.Popen(['fprintd-verify'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        try:
+            while proc.poll() is None:
+                if cancel.is_set() or time.monotonic() > deadline:
+                    return False
+                keepalive()
+                time.sleep(0.1)
+            out = proc.stdout.read()
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+        if proc.returncode == 0 and 'verify-match' in out:
+            return True
+        if 'verify-no-match' not in out:
+            return False        # no sensor, no enrolled finger, or fprintd busy: do not loop
+    return False
+
+
+# ---------------------------------------------------------------- CTAPHID framing over a transport
+
+CMD_PING, CMD_MSG, CMD_LOCK, CMD_INIT, CMD_WINK, CMD_CBOR, CMD_CANCEL = 0x01, 0x03, 0x04, 0x06, 0x08, 0x10, 0x11
+CMD_KEEPALIVE, CMD_ERROR = 0x3B, 0x3F
+
+
+class Hid:
+    """CTAPHID on top of `write(64 bytes)`: reassembles messages, answers INIT/PING itself, runs CBOR in a thread."""
+
+    def __init__(self, write, auth):
+        self.write_packet = write
+        self.auth = auth
+        self.channels = {}          # cid -> {'cmd','len','data','seq'}
+        self.next_cid = 1
+        self.cancel = {}            # cid -> Event
+        self._out = threading.Lock()
+        self._busy = threading.Lock()
+
+    def send(self, cid, cmd, data):
+        with self._out:
+            first = cid + bytes([0x80 | cmd]) + struct.pack('>H', len(data)) + data[:57]
+            self.write_packet(first.ljust(64, b'\0'))
+            rest, seq = data[57:], 0
+            while rest:
+                self.write_packet((cid + bytes([seq]) + rest[:59]).ljust(64, b'\0'))
+                rest, seq = rest[59:], seq + 1
+
+    def error(self, cid, code):
+        self.send(cid, CMD_ERROR, bytes([code]))
+
+    def packet(self, p):
+        if len(p) < 7:
+            return
+        cid, b = p[:4], p[4]
+        if b & 0x80:
+            cmd, length = b & 0x7F, struct.unpack('>H', p[5:7])[0]
+            if cmd == CMD_CANCEL:
+                ev = self.cancel.get(cid)
+                if ev:
+                    ev.set()
+                return
+            if cid == BROADCAST and cmd != CMD_INIT:
+                return self.error(cid, 0x0B)
+            self.channels[cid] = {'cmd': cmd, 'len': length, 'data': bytearray(p[7:7 + min(length, 57)]), 'seq': 0}
+        else:
+            ch = self.channels.get(cid)
+            if not ch:
+                return
+            if b != ch['seq']:
+                self.channels.pop(cid, None)
+                return self.error(cid, 0x04)
+            ch['seq'] += 1
+            ch['data'].extend(p[5:5 + min(ch['len'] - len(ch['data']), 59)])
+        ch = self.channels.get(cid)
+        if ch and len(ch['data']) >= ch['len']:
+            del self.channels[cid]
+            self.message(cid, ch['cmd'], bytes(ch['data'][:ch['len']]))
+
+    def message(self, cid, cmd, data):
+        if cmd == CMD_INIT:
+            new = cid
+            if cid == BROADCAST:
+                new = struct.pack('>I', self.next_cid)
+                self.next_cid += 1
+            caps = 0x04 | 0x08          # CBOR, and no U2F (MSG)
+            self.send(cid, CMD_INIT, data[:8] + new + bytes([2, 1, 0, 0, caps]))
+        elif cmd == CMD_PING:
+            self.send(cid, CMD_PING, data)
+        elif cmd in (CMD_WINK, CMD_LOCK):
+            self.send(cid, cmd, b'')
+        elif cmd == CMD_CBOR:
+            threading.Thread(target=self._cbor, args=(cid, data), daemon=True).start()
+        else:
+            self.error(cid, 0x01)
+
+    def _cbor(self, cid, data):
+        if not self._busy.acquire(blocking=False):
+            return self.error(cid, 0x06)        # channel busy
+        ev = self.cancel[cid] = threading.Event()
+        last = [0.0]
+
+        def keepalive():
+            now = time.monotonic()
+            if now - last[0] > 0.1:
+                last[0] = now
+                self.send(cid, CMD_KEEPALIVE, b'\x02')      # waiting for the user
+        try:
+            self.send(cid, CMD_CBOR, self.auth.handle(data, ev, keepalive))
+        finally:
+            self.cancel.pop(cid, None)
+            self._busy.release()
+
+
+# ---------------------------------------------------------------- the uhid device
+
+HID_DESCRIPTOR = bytes([
+    0x06, 0xD0, 0xF1,       # usage page: FIDO alliance
+    0x09, 0x01,             # usage: CTAPHID
+    0xA1, 0x01,             # collection: application
+    0x09, 0x20, 0x15, 0x00, 0x26, 0xFF, 0x00, 0x75, 0x08, 0x95, 0x40, 0x81, 0x02,   # input, 64 bytes
+    0x09, 0x21, 0x15, 0x00, 0x26, 0xFF, 0x00, 0x75, 0x08, 0x95, 0x40, 0x91, 0x02,   # output, 64 bytes
+    0xC0,
+])
+UHID_CREATE2, UHID_DESTROY, UHID_OUTPUT, UHID_GET_REPORT, UHID_GET_REPORT_REPLY, UHID_INPUT2 = 11, 1, 6, 13, 14, 12
+
+
+def run_device(auth):
+    fd = os.open('/dev/uhid', os.O_RDWR | os.O_CLOEXEC)
+    create = (struct.pack('<I', UHID_CREATE2) + b'Typhon Hello'.ljust(128, b'\0') + b'typhon-hello'.ljust(64, b'\0')
+              + b'typhon-hello-0'.ljust(64, b'\0')
+              + struct.pack('<HHIIII', len(HID_DESCRIPTOR), 3, 0x1209, 0x7E11, 1, 0)
+              + HID_DESCRIPTOR.ljust(4096, b'\0'))
+    os.write(fd, create)
+    write_lock = threading.Lock()
+
+    def write(packet):
+        with write_lock:
+            os.write(fd, struct.pack('<IH', UHID_INPUT2, 64) + packet)
+
+    hid = Hid(write, auth)
+    stop = threading.Event()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, lambda *_: stop.set())
+    sel = selectors.DefaultSelector()
+    sel.register(fd, selectors.EVENT_READ)
+    print('typhon-hello: virtual security key ready', flush=True)
+    try:
+        while not stop.is_set():
+            if not sel.select(timeout=0.5):
+                continue
+            ev = os.read(fd, 4380)
+            kind = struct.unpack('<I', ev[:4])[0]
+            if kind == UHID_OUTPUT:
+                size = struct.unpack('<H', ev[4100:4102])[0]
+                report = ev[4:4 + size]
+                hid.packet(report[1:] if size == 65 else report[:64])
+            elif kind == UHID_GET_REPORT:
+                rid = struct.unpack('<I', ev[4:8])[0]
+                os.write(fd, struct.pack('<IIHH', UHID_GET_REPORT_REPLY, rid, 5, 0))   # EIO
+    finally:
+        try:
+            os.write(fd, struct.pack('<I', UHID_DESTROY))
+        finally:
+            os.close(fd)
+
+
+# ---------------------------------------------------------------- self test
+
+def selftest():
+    from cryptography.hazmat.primitives.asymmetric.ec import EllipticCurvePublicNumbers
+    os.environ['TYPHON_HELLO_FAKE_UV'] = '1'
+    with tempfile.TemporaryDirectory() as tmp:
+        store = Store(tmp)
+        auth = Authenticator(store, fprintd_verify)
+        cancel, ka = threading.Event(), lambda: None
+
+        def call(cmd, body=None):
+            r = auth.handle(bytes([cmd]) + (cbor_enc(body) if body is not None else b''), cancel, ka)
+            assert r[0] == 0, f'status 0x{r[0]:02x}'
+            return cbor_dec(r[1:]) if len(r) > 1 else None
+
+        info = call(0x04)
+        assert info[4]['uv'] and info[4]['rk'] and 'FIDO_2_0' in info[1]
+        cdh = hashlib.sha256(b'client data').digest()
+        made = call(0x01, {1: cdh, 2: {'id': 'example.com', 'name': 'Example'},
+                           3: {'id': b'user-1', 'name': 'phuc', 'displayName': 'Phuc'},
+                           4: [{'alg': -7, 'type': 'public-key'}], 7: {'rk': True, 'uv': True}})
+        ad = made[2]
+        assert ad[:32] == hashlib.sha256(b'example.com').digest() and ad[32] & 0x45 == 0x45
+        idlen = struct.unpack('>H', ad[53:55])[0]
+        cred_id, cose = ad[55:55 + idlen], cbor_dec(ad[55 + idlen:])
+        pub = EllipticCurvePublicNumbers(int.from_bytes(cose[-2], 'big'), int.from_bytes(cose[-3], 'big'),
+                                         ec.SECP256R1()).public_key()
+        # discoverable: no allow list
+        got = call(0x02, {1: 'example.com', 2: cdh})
+        assert got[1]['id'] == cred_id and got[4]['id'] == b'user-1'
+        pub.verify(got[3], got[2] + cdh, ec.ECDSA(hashes.SHA256()))
+        # with an allow list
+        got2 = call(0x02, {1: 'example.com', 2: cdh, 3: [{'id': cred_id, 'type': 'public-key'}]})
+        pub.verify(got2[3], got2[2] + cdh, ec.ECDSA(hashes.SHA256()))
+        assert struct.unpack('>I', got2[2][33:37])[0] > struct.unpack('>I', got[2][33:37])[0]
+        # another site cannot use it; an excluded credential is refused
+        r = auth.handle(bytes([0x02]) + cbor_enc({1: 'evil.test', 2: cdh, 3: [{'id': cred_id, 'type': 'public-key'}]}),
+                        cancel, ka)
+        assert r[0] == ERR_NO_CREDENTIALS
+        r = auth.handle(bytes([0x01]) + cbor_enc({1: cdh, 2: {'id': 'example.com'}, 3: {'id': b'u2'},
+                                                  4: [{'alg': -7, 'type': 'public-key'}],
+                                                  5: [{'id': cred_id, 'type': 'public-key'}]}), cancel, ka)
+        assert r[0] == ERR_CREDENTIAL_EXCLUDED
+        r = auth.handle(bytes([0x01]) + cbor_enc({1: cdh, 2: {'id': 'a.test'}, 3: {'id': b'u'},
+                                                  4: [{'alg': -257, 'type': 'public-key'}]}), cancel, ka)
+        assert r[0] == ERR_UNSUPPORTED_ALGORITHM
+        # the store survives a restart
+        again = Authenticator(Store(tmp), fprintd_verify)
+        assert again.handle(bytes([0x02]) + cbor_enc({1: 'example.com', 2: cdh}), cancel, ka)[0] == 0
+        # CTAPHID framing: INIT, then a CBOR message long enough to span packets
+        sent = []
+        hid = Hid(sent.append, auth)
+        hid.packet(BROADCAST + bytes([0x80 | CMD_INIT]) + struct.pack('>H', 8) + b'12345678'.ljust(57, b'\0'))
+        cid = sent[0][15:19]
+        assert sent[0][7:15] == b'12345678' and sent[0][19] == 2
+        sent.clear()
+        big = bytes([0x01]) + cbor_enc({1: cdh, 2: {'id': 'framing.test', 'name': 'x' * 80},
+                                        3: {'id': b'f', 'name': 'y' * 80}, 4: [{'alg': -7, 'type': 'public-key'}]})
+        first = cid + bytes([0x80 | CMD_CBOR]) + struct.pack('>H', len(big)) + big[:57]
+        hid.packet(first.ljust(64, b'\0'))
+        rest, seq = big[57:], 0
+        while rest:
+            hid.packet((cid + bytes([seq]) + rest[:59]).ljust(64, b'\0'))
+            rest, seq = rest[59:], seq + 1
+        for _ in range(100):
+            if sent:
+                break
+            time.sleep(0.05)
+        assert sent and sent[0][:4] == cid and sent[0][4] == 0x80 | CMD_CBOR and sent[0][7] == 0, 'framing'
+    print('selftest ok')
+
+
+def main():
+    if '--selftest' in sys.argv:
+        return selftest()
+    run_device(Authenticator(Store(DATA_DIR), fprintd_verify))
+
+
+if __name__ == '__main__':
+    main()
