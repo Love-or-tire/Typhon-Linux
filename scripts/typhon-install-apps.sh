@@ -1,7 +1,8 @@
 #!/bin/bash
-# Typhon Linux: Zalo, Antigravity and the Dynamic Island daemon, from this project's GitHub release "apps-v1".
-#   curl -fsSL typhon-linux.typhon-linux-1.workers.dev/a | sudo bash            (all three)
-#   ... | sudo bash -s -- zalo antigravity isle                                  (pick some)
+# Typhon Linux, everything else in one command: Zalo, Antigravity, the Dynamic Island daemon (release "apps-v1"),
+# then the apt tools and the other apps (Ghidra, jadx, Claude Code, asar, nuclei, Typhon Office) via typhon-install-extras.sh.
+#   curl -fsSL typhon-linux.typhon-linux-1.workers.dev/a | sudo bash            (everything)
+#   ... | sudo bash -s -- zalo antigravity isle extras                              (pick some)
 #   sudo bash typhon-install-apps.sh --undo
 # Every download is checked against SHA256SUMS before anything is unpacked. Nothing of yours is uploaded.
 set -euo pipefail
@@ -19,7 +20,7 @@ if [[ ${1:-} == --undo ]]; then
     echo "removed (your Zalo and Antigravity data in ~/.config is untouched)"; exit 0
 fi
 
-want=("$@"); (( ${#want[@]} )) || want=(zalo antigravity isle)
+want=("$@"); (( ${#want[@]} )) || want=(zalo antigravity isle extras)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
 command -v zstd >/dev/null || apt-get install -y zstd >/dev/null
 curl -fsSL "$BASE/SHA256SUMS" -o SHA256SUMS
@@ -76,7 +77,10 @@ EOF
             sed 's|@BINDIR@|/usr/local/bin|' $d/data/io.github.zickrian.isle.$s.service > /usr/share/dbus-1/services/io.github.zickrian.isle.$s.service
         done
         systemctl --global enable isled.service >/dev/null 2>&1 || true ;;
-    *) echo "unknown app: $app (zalo, antigravity, isle)" >&2; exit 1 ;;
+    extras)
+        say "apt tools and the other apps"
+        curl -fsSL "https://github.com/$REPO/releases/latest/download/typhon-install-extras.sh" | bash ;;
+    *) echo "unknown app: $app (zalo, antigravity, isle, extras)" >&2; exit 1 ;;
     esac
 done
 echo; echo "ALL DONE"
