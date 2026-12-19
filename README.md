@@ -8,7 +8,7 @@
 
 <p align="center">
   <b><a href="https://typhon-linux.typhon-linux-1.workers.dev/">&rarr; Download the ISO as one file &larr;</a></b><br>
-  <sub>ISO 1.76 GiB &middot; AMD64 &middot; one resumable file &middot; free, no account &middot; served by Cloudflare &middot; <a href="https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.1.0">release notes on GitHub</a></sub>
+  <sub>ISO 1.76 GiB &middot; AMD64 &middot; one resumable file &middot; free, no account &middot; served by Cloudflare &middot; <a href="https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.1.1">release notes on GitHub</a></sub>
 </p>
 
 **Typhon Linux** is an early-stage desktop Linux OS project working toward a **Rust-based system core**. The goal is to make Linux more approachable for everyday users with familiar desktop workflows, one-click app management, and built-in recovery tools.
@@ -19,30 +19,30 @@ This repository is the community development home for Typhon Linux, alongside it
 
 [![Discord](https://img.shields.io/badge/Discord-Typhon%20Linux-5865F2?logo=discord&logoColor=white)](https://discord.gg/gByYt5QZF4)
 [![Contributions welcome](https://img.shields.io/badge/Contributions-welcome-brightgreen)](CONTRIBUTING.md)
-[![Release](https://img.shields.io/badge/Release-v1.1.0-crimson)](https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.1.0)
+[![Release](https://img.shields.io/badge/Release-v1.1.1-crimson)](https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.1.1)
 [![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 
 ---
 
-## ⬇ Download 1.1.0
+## ⬇ Download 1.1.1 (light)
 
 ### [**▶ Download the ISO (one file) &rarr;**](https://typhon-linux.typhon-linux-1.workers.dev/)
 
-1.1.0 is the 1.0.0 system with the whole Typhon desktop built in: the Dynamic Island in place of the
+1.1.1 (light) is the 1.0.0 system with the whole Typhon desktop built in: the Dynamic Island in place of the
 clock, macOS window buttons for every app, Dash to Dock, Share ByHand from the right-click menu,
 the WhiteSur theme and Vietnamese typing (Unikey) ready.
 
 **New in 1.1.1** (desktop installer and the light ISO): fingerprint for sudo, the lock screen and polkit with the island's green tick;
 passkeys in Chrome unlocked by the fingerprint (Typhon Hello, see [docs/FINGERPRINT-PASSKEYS.md](docs/FINGERPRINT-PASSKEYS.md));
-notifications over full-screen video come down whole while the top bar stays up; Share ByHand in YouTube's right-click menu.
+the Dynamic Island daemon ships in the ISO (no warning triangle on first boot); the green traffic-light button does the window tiling itself, so Tiling Shell is gone; notifications over full-screen video come down whole while the top bar stays up; Share ByHand in YouTube's right-click menu.
 
-The ISO is too big for a GitHub release asset (2 GiB cap), so it lives on Cloudflare as one file; the [Releases page](https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.1.0) has the notes, `SHA256SUMS` and the desktop installer.
+The ISO is too big for a GitHub release asset (2 GiB cap), so it lives on Cloudflare as one file; the [Releases page](https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.1.1) has the notes, `SHA256SUMS` and the desktop installer.
 
 | Route | What you get |
 |---|---|
 | [**Download page**](https://typhon-linux.typhon-linux-1.workers.dev/) | The whole 1.76 GiB ISO as one resumable download |
 | [Direct link](https://typhon-linux.typhon-linux-1.workers.dev/iso) | The same file, for `curl -C -`, `wget -c` or a download manager |
-| [Releases page](https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.1.0) | Release notes, `SHA256SUMS`, the one-line desktop installer |
+| [Releases page](https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.1.1) | Release notes, `SHA256SUMS`, the one-line desktop installer |
 | [USB installer page](https://love-or-tire.github.io/Typhon-Linux/install.html) | Guided one-line scripts for Windows and Linux/macOS |
 
 ```
@@ -58,7 +58,7 @@ curl -fL -C - -o typhon-1.1.1-lite-amd64.iso https://typhon-linux.typhon-linux-1
 echo "818479b063f6a076199e5d1dabe6d844b5c0adf7173317f63967d9de65e8d714  typhon-1.1.1-lite-amd64.iso" | sha256sum -c
 ```
 
-1.1.0 is not GPG-signed; the 1.0.0 release still is.
+1.1.1 is not GPG-signed; the 1.0.0 release still is.
 
 ### One command: the whole setup of this machine (desktop, look and apps)
 
