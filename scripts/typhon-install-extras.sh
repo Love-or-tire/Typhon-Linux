@@ -107,7 +107,7 @@ EOF
         rm -rf /opt/typhon-office "$W/src"; mkdir -p "$W/src" /opt/typhon-office
         curl -fsSL "https://github.com/$REPO/archive/refs/heads/main.tar.gz" | tar -xz -C "$W/src" --strip-components=1 "Typhon-Linux-main/apps/typhon-office"
         cp -a "$W/src/apps/typhon-office/." /opt/typhon-office/
-        (cd /opt/typhon-office && npm install --omit=dev --no-audit --no-fund)
+        (cd /opt/typhon-office && for t in 1 2 3; do npm ci --omit=dev --no-audit --no-fund --fetch-timeout=120000 --fetch-retries=5 && break || { echo "npm failed, retry $t"; sleep 5; }; done; test -x node_modules/.bin/electron)
         for a in word:Word excel:Excel powerpoint:PowerPoint; do
             id=${a%%:*}; nm=${a##*:}
             cat > "/usr/share/applications/typhon-$id.desktop" <<EOF
