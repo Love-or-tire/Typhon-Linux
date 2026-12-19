@@ -40,6 +40,7 @@ install -Dm644 "$H/typhon-hello.service" "$T/etc/systemd/user/typhon-hello.servi
 install -d "$T/etc/systemd/user/default.target.wants" "$T/etc/modules-load.d"
 ln -sf ../typhon-hello.service "$T/etc/systemd/user/default.target.wants/typhon-hello.service"
 echo uhid > "$T/etc/modules-load.d/typhon-hello.conf"
+for t in typhon-image-edit typhon-lock typhon-settings; do install -Dm755 "$REPO/apps/typhon-tools/$t" "$T/usr/local/bin/$t"; done
 install -Dm755 "$REPO/scripts/typhon-fingerprint.sh" "$T/usr/libexec/typhon/fingerprint-setup"
 
 NEW=$OUT/typhon-desktop.tar.zst

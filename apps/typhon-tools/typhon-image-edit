@@ -1,0 +1,291 @@
+#!/usr/bin/env python3
+"""
+Typhon Quick Image Editor (GTK4 + Libadwaita + Pillow)
+Supports Rotate, Flip, Brightness, Contrast, Crop, Resize, Undo/Reset, Save & Save As.
+"""
+import io
+import os
+import sys
+
+import gi
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Gtk
+from PIL import Image, ImageEnhance, ImageOps
+
+
+def pil_to_texture(img: Image.Image) -> Gdk.Texture:
+    rgb = img.convert("RGBA")
+    data = rgb.tobytes()
+    gbytes = GLib.Bytes.new(data)
+    return Gdk.MemoryTexture.new(
+        rgb.width,
+        rgb.height,
+        Gdk.MemoryFormat.R8G8B8A8,
+        gbytes,
+        rgb.width * 4,
+    )
+
+
+class TyphonImageEditor(Adw.ApplicationWindow):
+    def __init__(self, app, image_path: str):
+        super().__init__(application=app, title="Typhon Image Editor")
+        self.set_default_size(1040, 720)
+        self.image_path = os.path.abspath(image_path)
+        self.orig_img = ImageOps.exif_transpose(Image.open(self.image_path)).convert("RGBA")
+        self.base_img = self.orig_img.copy()
+        self.history = []
+        self.brightness = 1.0
+        self.contrast = 1.0
+
+        self._build_ui()
+        self._refresh_preview()
+
+    def _build_ui(self):
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.set_content(root)
+
+        header = Adw.HeaderBar()
+        title_widget = Adw.WindowTitle(
+            title=os.path.basename(self.image_path),
+            subtitle=f"{self.base_img.width} × {self.base_img.height} px",
+        )
+        self.title_widget = title_widget
+        header.set_title_widget(title_widget)
+
+        btn_undo = Gtk.Button(label="Hoàn tác", icon_name="edit-undo-symbolic")
+        btn_undo.connect("clicked", self._on_undo)
+        header.pack_start(btn_undo)
+
+        btn_reset = Gtk.Button(label="Đặt lại")
+        btn_reset.connect("clicked", self._on_reset)
+        header.pack_start(btn_reset)
+
+        btn_save_as = Gtk.Button(label="Lưu bản mới…")
+        btn_save_as.connect("clicked", self._on_save_as)
+        header.pack_end(btn_save_as)
+
+        btn_save = Gtk.Button(label="Lưu")
+        btn_save.add_css_class("suggested-action")
+        btn_save.connect("clicked", self._on_save)
+        header.pack_end(btn_save)
+
+        root.append(header)
+
+        main_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, vexpand=True)
+        root.append(main_box)
+
+        # Canvas preview
+        scrolled = Gtk.ScrolledWindow(hexpand=True, vexpand=True)
+        self.picture = Gtk.Picture(can_shrink=True)
+        self.picture.set_content_fit(Gtk.ContentFit.CONTAIN)
+        self.picture.set_margin_top(16)
+        self.picture.set_margin_bottom(16)
+        self.picture.set_margin_start(16)
+        self.picture.set_margin_end(16)
+        scrolled.set_child(self.picture)
+        main_box.append(scrolled)
+
+        # Sidebar tools
+        sidebar = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL,
+            spacing=12,
+            margin_top=14,
+            margin_bottom=14,
+            margin_start=14,
+            margin_end=14,
+        )
+        sidebar.set_size_request(280, -1)
+        main_box.append(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL))
+        main_box.append(sidebar)
+
+        # Transform group
+        sidebar.append(self._section_label("Xoay & Lật"))
+        tx_grid = Gtk.Grid(column_spacing=8, row_spacing=8, column_homogeneous=True)
+        for col, row, lbl, fn in [
+            (0, 0, "⟲ Xoay trái 90°", lambda: self._apply_transform(lambda im: im.transpose(Image.Transpose.ROTATE_90))),
+            (1, 0, "⟳ Xoay phải 90°", lambda: self._apply_transform(lambda im: im.transpose(Image.Transpose.ROTATE_270))),
+            (0, 1, "⇄ Lật ngang", lambda: self._apply_transform(lambda im: im.transpose(Image.Transpose.FLIP_LEFT_RIGHT))),
+            (1, 1, "⇅ Lật dọc", lambda: self._apply_transform(lambda im: im.transpose(Image.Transpose.FLIP_TOP_BOTTOM))),
+        ]:
+            b = Gtk.Button(label=lbl)
+            b.connect("clicked", lambda _btn, f=fn: f())
+            tx_grid.attach(b, col, row, 1, 1)
+        sidebar.append(tx_grid)
+
+        # Tone adjustments
+        sidebar.append(Gtk.Separator())
+        sidebar.append(self._section_label("Ánh sáng & Tương phản"))
+
+        sidebar.append(Gtk.Label(label="Độ sáng", xalign=0))
+        self.bright_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.3, 1.8, 0.05)
+        self.bright_scale.set_value(1.0)
+        self.bright_scale.connect("value-changed", self._on_tone_changed)
+        sidebar.append(self.bright_scale)
+
+        sidebar.append(Gtk.Label(label="Độ tương phản", xalign=0))
+        self.contrast_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.3, 1.8, 0.05)
+        self.contrast_scale.set_value(1.0)
+        self.contrast_scale.connect("value-changed", self._on_tone_changed)
+        sidebar.append(self.contrast_scale)
+
+        # Resize
+        sidebar.append(Gtk.Separator())
+        sidebar.append(self._section_label("Đổi kích thước (px)"))
+        sz_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self.spin_w = Gtk.SpinButton.new_with_range(16, 16000, 10)
+        self.spin_h = Gtk.SpinButton.new_with_range(16, 16000, 10)
+        self.spin_w.set_value(self.base_img.width)
+        self.spin_h.set_value(self.base_img.height)
+        self.chk_ratio = Gtk.CheckButton(label="Giữ tỷ lệ", active=True)
+        sz_row.append(self.spin_w)
+        sz_row.append(Gtk.Label(label="×"))
+        sz_row.append(self.spin_h)
+        sidebar.append(sz_row)
+        sidebar.append(self.chk_ratio)
+        btn_resize = Gtk.Button(label="Áp dụng kích thước")
+        btn_resize.connect("clicked", self._on_resize)
+        sidebar.append(btn_resize)
+
+        # Quick Crop
+        sidebar.append(Gtk.Separator())
+        sidebar.append(self._section_label("Cắt nhanh theo tỷ lệ"))
+        crop_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6, homogeneous=True)
+        for lbl, ratio in [("1:1", (1, 1)), ("16:9", (16, 9)), ("4:3", (4, 3))]:
+            b = Gtk.Button(label=lbl)
+            b.connect("clicked", lambda _btn, r=ratio: self._crop_center_ratio(r[0], r[1]))
+            crop_row.append(b)
+        sidebar.append(crop_row)
+
+        self.status_label = Gtk.Label(label="Sẵn sàng", xalign=0, margin_top=12)
+        self.status_label.add_css_class("dim-label")
+        sidebar.append(self.status_label)
+
+    def _section_label(self, text: str) -> Gtk.Label:
+        lbl = Gtk.Label(label=text, xalign=0)
+        lbl.add_css_class("heading")
+        return lbl
+
+    def _push_history(self):
+        self.history.append((self.base_img.copy(), self.brightness, self.contrast))
+        if len(self.history) > 20:
+            self.history.pop(0)
+
+    def _composed_image(self) -> Image.Image:
+        img = self.base_img
+        if abs(self.brightness - 1.0) > 0.01:
+            img = ImageEnhance.Brightness(img).enhance(self.brightness)
+        if abs(self.contrast - 1.0) > 0.01:
+            img = ImageEnhance.Contrast(img).enhance(self.contrast)
+        return img
+
+    def _refresh_preview(self):
+        img = self._composed_image()
+        self.picture.set_paintable(pil_to_texture(img))
+        self.title_widget.set_subtitle(f"{img.width} × {img.height} px")
+        self.spin_w.set_value(img.width)
+        self.spin_h.set_value(img.height)
+
+    def _apply_transform(self, fn):
+        self._push_history()
+        self.base_img = fn(self.base_img)
+        self._refresh_preview()
+
+    def _on_tone_changed(self, _scale):
+        self.brightness = self.bright_scale.get_value()
+        self.contrast = self.contrast_scale.get_value()
+        self._refresh_preview()
+
+    def _on_resize(self, _btn):
+        new_w = int(self.spin_w.get_value())
+        new_h = int(self.spin_h.get_value())
+        if self.chk_ratio.get_active() and self.base_img.width > 0:
+            new_h = max(1, int(round(new_w * self.base_img.height / self.base_img.width)))
+        self._push_history()
+        self.base_img = self.base_img.resize((new_w, new_h), Image.Resampling.LANCZOS)
+        self._refresh_preview()
+        self.status_label.set_text(f"Đã đổi kích thước: {new_w}×{new_h}")
+
+    def _crop_center_ratio(self, rw: int, rh: int):
+        w, h = self.base_img.size
+        target_ratio = rw / rh
+        cur_ratio = w / h
+        if cur_ratio > target_ratio:
+            nw = int(h * target_ratio)
+            nh = h
+        else:
+            nw = w
+            nh = int(w / target_ratio)
+        left = (w - nw) // 2
+        top = (h - nh) // 2
+        self._push_history()
+        self.base_img = self.base_img.crop((left, top, left + nw, top + nh))
+        self._refresh_preview()
+        self.status_label.set_text(f"Đã cắt tỷ lệ {rw}:{rh} ({nw}×{nh})")
+
+    def _on_undo(self, _btn):
+        if not self.history:
+            return
+        self.base_img, self.brightness, self.contrast = self.history.pop()
+        self.bright_scale.set_value(self.brightness)
+        self.contrast_scale.set_value(self.contrast)
+        self._refresh_preview()
+        self.status_label.set_text("Đã hoàn tác")
+
+    def _on_reset(self, _btn):
+        self._push_history()
+        self.base_img = self.orig_img.copy()
+        self.brightness = 1.0
+        self.contrast = 1.0
+        self.bright_scale.set_value(1.0)
+        self.contrast_scale.set_value(1.0)
+        self._refresh_preview()
+        self.status_label.set_text("Đã khôi phục ảnh gốc")
+
+    def _save_to_path(self, dest_path: str):
+        img = self._composed_image()
+        ext = os.path.splitext(dest_path)[1].lower()
+        if ext in (".jpg", ".jpeg", ".bmp"):
+            img = img.convert("RGB")
+        img.save(dest_path, quality=95)
+        self.image_path = dest_path
+        self.title_widget.set_title(os.path.basename(dest_path))
+        self.status_label.set_text(f"Đã lưu: {os.path.basename(dest_path)}")
+
+    def _on_save(self, _btn):
+        self._save_to_path(self.image_path)
+
+    def _on_save_as(self, _btn):
+        dialog = Gtk.FileDialog(title="Lưu ảnh thành…")
+        dialog.set_initial_name(os.path.basename(self.image_path))
+        dialog.save(self, None, self._on_save_as_done)
+
+    def _on_save_as_done(self, dialog, result):
+        try:
+            gfile = dialog.save_finish(result)
+            if gfile and gfile.get_path():
+                self._save_to_path(gfile.get_path())
+        except GLib.Error:
+            pass
+
+
+class EditorApp(Adw.Application):
+    def __init__(self, image_path: str):
+        super().__init__(application_id="io.typhon.ImageEditor")
+        self.image_path = image_path
+
+    def do_activate(self):
+        win = TyphonImageEditor(self, self.image_path)
+        win.present()
+
+
+def main():
+    if len(sys.argv) < 2 or not os.path.isfile(sys.argv[1]):
+        print("Usage: typhon-image-edit <image-file>", file=sys.stderr)
+        return 1
+    app = EditorApp(sys.argv[1])
+    return app.run(None)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
