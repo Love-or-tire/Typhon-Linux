@@ -65,7 +65,7 @@ echo "cdd09f1812223f2924cbe077dd2b346c953e0fab7e93a555e1a42f608367b45a  typhon-1
 On Ubuntu 26.04 / 26.10 with GNOME, or right after installing the Typhon ISO, run:
 
 ```bash
-curl -fsSL https://github.com/Love-or-tire/Typhon-Linux/releases/latest/download/typhon-install.sh | sudo bash
+curl -fsSL typhon-linux.typhon-linux-1.workers.dev/i | sudo bash
 ```
 
 It asks for sudo once and sets up the same system the project is developed on:
@@ -77,13 +77,13 @@ It asks for sudo once and sets up the same system the project is developed on:
 | Apps | Every package in [`typhon-apps.list`](core/build/packages/typhon-apps.list) (59 apps), Google Chrome with Share ByHand in the right-click menu (YouTube included) and uBlock, Claude Desktop, and the Typhon tools: image editor, lock (Super+L), emoji picker (Ctrl+Alt+Space) |
 | Sign-in | Fingerprint for sudo, polkit and the lock screen with the island's green tick, and passkeys in Chrome unlocked by the fingerprint ([how it works](docs/FINGERPRINT-PASSKEYS.md)) |
 
-**Big apps, fetched from their official releases** (not stored in this repo): Ghidra and jadx, each checked against the SHA-256 GitHub publishes.
+**Extra apps, fetched from their official sources** (nothing of yours is uploaded, only the recipes): command-line tools (`typhon-tools.list`), Ghidra and jadx (SHA-256 checked), Claude Code, asar, nuclei, and Typhon Office (Electron).
 
 ```bash
-curl -fsSL https://github.com/Love-or-tire/Typhon-Linux/releases/latest/download/typhon-install-extras.sh | sudo bash
+curl -fsSL typhon-linux.typhon-linux-1.workers.dev/x | sudo bash
 ```
 
-Pass names to pick one (`... | sudo bash -s -- jadx`); `--undo` removes them. Isle's own daemons and Antigravity are not in this script yet.
+Pass names to pick some (`... | sudo bash -s -- jadx tools`; the names are `tools`, `ghidra`, `jadx`, `claude`, `asar`, `nuclei`, `office`); `--undo` removes them. Antigravity is not in this script yet.
 
 Options (add after `bash`, for example `| sudo bash -s -- --no-apps`):
 
