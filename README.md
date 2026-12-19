@@ -77,6 +77,14 @@ It asks for sudo once and sets up the same system the project is developed on:
 | Apps | Every package in [`typhon-apps.list`](core/build/packages/typhon-apps.list) (59 apps), Google Chrome with Share ByHand in the right-click menu (YouTube included) and uBlock, Claude Desktop, and the Typhon tools: image editor, lock (Super+L), emoji picker (Ctrl+Alt+Space) |
 | Sign-in | Fingerprint for sudo, polkit and the lock screen with the island's green tick, and passkeys in Chrome unlocked by the fingerprint ([how it works](docs/FINGERPRINT-PASSKEYS.md)) |
 
+**Big apps, fetched from their official releases** (not stored in this repo): Ghidra and jadx, each checked against the SHA-256 GitHub publishes.
+
+```bash
+curl -fsSL https://github.com/Love-or-tire/Typhon-Linux/releases/latest/download/typhon-install-extras.sh | sudo bash
+```
+
+Pass names to pick one (`... | sudo bash -s -- jadx`); `--undo` removes them. Isle's own daemons and Antigravity are not in this script yet.
+
 Options (add after `bash`, for example `| sudo bash -s -- --no-apps`):
 
 | Option | Effect |
