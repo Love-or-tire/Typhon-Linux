@@ -74,8 +74,26 @@ class SystemStats {
         };
     }
 
+    _readDaemon() {
+        const raw = readText('/dev/shm/typhon-sysmon.json');
+        if (!raw)
+            return null;
+        try {
+            const d = JSON.parse(raw);
+            if (!d || typeof d.ts_ms !== 'number' || Math.abs(Date.now() - d.ts_ms) > 5000)
+                return null;
+            return {
+                cpu: typeof d.cpu === 'number' ? d.cpu : null,
+                memory: typeof d.ram === 'number' ? d.ram : null,
+                temperature: typeof d.temp === 'number' ? d.temp : null,
+            };
+        } catch {
+            return null;
+        }
+    }
+
     _tick() {
-        this.state = {cpu: this._cpu(), memory: this._memory(), temperature: this._temperature()};
+        this.state = this._readDaemon() ?? {cpu: this._cpu(), memory: this._memory(), temperature: this._temperature()};
         for (const listener of this._listeners) {
             try {
                 listener(this.state);

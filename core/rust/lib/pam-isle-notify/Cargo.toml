@@ -1,0 +1,16 @@
+[package]
+name = "pam-isle-notify"
+version = "0.1.0"
+edition = "2021"
+description = "Panic-free PAM notification module for Isle Dynamic Island"
+
+[lib]
+crate-type = ["cdylib"]
+
+[workspace]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true

@@ -1,3 +1,4 @@
-# Typhon Hello creates a virtual FIDO security key through /dev/uhid: the person at the machine may use it.
-# (The hidraw node it makes is tagged for the same person by systemd's 60-fido-id / 70-uaccess rules.)
+# Typhon Hello creates a virtual FIDO2/CTAP2 security key through /dev/uhid for all browsers
+# (Chrome, Chromium, Firefox, Brave, Edge, Vivaldi, Electron) on this machine.
 KERNEL=="uhid", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uhid"
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{name}=="Typhon Hello", TAG+="uaccess", ENV{ID_SECURITY_TOKEN}="1", ENV{ID_FIDO_TOKEN}="1"

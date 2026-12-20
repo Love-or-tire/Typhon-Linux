@@ -3,7 +3,7 @@ Description=Typhon Hello: passkeys unlocked with the fingerprint (virtual FIDO2 
 Documentation=file:///usr/local/bin/typhon-hello
 
 [Service]
-ExecStart=/usr/bin/python3 -I /usr/local/bin/typhon-hello
+ExecStart=/usr/local/bin/typhon-hello
 # The device node's permission arrives when the session becomes active: try again until it does.
 Restart=always
 RestartSec=3

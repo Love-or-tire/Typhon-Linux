@@ -884,7 +884,7 @@ export class Controller {
                 onRead: () => notifications.acknowledge(notification),
                 // Taken back by its app: it goes from the island too.
                 onWithdrawn: key => !this._destroying && this._withdrawAlert(key),
-            }, this._sharing));
+            }, false));
         });
         notifications.connect('dnd-changed', () => this._setCompact('doNotDisturb', notifications.dnd));
         notifications.connect('changed', () => this._syncUnseen());
@@ -2715,7 +2715,7 @@ export class Controller {
         // What waited may have been read, withdrawn or become private meanwhile.
         while (this._queue.length) {
             const queued = this._queue.shift();
-            const alert = queued.fresh ? queued.fresh(this._sharing) : queued;
+            const alert = queued.fresh ? queued.fresh(false) : queued;
             if (alert) {
                 this._showAlert(alert);
                 return;
@@ -2809,7 +2809,7 @@ export class Controller {
         this._shelf.sharing = this._sharing;
         this._expanded.pageNamed('notifications').sharing = this._sharing;
         // A message on screen as sharing starts loses its text at once; one gone meanwhile goes.
-        const redone = this._alert?.fresh?.(this._sharing);
+        const redone = this._alert?.fresh?.(false);
         if (this._alert?.fresh && !redone)
             this._dismissAlert(true);
         else if (redone && redone !== this._alert)

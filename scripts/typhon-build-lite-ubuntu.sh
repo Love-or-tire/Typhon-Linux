@@ -150,9 +150,14 @@ done
 (( ${#want[@]} )) && chroot_do apt-get install -y --allow-downgrades "${want[@]}"
 rm -rf "$R/tmp/debs"
 
-# one-click repair from the GRUB menu and CLI (typhon-help / typhon-repair)
+# one-click repair from the GRUB menu and CLI (Rust typhon-help / typhon-repair)
 REPAIR=$REPO_DIR/core/system/repair
-install -Dm755 "$REPAIR/typhon-help" "$R/usr/local/bin/typhon-help"
+RUST_HELP=$REPO_DIR/core/rust/services/typhon-help/target/release/typhon-help
+if [[ -x "$RUST_HELP" ]]; then
+    install -Dm755 "$RUST_HELP" "$R/usr/local/bin/typhon-help"
+else
+    install -Dm755 "$REPAIR/typhon-help" "$R/usr/local/bin/typhon-help"
+fi
 ln -sf /usr/local/bin/typhon-help "$R/usr/local/bin/typhon-repair"
 install -Dm755 "$REPAIR/typhon-boot-repair" "$R/usr/libexec/typhon/boot-repair"
 install -Dm755 "$REPAIR/42_typhon" "$R/etc/grub.d/42_typhon"
@@ -162,6 +167,18 @@ install -Dm644 "$REPAIR/io.typhon.help.boot-repair.policy" "$R/usr/share/polkit-
 mkdir -p "$R/etc/systemd/system/multi-user.target.wants" "$R/etc/systemd/system/typhon-boot-repair.target.wants"
 ln -sf /etc/systemd/system/typhon-boot-repair.service "$R/etc/systemd/system/multi-user.target.wants/typhon-boot-repair.service"
 ln -sf /etc/systemd/system/typhon-boot-repair.service "$R/etc/systemd/system/typhon-boot-repair.target.wants/typhon-boot-repair.service"
+
+# macOS-grade kernel power saving & Rust macos-power-daemon
+POWER=$REPO_DIR/core/system/power
+install -Dm644 "$POWER/99-typhon-powersave.conf" "$R/etc/sysctl.d/99-typhon-powersave.conf"
+install -Dm644 "$POWER/typhon-power.conf" "$R/etc/modprobe.d/typhon-power.conf"
+install -Dm644 "$POWER/80-typhon-power.rules" "$R/etc/udev/rules.d/80-typhon-power.rules"
+RUST_POWERD=$REPO_DIR/core/rust/target/release/macos-power-daemon
+if [[ -x "$RUST_POWERD" ]]; then
+    install -Dm755 "$RUST_POWERD" "$R/usr/local/bin/macos-power-daemon"
+    install -Dm644 "$POWER/macos-power-daemon.service" "$R/etc/systemd/system/macos-power-daemon.service"
+    ln -sf /etc/systemd/system/macos-power-daemon.service "$R/etc/systemd/system/multi-user.target.wants/macos-power-daemon.service"
+fi
 
 # the one short command that brings every app, Electron suite and developer tool
 install -Dm755 /dev/stdin "$R/usr/local/bin/typhon-install" <<'EOS'
@@ -212,6 +229,8 @@ fi
 chroot_do update-initramfs -u -k all
 
 say "6/8 clean up"
+chroot_do apt-get purge -y info texinfo 2>/dev/null || true
+rm -f "$R/usr/share/applications/info.desktop"
 chroot_do apt-get clean
 rm -rf "$R"/var/lib/apt/lists/* "$R"/tmp/* "$R"/var/tmp/* "$R/usr/sbin/policy-rc.d"
 : > "$R/etc/machine-id"; rm -f "$R/var/lib/dbus/machine-id"

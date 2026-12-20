@@ -35,17 +35,20 @@ enum Commands {
     /// Check for and apply system updates
     Update,
 
-    /// Run system diagnostics
+    /// Run system diagnostics (typhon-help --check)
     Doctor,
 
-    /// Fix system issues
+    /// Fix system issues (typhon-help --auto)
     Fix {
         #[arg(value_parser = ["repair", "cleanup", "network", "services", "full-auto"])]
-        action: String,
+        action: Option<String>,
     },
 
-    /// Show information about a package
-    Info { package: String },
+    /// Show Typhon OS, kernel, CPU/RAM, and service status (or package info)
+    Info { package: Option<String> },
+
+    /// Launch Typhon app installer (typhon-install)
+    Apps,
 }
 
 #[tokio::main]
@@ -69,7 +72,8 @@ async fn run(command: Commands) -> Result<()> {
         Commands::List => list::run().await,
         Commands::Update => update::run().await,
         Commands::Doctor => doctor::run().await,
-        Commands::Fix { action } => fix::run(action).await,
+        Commands::Fix { action } => fix::run(action.unwrap_or_else(|| "full-auto".to_string())).await,
         Commands::Info { package } => info::run(package).await,
+        Commands::Apps => apps::run().await,
     }
 }

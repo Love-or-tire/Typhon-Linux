@@ -1,0 +1,13 @@
+[package]
+name = "typhon-sysmond"
+version = "0.1.0"
+edition = "2021"
+description = "Lightweight system monitor daemon for Typhon Linux"
+
+[workspace]
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true

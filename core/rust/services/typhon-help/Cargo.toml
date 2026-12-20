@@ -1,0 +1,17 @@
+[package]
+name = "typhon-help"
+version = "1.0.1"
+edition = "2021"
+description = "Typhon Help — Hệ thống tự chẩn đoán & sửa lỗi toàn máy tính Typhon Linux"
+
+[workspace]
+
+[dependencies]
+libc = "0.2"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"

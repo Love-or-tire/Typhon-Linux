@@ -58,13 +58,44 @@ cat > "$T/etc/opt/chrome/policies/managed/typhon-adblock.json" <<JSON
 JSON
 
 H=$REPO/core/system/hello
-install -Dm755 "$H/typhon-hello" "$T/usr/local/bin/typhon-hello"
+RUST_HELLO="$REPO/core/rust/services/typhon-hello/target/release/typhon-hello"
+RUST_HELP="$REPO/core/rust/services/typhon-help/target/release/typhon-help"
+RUST_SYSMOND="$REPO/core/rust/daemons/typhon-sysmond/target/release/typhon-sysmond"
+RUST_CLI="$REPO/core/rust/target/release/typhon"
+RUST_FLASH="$REPO/core/rust/tools/typhon-flash/target/release/typhon-flash"
+
+if [[ -x "$RUST_HELLO" ]]; then
+    install -Dm755 "$RUST_HELLO" "$T/usr/local/bin/typhon-hello"
+else
+    install -Dm755 "$H/typhon-hello" "$T/usr/local/bin/typhon-hello"
+fi
 install -Dm644 "$H/70-typhon-hello.rules" "$T/etc/udev/rules.d/70-typhon-hello.rules"
 install -Dm644 "$H/typhon-hello.service" "$T/etc/systemd/user/typhon-hello.service"
 install -d "$T/etc/systemd/user/default.target.wants" "$T/etc/modules-load.d"
 ln -sf ../typhon-hello.service "$T/etc/systemd/user/default.target.wants/typhon-hello.service"
 echo uhid > "$T/etc/modules-load.d/typhon-hello.conf"
-for t in typhon-image-edit typhon-lock typhon-settings; do install -Dm755 "$REPO/apps/typhon-tools/$t" "$T/usr/local/bin/$t"; done
+
+if [[ -x "$RUST_SYSMOND" ]]; then
+    install -Dm755 "$RUST_SYSMOND" "$T/usr/local/bin/typhon-sysmond"
+    install -Dm644 "$REPO/core/system/typhon-sysmond.service" "$T/etc/systemd/system/typhon-sysmond.service"
+    install -d "$T/etc/systemd/system/multi-user.target.wants"
+    ln -sf /etc/systemd/system/typhon-sysmond.service "$T/etc/systemd/system/multi-user.target.wants/typhon-sysmond.service"
+fi
+[[ -x "$RUST_HELP" ]] && install -Dm755 "$RUST_HELP" "$T/usr/local/bin/typhon-help" && ln -sf /usr/local/bin/typhon-help "$T/usr/local/bin/typhon-repair"
+[[ -x "$RUST_CLI" ]] && install -Dm755 "$RUST_CLI" "$T/usr/local/bin/typhon"
+[[ -x "$RUST_FLASH" ]] && install -Dm755 "$RUST_FLASH" "$T/usr/local/bin/typhon-flash"
+
+RUST_LOCK="$REPO/core/rust/tools/typhon-lock/target/release/typhon-lock"
+RUST_PAM="$REPO/core/rust/lib/pam-isle-notify/target/release/libpam_isle_notify.so"
+for t in typhon-image-edit typhon-settings; do install -Dm755 "$REPO/apps/typhon-tools/$t" "$T/usr/local/bin/$t"; done
+if [[ -x "$RUST_LOCK" ]]; then
+    install -Dm755 "$RUST_LOCK" "$T/usr/local/bin/typhon-lock"
+else
+    install -Dm755 "$REPO/apps/typhon-tools/typhon-lock" "$T/usr/local/bin/typhon-lock"
+fi
+if [[ -f "$RUST_PAM" ]]; then
+    install -Dm644 "$RUST_PAM" "$T/usr/lib/x86_64-linux-gnu/security/pam_isle_notify.so"
+fi
 install -Dm755 "$REPO/scripts/typhon-fingerprint.sh" "$T/usr/libexec/typhon/fingerprint-setup"
 
 NEW=$OUT/typhon-desktop.tar.zst

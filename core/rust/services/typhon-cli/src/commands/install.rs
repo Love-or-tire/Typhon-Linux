@@ -1,7 +1,13 @@
-use typhon_common::{Result, TyphonError};
+use std::process::Command;
+use typhon_common::Result;
 
-pub async fn run(_package: String) -> Result<()> {
-    Err(TyphonError::package(
-        "`typhon install` is not implemented yet",
-    ))
+pub async fn run(package: String) -> Result<()> {
+    let status = Command::new("sudo")
+        .args(["apt-get", "install", "-y", &package])
+        .status()
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, format!("Failed to run apt-get install: {}", e)))?;
+    if !status.success() {
+        return Err(typhon_common::TyphonError::IoError(std::io::Error::new(std::io::ErrorKind::Other, format!("Failed to install '{}'", package))));
+    }
+    Ok(())
 }

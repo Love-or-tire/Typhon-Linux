@@ -1,0 +1,18 @@
+[package]
+name = "typhon-r2-upload"
+version = "0.1.0"
+edition = "2021"
+description = "Standalone Cloudflare R2 / S3 multipart uploader with AWS SigV4"
+
+[workspace]
+
+[dependencies]
+hex = "0.4"
+hmac = "0.12"
+sha2 = "0.10"
+ureq = { version = "2.10", default-features = false, features = ["tls"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true

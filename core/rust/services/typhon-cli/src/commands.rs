@@ -1,3 +1,4 @@
+pub mod apps;
 pub mod doctor;
 pub mod fix;
 pub mod info;

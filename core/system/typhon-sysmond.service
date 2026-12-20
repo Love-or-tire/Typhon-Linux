@@ -1,0 +1,13 @@
+[Unit]
+Description=Typhon System Monitor Daemon (Rust CPU/RAM/Temp publisher)
+After=multi-user.target
+
+[Service]
+ExecStart=/usr/local/bin/typhon-sysmond
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

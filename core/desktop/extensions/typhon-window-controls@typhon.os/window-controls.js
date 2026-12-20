@@ -1423,6 +1423,11 @@ class FullscreenTopBar {
     /** The parked island grew into an alert, or shrank back: bring it down whole, or park it again. */
     _islandResized() {
         const island = this._watchedIslandActor;
+        if (!this._inFullscreen) {
+            this._islandParked = false;
+            this._islandDownForAlert = false;
+            return;
+        }
         if (!this._islandParked || !island || !alive(island))
             return;
         const alerting = this._islandAlerting();
@@ -1478,6 +1483,8 @@ class FullscreenTopBar {
 
         island.remove_all_transitions();
         if (parked === null) {
+            this._islandParked = false;
+            this._islandDownForAlert = false;
             island.translation_y = 0;
             island.opacity = 255;
             return;

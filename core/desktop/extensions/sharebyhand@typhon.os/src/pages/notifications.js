@@ -180,7 +180,7 @@ class NotificationsPage extends Page {
     }
 
     _bodyText(notification) {
-        return this._sharing ? '' : plainBody(notification).replace(/\s+/g, ' ').trim();
+        return plainBody(notification).replace(/\s+/g, ' ').trim();
     }
 
     _displayTitle(notification) {
@@ -188,8 +188,6 @@ class NotificationsPage extends Page {
         const sourceId = (notification.source?.policy?.id ?? notification.source?.app?.get_id?.() ?? sourceTitle).toLowerCase();
         const isZalo = sourceId.includes('zalo');
         const rawTitle = (notification.title ?? '').replace(/\s+/g, ' ').trim();
-        if (this._sharing)
-            return sourceTitle || 'New notification';
         if (isZalo && rawTitle && rawTitle.toLowerCase() !== 'zalo')
             return `Zalo · ${rawTitle}`;
         if (!isMessagingApp(notification) && sourceTitle && rawTitle &&
@@ -227,7 +225,7 @@ class NotificationsPage extends Page {
     _groupRow(group) {
         const newest = group.items[0];
         const older = group.items.slice(1);
-        const hasMore = older.length > 0 && !this._sharing;
+        const hasMore = older.length > 0;
         let expanded = hasMore && this._expandedGroups.has(group.key);
 
         const groupBox = new St.BoxLayout({...VERTICAL, style_class: 'isle-notification-group', x_expand: true});
@@ -359,7 +357,7 @@ class NotificationsPage extends Page {
 
         groupBox.add_child(cardRow);
 
-        const actions = this._sharing ? [] : (newest.actions ?? []).slice(0, MAX_ACTIONS);
+        const actions = (newest.actions ?? []).slice(0, MAX_ACTIONS);
         if (actions.length) {
             const buttons = new St.Widget({style_class: 'isle-notification-actions', x_expand: true,
                 style: 'padding: 4px 10px 4px 36px;',
