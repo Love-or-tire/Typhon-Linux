@@ -32,8 +32,8 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 AAGUID = hashlib.sha256(b'typhon-hello').digest()[:16]
 DATA_DIR = os.environ.get('TYPHON_HELLO_DIR') or os.path.join(
     os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share'), 'typhon-hello')
-UV_TIMEOUT = 30          # seconds the user has to touch the sensor
-UV_TRIES = 3             # wrong fingers before it gives up
+UV_TIMEOUT = 300         # keep sensor active for up to 5 min (works even from another tab/app)
+UV_TRIES = 10            # generous retries before giving up
 BROADCAST = b'\xff\xff\xff\xff'
 
 
@@ -328,10 +328,23 @@ class Authenticator:
 
 # ---------------------------------------------------------------- the fingerprint
 
+def _emit_island_touchid():
+    """Notify Dynamic Island immediately so it plays the smooth Touch ID green-tick animation."""
+    try:
+        now_ms = int(time.time() * 1000)
+        payload = json.dumps({'ts_ms': now_ms, 'seq': now_ms, 'service': 'chrome', 'method': 'touchid'})
+        tmp = f'/dev/shm/.isle-web-auth-event.{os.getpid()}'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            f.write(payload)
+        os.replace(tmp, '/dev/shm/isle-web-auth-event')
+    except OSError:
+        pass
+
+
 def fprintd_verify(cancel, keepalive):
-    """Asks fprintd for the user's finger; true on a match. Isle's island follows fprintd, so it shows the scan
-    and the green tick by itself."""
+    """Asks fprintd for the user's finger; true on a match. Triggers Dynamic Island Touch ID green tick."""
     if os.environ.get('TYPHON_HELLO_FAKE_UV') == '1':
+        _emit_island_touchid()
         return True
     deadline = time.monotonic() + UV_TIMEOUT
     tries = 0
@@ -349,6 +362,7 @@ def fprintd_verify(cancel, keepalive):
             if proc.poll() is None:
                 proc.terminate()
         if proc.returncode == 0 and 'verify-match' in out:
+            _emit_island_touchid()
             return True
         if 'AlreadyInUse' in out and time.monotonic() < deadline:
             time.sleep(0.5)     # sudo or the lock screen has the sensor: wait for it instead of failing

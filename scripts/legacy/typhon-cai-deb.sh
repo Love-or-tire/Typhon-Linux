@@ -1,1 +1,0 @@
-/home/phuc/Projects/typhon-admin-scripts/typhon-cai-deb.sh

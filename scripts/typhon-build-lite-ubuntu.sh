@@ -76,7 +76,11 @@ chroot_do apt-get install -y --no-install-recommends \
     pipewire-audio pipewire-pulse wireplumber bluez ibus ibus-gtk4 ibus-unikey \
     fonts-noto-core fonts-noto-color-emoji fonts-liberation plymouth plymouth-theme-spinner \
     zstd git zsh python3 python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 yelp polkitd pkexec ptyxis \
-    wl-clipboard shared-mime-info fprintd libpam-fprintd python3-cryptography
+    wl-clipboard shared-mime-info fprintd libpam-fprintd python3-cryptography \
+    cups cups-browsed cups-filters ipp-usb avahi-daemon system-config-printer \
+    printer-driver-gutenprint printer-driver-escpr printer-driver-hpcups \
+    printer-driver-brlaser printer-driver-splix printer-driver-cups-pdf \
+    openprinting-ppds foomatic-db-compressed-ppds
 # nice to have; the build goes on without any of them
 for p in ubiquity ubiquity-frontend-gtk ubiquity-casper ubiquity-ubuntu-artwork ubiquity-slideshow-ubuntu \
          gnome-calculator evince eog gnome-screenshot; do
@@ -97,6 +101,23 @@ printf 'user-db:user\nsystem-db:local\n' > "$R/etc/dconf/profile/user"
 install -Dm644 "$REPO_DIR/core/build/configs/99-typhon-emoji.dconf" "$R/etc/dconf/db/local.d/99-typhon-emoji"
 chroot_do dconf update
 chroot_do pam-auth-update --enable fprintd || true     # fingerprint for sudo, polkit and the lock screen
+install -d "$R/etc/polkit-1/rules.d"
+cat > "$R/etc/polkit-1/rules.d/50-typhon-fprintd.rules" <<'POLKIT'
+/* Typhon OS: allow fingerprint verification from any tab, background app, systemd --user service, or Agent sudo */
+polkit.addRule(function(action, subject) {
+    if (action.id === "net.reactivated.fprint.device.verify" &&
+        (subject.local || subject.isInGroup("sudo") || subject.isInGroup("adm"))) {
+        return polkit.Result.YES;
+    }
+});
+POLKIT
+chmod 644 "$R/etc/polkit-1/rules.d/50-typhon-fprintd.rules"
+if [[ -f $R/etc/pam.d/common-auth ]]; then
+    sed -i 's/pam_fprintd\.so.*/pam_fprintd.so max-tries=5 timeout=60/' "$R/etc/pam.d/common-auth"
+fi
+if [[ -f $R/etc/pam.d/gdm-fingerprint ]]; then
+    sed -i 's/^\(auth[[:space:]]\+required[[:space:]]\+pam_fprintd\.so\).*/\1 max-tries=999 timeout=86400/' "$R/etc/pam.d/gdm-fingerprint"
+fi
 
 # isled, the Dynamic Island's background service (GPL-3.0, upstream Isle release mirrored on apps-v1). Without it the
 # island shows a red warning triangle on first boot. Only the daemon is installed, not Isle's own GNOME extension.
@@ -129,25 +150,46 @@ done
 (( ${#want[@]} )) && chroot_do apt-get install -y --allow-downgrades "${want[@]}"
 rm -rf "$R/tmp/debs"
 
-# one-click repair from the GRUB menu (it ends up in the installed system)
+# one-click repair from the GRUB menu and CLI (typhon-help / typhon-repair)
 REPAIR=$REPO_DIR/core/system/repair
+install -Dm755 "$REPAIR/typhon-help" "$R/usr/local/bin/typhon-help"
+ln -sf /usr/local/bin/typhon-help "$R/usr/local/bin/typhon-repair"
 install -Dm755 "$REPAIR/typhon-boot-repair" "$R/usr/libexec/typhon/boot-repair"
 install -Dm755 "$REPAIR/42_typhon" "$R/etc/grub.d/42_typhon"
+install -Dm644 "$REPAIR/typhon-boot-repair.target" "$R/etc/systemd/system/typhon-boot-repair.target"
 install -Dm644 "$REPAIR/typhon-boot-repair.service" "$R/etc/systemd/system/typhon-boot-repair.service"
 install -Dm644 "$REPAIR/io.typhon.help.boot-repair.policy" "$R/usr/share/polkit-1/actions/io.typhon.help.boot-repair.policy"
-mkdir -p "$R/etc/systemd/system/multi-user.target.wants"
+mkdir -p "$R/etc/systemd/system/multi-user.target.wants" "$R/etc/systemd/system/typhon-boot-repair.target.wants"
 ln -sf /etc/systemd/system/typhon-boot-repair.service "$R/etc/systemd/system/multi-user.target.wants/typhon-boot-repair.service"
+ln -sf /etc/systemd/system/typhon-boot-repair.service "$R/etc/systemd/system/typhon-boot-repair.target.wants/typhon-boot-repair.service"
 
-# the one command that brings the apps
+# the one short command that brings every app, Electron suite and developer tool
 install -Dm755 /dev/stdin "$R/usr/local/bin/typhon-install" <<'EOS'
 #!/bin/bash
-# Downloads and installs the Typhon apps (and Chrome, Claude Desktop) from the GitHub release.
-exec bash <(curl -fsSL https://github.com/Love-or-tire/Typhon-Linux/releases/latest/download/typhon-install.sh) --apps-only "$@"
+# Downloads and installs every Typhon app (Chrome, Claude Desktop, Zalo, Zoom, Antigravity,
+# Typhon Office Electron, Ghidra, jadx, Claude Code, and apt tools) in one command.
+[[ $EUID -eq 0 ]] || exec sudo bash "$0" "$@"
+exec bash <(curl -fsSL https://github.com/Love-or-tire/Typhon-Linux/releases/download/apps-v1/typhon-install-apps.sh) "$@"
 EOS
 install -d "$R/etc/skel"
 cat > "$R/etc/motd" <<EOF
-Typhon Linux $VER (lite). Install the apps with:   sudo typhon-install
+Typhon Linux $VER (lite) · user: typhon · sudo password: 2006
+Install every app & Electron suite in one command:   sudo typhon-install
 EOF
+
+# Set default live sudo/unlock password to 2006 while keeping live autologin
+install -Dm755 /dev/stdin "$R/usr/share/initramfs-tools/scripts/casper-bottom/26typhon_passwd" <<'EOS'
+#!/bin/sh
+PREREQ="25adduser"
+case "${1:-}" in prereqs) echo "$PREREQ"; exit 0 ;; esac
+. /scripts/casper-functions
+USERNAME="${USERNAME:-typhon}"
+printf '%s:2006\nroot:2006\n' "$USERNAME" | chroot /root chpasswd 2>/dev/null || true
+if [ -d /root/etc/sudoers.d ]; then
+    echo "${USERNAME} ALL=(ALL:ALL) ALL" > /root/etc/sudoers.d/casper
+    chmod 0440 /root/etc/sudoers.d/casper
+fi
+EOS
 
 # identity
 sed -i "s/^PRETTY_NAME=.*/PRETTY_NAME=\"Typhon Linux $VER\"/; s/^NAME=.*/NAME=\"Typhon Linux\"/" "$R/etc/os-release"
@@ -202,6 +244,10 @@ menuentry "Typhon Linux $VER (safe graphics)" {
 }
 menuentry "Install Typhon Linux" {
     linux /casper/vmlinuz boot=casper only-ubiquity quiet splash ---
+    initrd /casper/initrd
+}
+menuentry "Typhon Help - Auto Diagnose & Repair (1-Click)" {
+    linux /casper/vmlinuz boot=casper typhon.repair=1 systemd.unit=typhon-boot-repair.target quiet loglevel=3 ---
     initrd /casper/initrd
 }
 EOF

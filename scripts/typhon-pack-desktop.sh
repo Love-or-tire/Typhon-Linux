@@ -10,9 +10,27 @@ mkdir -p "$OUT"
 echo "unpacking $OLD"; tar --zstd -xf "$OLD" -C "$T" --no-same-owner
 
 X=$T/usr/share/gnome-shell/extensions
-for e in sharebyhand@typhon.os typhon-window-controls@typhon.os; do
-    rm -rf "$X/$e"; cp -a "$REPO/core/desktop/extensions/$e" "$X/$e"
+for e in sharebyhand@typhon.os typhon-window-controls@typhon.os typhon-user-theme@typhon.os typhon-system-monitor@typhon.os; do
+    if [[ -d "$REPO/core/desktop/extensions/$e" ]]; then
+        rm -rf "$X/$e"; cp -a "$REPO/core/desktop/extensions/$e" "$X/$e"
+    fi
 done
+
+install -d "$T/etc/skel/.config"
+cat > "$T/etc/skel/.config/chrome-flags.conf" <<'EOF'
+--enable-gpu-rasterization
+--enable-zero-copy
+--ignore-gpu-blocklist
+--enable-features=VaapiVideoDecoder,VaapiIgnoreDriverChecks,ParallelDownloading,BackForwardCache
+--disable-features=InterestFeedContentSuggestions
+--renderer-process-limit=12
+--disk-cache-size=1073741824
+EOF
+cat > "$T/etc/skel/.config/electron-flags.conf" <<'EOF'
+--ozone-platform-hint=auto
+--enable-gpu-rasterization
+--enable-zero-copy
+EOF
 
 C=$T/usr/share/typhon/chrome
 rm -rf "$C"; mkdir -p "$C"

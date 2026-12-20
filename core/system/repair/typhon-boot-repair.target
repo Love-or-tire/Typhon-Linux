@@ -1,0 +1,7 @@
+[Unit]
+Description=Typhon Help — Chế độ tự chẩn đoán & sửa lỗi toàn máy (1 chạm)
+Documentation=man:systemd.special(7)
+Requires=sysinit.target local-fs.target typhon-boot-repair.service
+Wants=systemd-remount-fs.service console-setup.service keyboard-setup.service dbus.service polkit.service systemd-resolved.service NetworkManager.service
+After=sysinit.target local-fs.target systemd-remount-fs.service console-setup.service
+AllowIsolate=yes

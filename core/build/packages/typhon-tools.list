@@ -2,14 +2,17 @@
 # Installed by: typhon-install-extras.sh tools
 7zip
 adb
+baobab
 crunch
 debootstrap
 dsniff
 fd-find
 flatpak
+freerdp3-x11
 gameconqueror
 gamemode
 golang-go
+grim
 hey
 ktouch
 lynx
@@ -21,6 +24,7 @@ ovmf
 pipx
 proxychains4
 qemu-system-x86
+qt-style-kvantum
 remmina
 ripgrep
 scanmem
@@ -32,6 +36,7 @@ tor
 torbrowser-launcher
 trace-cmd
 universal-ctags
+usb-creator-gtk
 v4l-utils
 vlc
 whois

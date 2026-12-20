@@ -299,7 +299,7 @@
       <p class="sub" id="s2Sub"></p>
       <div class="options" id="painOptions"></div>
       <label class="field-lbl" id="s2ExtraLbl">App you can't live without?</label>
-      <input type="text" id="mustApp" placeholder="e.g. Photoshop, Zalo, Zoom, Office, specific .exe tool..." />
+      <input type="text" id="mustApp" placeholder="e.g. Photoshop, Zalo, Zoom, Office, Antigravity, specific .exe tool..." />
       <div class="nav">
         <button class="btn btn-ghost" id="backTo1" data-i18n="back">Back</button>
         <button class="btn btn-primary" id="toStep3" disabled data-i18n="next">Next</button>
@@ -323,10 +323,11 @@
     <!-- STEP 4: Final Page — Thank You + Invite to Try the OS (NO public Discord link!) -->
     <div id="step4" class="step">
       <h1 data-i18n="done_title">Thank you!</h1>
-      <p class="sub" data-i18n="done_sub">Want to try it on a USB drive?</p>
-      <div class="nav" style="margin-top:16px;">
+      <p class="sub" data-i18n="done_sub">Want to try Typhon Linux 1.1.1 (light ISO on Cloudflare, plus 1-command full app installer)?</p>
+      <div class="nav" style="margin-top:16px;flex-wrap:wrap;">
         <button class="btn btn-ghost" id="skipTry" data-i18n="skip">Skip</button>
-        <button class="btn btn-primary" id="tryOS" style="margin-left:auto;" data-i18n="try_os">Try the Linux desktop OS 1.1.1 →</button>
+        <a class="btn btn-ghost" id="directIso" href="https://typhon-linux.typhon-linux-1.workers.dev/" target="_blank" rel="noopener" style="text-decoration:none;" data-i18n="direct_iso">Download ISO (Cloudflare)</a>
+        <button class="btn btn-primary" id="tryOS" style="margin-left:auto;" data-i18n="try_os">USB &amp; 1-Command Setup 1.1.1 →</button>
       </div>
       <div id="doneStatus" class="status" role="status" aria-live="polite"></div>
       <div id="skipNote" style="display:none;" data-i18n="skip_note"></div>
@@ -390,7 +391,9 @@
         s3_sub: "Pick up to 2.",
         s3_note_lbl: "Anything else? (optional)",
         done_title: "Thank you!",
-        try_os: "Try the Linux desktop OS 1.1.1 →",
+        done_sub: "Try Typhon Linux 1.1.1 (light ISO hosted on Cloudflare; run sudo typhon-install after setup to pull all apps in one command).",
+        direct_iso: "Download ISO (Cloudflare)",
+        try_os: "USB & 1-Command Setup 1.1.1 →",
         switch_email: "Use a different email",
         skip: "Skip",
         skip_note: "",
@@ -468,7 +471,9 @@
         s3_sub: "Chọn tối đa 2.",
         s3_note_lbl: "Góp ý thêm (không bắt buộc)",
         done_title: "Cảm ơn bạn!",
-        try_os: "Trải nghiệm hệ điều hành Linux 1.1.1 →",
+        done_sub: "Trải nghiệm Typhon Linux 1.1.1 (ISO nhẹ tải thẳng từ Cloudflare; cài xong gõ 1 lệnh sudo typhon-install để tải trọn bộ ứng dụng).",
+        direct_iso: "Tải ISO (Cloudflare)",
+        try_os: "Cài USB & Lệnh 1 dòng 1.1.1 →",
         switch_email: "Dùng email khác",
         skip: "Bỏ qua",
         skip_note: "",

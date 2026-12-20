@@ -30,9 +30,29 @@ if grep -q '^auth.*pam_fprintd.so' /etc/pam.d/sudo; then
     sed -i 's/^\(auth.*pam_fprintd\.so.*\)$/# typhon: now in common-auth\n# \1/' /etc/pam.d/sudo
 fi
 
-# One try, ten seconds, then the password: it never gets in the way of typing it.
+# Allow local logged-in users to verify fingerprints from any background process/tab/window
+# (e.g., Agent sudo calls or Typhon Hello WebAuthn while the user is in another app/tab).
+install -d /etc/polkit-1/rules.d
+cat > /etc/polkit-1/rules.d/50-typhon-fprintd.rules <<'POLKIT'
+/* Typhon OS: allow fingerprint verification from any tab, background app, systemd --user service, or Agent sudo */
+polkit.addRule(function(action, subject) {
+    if (action.id === "net.reactivated.fprint.device.verify" &&
+        (subject.local || subject.isInGroup("sudo") || subject.isInGroup("adm"))) {
+        return polkit.Result.YES;
+    }
+});
+POLKIT
+chmod 644 /etc/polkit-1/rules.d/50-typhon-fprintd.rules
+
+# Parallel always-on fingerprint on GDM login/lock screen (Windows Hello style, no timeout)
+# and generous 60s/5-try window in common-auth so background sudo/polkit prompts accept a finger
+# touch even while the user is watching YouTube in another tab/window.
 pam-auth-update --enable fprintd
 grep -n pam_fprintd /etc/pam.d/common-auth || { echo "fprintd did not get into common-auth" >&2; exit 1; }
+sed -i 's/pam_fprintd\.so.*/pam_fprintd.so max-tries=5 timeout=60/' /etc/pam.d/common-auth
+if [[ -f /etc/pam.d/gdm-fingerprint ]]; then
+    sed -i 's/^\(auth[[:space:]]\+required[[:space:]]\+pam_fprintd\.so\).*/\1 max-tries=999 timeout=86400/' /etc/pam.d/gdm-fingerprint
+fi
 
 gsettings_set() { runuser -u "${SUDO_USER:-root}" -- env DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u "${SUDO_USER:-root}")/bus" gsettings "$@" 2>/dev/null || true; }
 gsettings_set set org.gnome.login-screen enable-fingerprint-authentication true

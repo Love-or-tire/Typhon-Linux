@@ -2142,15 +2142,13 @@ export class MacOSWindowControls {
                 continue;
             if (!rectsIntersect(zone, of))
                 continue;
-            const oArea = of.width * of.height;
-            if (sameFrame || oArea === area) {
-                // Same size: the window that is ON TOP keeps the dots (the cluster is a child
-                // of the window actor, so dots on the lower one would be hidden / doubled).
-                if (this._isAbove(o, w))
-                    return true;
+            // Only a window actually stacked ABOVE `w` can shadow `w`'s traffic-light corner.
+            // A floating/detached tab window (e.g. Chrome detached tab) on top of a larger main
+            // window must always keep its own red/yellow/green dots.
+            if (!this._isAbove(o, w))
                 continue;
-            }
-            if (oArea > area)
+            const oArea = of.width * of.height;
+            if (sameFrame || oArea >= area)
                 return true;
         }
         return false;
@@ -2366,6 +2364,8 @@ export class MacOSWindowControls {
             w.connect('position-changed', () => this._syncAll()),
             w.connect('size-changed', () => this._syncAll()),
             w.connect('notify::fullscreen', () => this._syncEntry(entry)),
+            w.connect('notify::maximized-horizontally', () => this._syncEntry(entry)),
+            w.connect('notify::maximized-vertically', () => this._syncEntry(entry)),
             w.connect('notify::minimized', () => this._syncAll()),
             w.connect('notify::appears-focused', () => this._refreshVisuals(entry)),
             w.connect('notify::wm-class', () => this._syncEntry(entry)),
@@ -2761,7 +2761,7 @@ export class MacOSWindowControls {
             // shows the inward arrows: press again to shrink back.
             light.state.inward = full || (GREEN_MAXIMIZES && isMaximized(w));
             light.state.plus = role === 'maximize' && plus;
-            const key = `${fill}|${edge}|${light.state.kind}|${full}|${light.state.plus}|${light.state.ink}|${entry.sf}`;
+            const key = `${fill}|${edge}|${light.state.kind}|${full}|${filled}|${light.state.plus}|${light.state.ink}|${entry.sf}`;
             if (light.lastKey !== key) {
                 light.lastKey = key;
                 light.area.queue_repaint();

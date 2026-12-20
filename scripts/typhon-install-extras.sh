@@ -1,8 +1,10 @@
 #!/bin/bash
-# Typhon extras: big apps that cannot ship in the repo, fetched from their official releases when you install.
-#   sudo bash typhon-install-extras.sh [ghidra] [jadx] [tools] [claude] [asar] [nuclei] [office]   (no argument: all)
-#   tools   = the apt list core/build/packages/typhon-tools.list     claude = Claude Code CLI (official installer)
-#   asar    = @electron/asar (npm)      nuclei = nuclei (go)       office = Typhon Office (Electron, from this repo)
+# Typhon extras: big apps & Electron suites built from clean source, fetched when you install (zero personal data).
+#   sudo bash typhon-install-extras.sh [tools] [ghidra] [jadx] [claude] [asar] [nuclei] [office] [webapps]
+#   tools   = core/build/packages/typhon-tools.list      claude  = Claude Code CLI (official installer)
+#   asar    = @electron/asar (npm)                       nuclei  = nuclei (go)
+#   office  = Typhon Office (Electron: Word/Excel/PPT)
+#   webapps = AdBlock Facebook & Otter.ai Chrome apps + Wayland/GPU Electron/Chrome flags
 #   sudo bash typhon-install-extras.sh --undo
 # Each download is checked against the SHA-256 that GitHub publishes for the release asset.
 set -euo pipefail
@@ -12,12 +14,15 @@ W=$(mktemp -d); trap 'rm -rf -- "$W"' EXIT
 
 if [[ ${1:-} == --undo ]]; then
     rm -rf /opt/ghidra /opt/jadx /opt/typhon-office
-    rm -f /usr/share/applications/typhon-word.desktop /usr/share/applications/typhon-excel.desktop /usr/share/applications/typhon-powerpoint.desktop /usr/local/bin/nuclei
+    rm -f /usr/share/applications/typhon-word.desktop /usr/share/applications/typhon-excel.desktop \
+          /usr/share/applications/typhon-powerpoint.desktop \
+          /usr/share/applications/typhon-facebook.desktop /usr/share/applications/otter-ai.desktop \
+          /usr/local/bin/nuclei
     rm -f /usr/local/bin/ghidra /usr/local/bin/jadx /usr/local/bin/jadx-gui \
           /usr/share/applications/ghidra.desktop /usr/share/applications/jadx-gui.desktop
-    echo "removed (the JDK from apt stays)"; exit 0
+    echo "removed (the JDK from apt and your ~/.config data stay untouched)"; exit 0
 fi
-want=("$@"); (( ${#want[@]} )) || want=(tools ghidra jadx claude asar nuclei office)
+want=("$@"); (( ${#want[@]} )) || want=(tools ghidra jadx claude asar nuclei office webapps)
 REPO=Love-or-tire/Typhon-Linux
 U=${SUDO_USER:-root}; UH=$(getent passwd "$U" | cut -d: -f6)
 
@@ -122,6 +127,53 @@ Categories=Office;
 StartupWMClass=typhon-$id
 EOF
         done
+        ;;
+    webapps)
+        say "Web apps (Facebook AdBlock, Otter.ai) and Electron/Chrome GPU Wayland flags"
+        install -d /etc/skel/.config
+        cat > /etc/skel/.config/chrome-flags.conf <<'EOF'
+--enable-gpu-rasterization
+--enable-zero-copy
+--ignore-gpu-blocklist
+--enable-features=VaapiVideoDecoder,VaapiIgnoreDriverChecks,ParallelDownloading,BackForwardCache
+--disable-features=InterestFeedContentSuggestions
+--renderer-process-limit=12
+--disk-cache-size=1073741824
+EOF
+        cat > /etc/skel/.config/electron-flags.conf <<'EOF'
+--ozone-platform-hint=auto
+--enable-gpu-rasterization
+--enable-zero-copy
+EOF
+        if [[ -n $UH && -d $UH && $U != root ]]; then
+            install -d -o "$U" -g "$U" "$UH/.config"
+            for cf in chrome-flags.conf electron-flags.conf; do
+                [[ -f "$UH/.config/$cf" ]] || install -m 644 -o "$U" -g "$U" "/etc/skel/.config/$cf" "$UH/.config/$cf"
+            done
+        fi
+        cat > /usr/share/applications/typhon-facebook.desktop <<'EOF'
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Facebook
+Comment=Facebook chạy độc lập tích hợp chặn quảng cáo
+Exec=google-chrome-stable --app=https://www.facebook.com --class=TyphonFacebook
+Icon=facebook
+Terminal=false
+Categories=Network;
+StartupWMClass=TyphonFacebook
+EOF
+        cat > /usr/share/applications/otter-ai.desktop <<'EOF'
+[Desktop Entry]
+Name=Otter.ai
+Comment=AI Voice Transcription & Meeting Notes
+Exec=google-chrome-stable --app=https://otter.ai
+Terminal=false
+Type=Application
+Icon=audio-input-microphone
+Categories=AudioVideo;Audio;Office;
+StartupWMClass=otter.ai
+EOF
         ;;
     *) echo "unknown extra: $app" >&2; exit 1 ;;
     esac

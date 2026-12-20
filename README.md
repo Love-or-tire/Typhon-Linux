@@ -8,7 +8,7 @@
 
 <p align="center">
   <b><a href="https://typhon-linux.typhon-linux-1.workers.dev/">&rarr; Download the ISO as one file &larr;</a></b><br>
-  <sub>ISO 1.76 GiB &middot; AMD64 &middot; one resumable file &middot; free, no account &middot; served by Cloudflare &middot; <a href="https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.1.1">release notes on GitHub</a></sub>
+  <sub>ISO 1.78 GiB &middot; AMD64 &middot; one resumable file &middot; free, no account &middot; served by Cloudflare &middot; <a href="https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.1.1">release notes on GitHub</a></sub>
 </p>
 
 **Typhon Linux** is an early-stage desktop Linux OS project working toward a **Rust-based system core**. The goal is to make Linux more approachable for everyday users with familiar desktop workflows, one-click app management, and built-in recovery tools.
@@ -28,89 +28,72 @@ This repository is the community development home for Typhon Linux, alongside it
 
 ### [**▶ Download the ISO (one file) &rarr;**](https://typhon-linux.typhon-linux-1.workers.dev/)
 
-1.1.1 (light) is the 1.0.0 system with the whole Typhon desktop built in: the Dynamic Island in place of the
-clock, macOS window buttons for every app, Dash to Dock, Share ByHand from the right-click menu,
-the WhiteSur theme and Vietnamese typing (Unikey) ready.
+1.1.1 (light) ships a fast, lightweight base OS with the whole Typhon desktop built in: the Dynamic Island in place of the
+clock (with uranium-green CPU/RAM/temperature readout), macOS traffic-light window buttons and smooth rounded corners for every app, Dash to Dock, Share ByHand,
+the WhiteSur theme and Vietnamese typing (Unikey) ready. Live session user: `typhon` · default `sudo` / lock password: `2006`.
 
-**New in 1.1.1** (desktop installer and the light ISO): fingerprint for sudo, the lock screen and polkit with the island's green tick;
+**New in 1.1.1** (light ISO & 1-command installer): fixed Wayland window-corner offscreen repaint so typing and clicks update immediately in every app; fingerprint for `sudo`, lock screen and polkit with the Dynamic Island green tick;
 passkeys in Chrome unlocked by the fingerprint (Typhon Hello, see [docs/FINGERPRINT-PASSKEYS.md](docs/FINGERPRINT-PASSKEYS.md));
-the Dynamic Island daemon ships in the ISO (no warning triangle on first boot); the green traffic-light button does the window tiling itself, so Tiling Shell is gone; notifications over full-screen video come down whole while the top bar stays up; Share ByHand in YouTube's right-click menu.
+the Dynamic Island daemon (`isled`) ships inside the ISO; the green traffic-light button handles window tiling directly; and **one short terminal command** (`sudo typhon-install`) pulls every desktop, developer and Electron app from GitHub with zero personal data included.
 
 The ISO is too big for a GitHub release asset (2 GiB cap), so it lives on Cloudflare as one file; the [Releases page](https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.1.1) has the notes, `SHA256SUMS` and the desktop installer.
 
 | Route | What you get |
 |---|---|
-| [**Download page**](https://typhon-linux.typhon-linux-1.workers.dev/) | The whole 1.76 GiB ISO as one resumable download |
+| [**Download page**](https://typhon-linux.typhon-linux-1.workers.dev/) | The whole 1.78 GiB ISO as one resumable download |
 | [Direct link](https://typhon-linux.typhon-linux-1.workers.dev/iso) | The same file, for `curl -C -`, `wget -c` or a download manager |
 | [Releases page](https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.1.1) | Release notes, `SHA256SUMS`, the one-line desktop installer |
 | [USB installer page](https://love-or-tire.github.io/Typhon-Linux/install.html) | Guided one-line scripts for Windows and Linux/macOS |
 
 ```
 file    typhon-1.1.1-lite-amd64.iso
-size    1,886,976,000 bytes (1.76 GiB)
-sha256  7e617b20fb58642aeca83806d6611bc9fe29b351db6575d4e8813c57700fd1ca
+size    1,906,126,848 bytes (1.78 GiB)
+sha256  e8dbccb2e1d551248da6d321e0768c7671181885990315c9ce70fca29f01114e
+live    user: typhon  |  sudo password: 2006
 ```
 
 Download and check it before you boot:
 
 ```bash
 curl -fL -C - -o typhon-1.1.1-lite-amd64.iso https://typhon-linux.typhon-linux-1.workers.dev/iso
-echo "7e617b20fb58642aeca83806d6611bc9fe29b351db6575d4e8813c57700fd1ca  typhon-1.1.1-lite-amd64.iso" | sha256sum -c
+echo "e8dbccb2e1d551248da6d321e0768c7671181885990315c9ce70fca29f01114e  typhon-1.1.1-lite-amd64.iso" | sha256sum -c
 ```
 
 1.1.1 is not GPG-signed; the 1.0.0 release still is.
 
-### One command: the whole setup of this machine (desktop, look and apps)
+### One short command: every app, Electron suite & UI config (zero personal data)
 
-**Everything in two lines** (the look, then every app, including the Typhon Office Electron apps rebuilt from source):
-
-```bash
-curl -fsSL typhon-linux.typhon-linux-1.workers.dev/i | sudo bash
-curl -fsSL typhon-linux.typhon-linux-1.workers.dev/a | sudo bash
-```
-
-The first sets up the desktop, Dynamic Island, fingerprint and passkeys. The second pulls Zalo, Zoom, Antigravity and the Dynamic Island daemon, then every apt tool, Ghidra, jadx, Claude Code, asar, nuclei and the Typhon Office apps (Word, Excel, PowerPoint: the source is fetched and `npm install` builds the Electron app, so it looks and behaves exactly as on the original machine). Details of each part follow.
-
-On Ubuntu 26.04 / 26.10 with GNOME, or right after installing the Typhon ISO, run:
+The ISO stays light (`1.78 GiB`) so it downloads and flashes quickly. Right after installing (or in the live session, `sudo` password `2006`), run **one short command** in Terminal to pull every app, Electron app and Wayland/GPU UI configuration from GitHub:
 
 ```bash
-curl -fsSL typhon-linux.typhon-linux-1.workers.dev/i | sudo bash
+sudo typhon-install
 ```
 
-It asks for sudo once and sets up the same system the project is developed on:
-
-| Part | What you get |
-|---|---|
-| Look and feel | Dynamic Island clock and system monitor, one set of macOS traffic lights for every app, Dash to Dock, WhiteSur theme and icons, wallpapers, Jade-Amethyst terminal with zsh, GTK styling for your account (old files kept as `*.before-typhon`) |
-| Settings and Help | One Typhon Settings app, Help merged into stock Yelp, one-click GRUB repair from the boot menu |
-| Apps | Every package in [`typhon-apps.list`](core/build/packages/typhon-apps.list) (59 apps), Google Chrome with Share ByHand in the right-click menu (YouTube included) and uBlock, Claude Desktop, and the Typhon tools: image editor, lock (Super+L), emoji picker (Ctrl+Alt+Space) |
-| Sign-in | Fingerprint for sudo, polkit and the lock screen with the island's green tick, and passkeys in Chrome unlocked by the fingerprint ([how it works](docs/FINGERPRINT-PASSKEYS.md)) |
-
-**Extra apps, fetched from their official sources** (nothing of yours is uploaded, only the recipes): command-line tools (`typhon-tools.list`), Ghidra and jadx (SHA-256 checked), Claude Code, asar, nuclei, and Typhon Office (Electron).
-
-```bash
-curl -fsSL typhon-linux.typhon-linux-1.workers.dev/x | sudo bash
-```
-
-Pass names to pick some (`... | sudo bash -s -- jadx tools`; the names are `tools`, `ghidra`, `jadx`, `claude`, `asar`, `nuclei`, `office`); `--undo` removes them.
-
-**Everything else in one command**: Zalo, Zoom, Antigravity and the Dynamic Island daemon (program files only, SHA-256 checked, from this repository's `apps-v1` release), then the apt tools, Ghidra, jadx, Claude Code, asar, nuclei and Typhon Office:
+Or run the universal one-liner anywhere (works both on the Typhon ISO and on a fresh Ubuntu 26.04 / 26.10 GNOME install — if the Typhon desktop layer is not installed yet, it installs the desktop look first and then every app):
 
 ```bash
 curl -fsSL typhon-linux.typhon-linux-1.workers.dev/a | sudo bash
 ```
 
-Pick some with `... | sudo bash -s -- zalo zoom antigravity isle extras`; `--undo` removes them and leaves your accounts and settings alone.
+What this single command installs (clean program files & open-source recipes only — **no personal accounts, cookies or `~/.config` user data**):
 
-Options (add after `bash`, for example `| sudo bash -s -- --no-apps`):
-
-| Option | Effect |
+| Part | Installed path & what you get |
 |---|---|
-| `--no-apps` | The desktop and look only |
-| `--apps-only` | Only the apps (the desktop is already there, as on the Typhon ISO) |
-| `--undo` | Brings back the stock Ubuntu Dock and desktop icons |
+| Desktop & UI configs | Dynamic Island (`sharebyhand@typhon.os` + `/usr/local/bin/isled`), macOS traffic lights (`typhon-window-controls@typhon.os`), rounded corners & dock zoom (`typhon-user-theme@typhon.os`), uranium-green system monitor, WhiteSur theme/icons, Sequoia wallpaper, Jade-Amethyst Ptyxis + `zsh`, GTK 3/4 + `chrome-flags.conf` & `electron-flags.conf` (`~/.config/`) |
+| Electron apps | **Typhon Office** — Word, Excel, PowerPoint (`/opt/typhon-office`, built from [`apps/typhon-office`](apps/typhon-office)); **Antigravity** (`/opt/antigravity`); **Zalo & Zalo 2** (`/opt/zalo`); **Claude Desktop** (`/usr/lib/claude-desktop`) |
+| Browsers, meetings & web apps | **Google Chrome** (`/opt/google/chrome`) preloaded with Share ByHand & uBlock Lite, standalone AdBlock **Facebook** & **Otter.ai** launchers (`/usr/share/applications/`), and **Zoom** (`/opt/zoom`) |
+| Security, reverse engineering & CLI | **Ghidra** (`/opt/ghidra`), **jadx** (`/opt/jadx`), **Claude Code CLI**, `@electron/asar` (`/usr/local/bin/asar`), `nuclei` (`/usr/local/bin/nuclei`), plus 100+ packages across [`typhon-apps.list`](core/build/packages/typhon-apps.list) and [`typhon-tools.list`](core/build/packages/typhon-tools.list) (Wireshark, Nmap, Hashcat, VLC, Remmina, Kvantum, QEMU/KVM, Rust, Go, Node.js, JDK 25…) |
+| Sign-in & recovery | Fingerprint for `sudo`, polkit and lock screen with the Dynamic Island green tick, Typhon Hello passkeys (`/usr/local/bin/typhon-hello`), patched GNOME Settings & Yelp Help, and GRUB 1-click boot repair (`/usr/libexec/typhon/boot-repair`) |
 
-The stock Ubuntu Dock and desktop icons are moved aside, not removed, and every change keeps `apt` working.
+Need only a subset? Use the modular routes:
+
+```bash
+curl -fsSL typhon-linux.typhon-linux-1.workers.dev/i | sudo bash   # Desktop + base apps only (--no-apps for look only)
+curl -fsSL typhon-linux.typhon-linux-1.workers.dev/x | sudo bash   # Extras only (tools ghidra jadx claude asar nuclei office webapps)
+curl -fsSL typhon-linux.typhon-linux-1.workers.dev/a | sudo bash -s -- zalo zoom antigravity office
+```
+
+Pass `--undo` to any installer script to remove what it added while leaving your personal data in `~/.config` untouched.
 Enroll a finger first in Settings → System → Users if you want the fingerprint part to do something.
 
 An 8 GB or larger USB drive is required. Writing the image erases that drive.
@@ -133,17 +116,19 @@ These are recordings and screenshots from the project, not mockups. Start with t
 | :---: | :---: |
 | [Watch the Typhon Linux boot video](assets/typhon-boot-preview.webm) | [![Watch the installation and desktop walkthrough](assets/typhon-desktop.png)](assets/typhon-guide-en.webm) |
 
-### Desktop and system settings
+### Live virtual-machine screenshots (Typhon Linux 1.1.1 light ISO)
 
-| macOS-inspired desktop | Windows-friendly settings | Bootloader and recovery |
+Every screenshot below is captured directly from booting `typhon-1.1.1-lite-amd64.iso` inside a QEMU/KVM virtual machine:
+
+| Typhon 1.1.1 desktop (Dynamic Island & Dock) | System Settings with macOS traffic lights | Live ISO GRUB boot menu |
 | :---: | :---: | :---: |
-| ![Typhon Linux desktop](assets/typhon-desktop.png) | ![Typhon Linux settings](assets/typhon-settings.png) | ![Typhon GRUB menu](assets/typhon-grub.png) |
+| ![Typhon Linux 1.1.1 desktop in VM](assets/typhon-desktop.png) | ![Typhon Linux 1.1.1 Settings in VM](assets/typhon-settings.png) | ![Typhon 1.1.1 GRUB menu in VM](assets/typhon-grub.png) |
 
-### Touchless transfer and terminal
+### Touchless transfer and Jade-Amethyst terminal
 
-| Share ByHand live demo | Jade-Amethyst terminal |
+| Share ByHand live demo | Jade-Amethyst terminal (`sudo` green tick & `sudo typhon-install`) |
 | :---: | :---: |
-| ![Share ByHand touchless transfer demonstration](assets/share-byhand-fx-demo.gif) | ![Typhon Linux terminal](assets/typhon-terminal.png) |
+| ![Share ByHand touchless transfer demonstration](assets/share-byhand-fx-demo.gif) | ![Typhon Linux 1.1.1 terminal in VM](assets/typhon-terminal.png) |
 
 ---
 
@@ -163,14 +148,16 @@ These are recordings and screenshots from the project, not mockups. Start with t
 
 | Path | Purpose |
 |---|---|
-| `scripts/typhon-flash-usb.ps1` | Windows: download, verify, flash to a USB drive |
-| `scripts/typhon-flash-usb.sh` | Linux/macOS equivalent (`dd`) |
-| `install.html` | Guided installer page with copyable commands |
+| `apps/typhon-office/` | Typhon Office (Electron Word, Excel, PowerPoint) clean source |
+| `apps/gnome-control-center-typhon/`, `apps/yelp-typhon/`, `apps/typhon-tools/` | Patched GNOME Settings & Help sources and desktop utilities |
+| `core/` | Desktop extensions, themes, Share ByHand, Typhon Hello passkeys, GRUB repair & Rust services |
+| `scripts/typhon-install-apps.sh`, `scripts/typhon-install-extras.sh`, `scripts/typhon-install.sh` | 1-command installers for the desktop, Electron apps and developer tools |
+| `scripts/typhon-build-lite-ubuntu.sh`, `scripts/typhon-r2-upload.py` | Reproducible light ISO builder (Ubuntu 26.04 base) and Cloudflare R2 uploader |
+| `scripts/typhon-flash-usb.ps1`, `scripts/typhon-flash-usb.sh` | Windows, Linux and macOS automated download, SHA-256 verification and USB flashers |
+| `install.html` | Guided Cloudflare ISO & 1-command setup page |
 | `survey.html`, `survey/` | Email-verified UX survey and its Firestore rules |
 | `bot/` | GitHub issue/discussion support bot and its bilingual KB |
-| `.github/workflows/release-iso.yml` | Re-publishes the ISO as release parts or a workflow artifact |
-| `.github/workflows/support-bot.yml` | Runs the support bot on new issues and discussions |
-| `manifest.json` | OTA metadata: version, size, hash, download routes |
+| `manifest.json` | OTA & Cloudflare Worker metadata: version, size, SHA-256, download routes |
 | `typhon-release-key.gpg` | Public key that signs release artifacts |
 
 ### Support bot

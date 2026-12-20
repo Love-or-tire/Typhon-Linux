@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Try the Linux Desktop OS 1.1.0 — USB Setup</title>
+  <title>Typhon Linux 1.1.1 (light) — Cloudflare ISO &amp; 1-Command Setup</title>
   <style>
     :root {
       --bg: #08080c;
@@ -112,38 +112,46 @@
 <body>
   <div class="shell">
     <div class="topbar">
-      <div class="brand"><span class="dot"></span> Linux Desktop OS 1.1.0</div>
+      <div class="brand"><span class="dot"></span> Typhon Linux 1.1.1 (light)</div>
       <button id="langToggle" class="lang-btn">VI / EN</button>
     </div>
 
-    <h1 data-i18n="title">Plug in your USB drive & start auto-setup</h1>
-    <p class="sub" data-i18n="sub">Prepare an 8 GB+ USB drive, then run the script below to automatically download, verify, and flash the Linux desktop OS 1.1.0.</p>
+    <h1 data-i18n="title">Plug in your USB drive &amp; start auto-setup</h1>
+    <p class="sub" data-i18n="sub">Download the light Typhon Linux 1.1.1 ISO from Cloudflare (live sudo password: 2006), or flash it directly to an 8 GB+ USB drive.</p>
 
     <div class="warn" data-i18n="warn">
       ⚠️ Important: Plug in an empty 8 GB+ USB drive first. Activating the auto-flash script will format and erase all existing data on the selected USB drive.
     </div>
 
     <div class="box">
-      <div class="box-title" data-i18n="linux_title">Linux / macOS — 1-Line Auto Download & Flash</div>
+      <div class="box-title" data-i18n="cf_title">Cloudflare Direct ISO — One Resumable File</div>
+      <div class="row">
+        <a class="btn btn-primary" id="btnCfPage" href="https://typhon-linux.typhon-linux-1.workers.dev/" target="_blank" rel="noopener" data-i18n="btn_cf_page">Open Cloudflare Download Page</a>
+        <a class="btn btn-ghost" id="btnCfIso" href="https://typhon-linux.typhon-linux-1.workers.dev/iso" data-i18n="btn_cf_iso">Direct ISO (/iso)</a>
+      </div>
+    </div>
+
+    <div class="box">
+      <div class="box-title" data-i18n="linux_title">Linux / macOS — 1-Line Auto Download &amp; Flash</div>
       <pre id="cmdLinux">curl -fsSL https://raw.githubusercontent.com/Love-or-tire/Typhon-Linux/main/scripts/typhon-flash-usb.sh | bash</pre>
       <div class="row">
-        <button class="btn btn-primary" id="btnCopyLinux" data-i18n="btn_linux">Start</button>
+        <button class="btn btn-primary" id="btnCopyLinux" data-i18n="btn_linux">Copy &amp; Start</button>
         <a class="btn btn-ghost" id="btnDlSh" href="https://raw.githubusercontent.com/Love-or-tire/Typhon-Linux/main/scripts/typhon-flash-usb.sh" download data-i18n="btn_dl_script">Download .sh</a>
       </div>
     </div>
 
     <div class="box">
-      <div class="box-title" data-i18n="win_title">Windows — Auto Download & Reassemble Script (PowerShell)</div>
+      <div class="box-title" data-i18n="win_title">Windows — Auto Download &amp; USB Setup (PowerShell)</div>
       <pre id="cmdWin">irm https://raw.githubusercontent.com/Love-or-tire/Typhon-Linux/main/scripts/typhon-flash-usb.ps1 | iex</pre>
       <div class="row">
-        <button class="btn btn-primary" id="btnCopyWin" data-i18n="btn_win">Start</button>
-        <a class="btn btn-ghost" id="btnManual" href="https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.1.0" target="_blank" rel="noopener" data-i18n="btn_manual">Open Release Files</a>
+        <button class="btn btn-primary" id="btnCopyWin" data-i18n="btn_win">Copy &amp; Start</button>
+        <a class="btn btn-ghost" id="btnManual" href="https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.1.1" target="_blank" rel="noopener" data-i18n="btn_manual">Open v1.1.1 Release</a>
       </div>
     </div>
 
     <div class="box">
-      <div class="box-title">Already on Ubuntu 26.04 / 26.10? One line turns it into Typhon</div>
-      <pre id="cmdDesktop">curl -fsSL https://github.com/Love-or-tire/Typhon-Linux/releases/latest/download/typhon-install.sh | sudo bash</pre>
+      <div class="box-title" data-i18n="apps_title">After installing the light ISO (or on Ubuntu 26.04) — 1 command installs every app &amp; Electron suite</div>
+      <pre id="cmdDesktop">curl -fsSL typhon-linux.typhon-linux-1.workers.dev/a | sudo bash</pre>
     </div>
 
     <!-- GATED DISCORD: ONLY UNLOCKS AFTER USER STARTS DOWNLOAD / SCRIPT -->
@@ -162,14 +170,18 @@
     const T = {
       en: {
         title: "Plug in your USB drive & start auto-setup",
-        sub: "Prepare an 8 GB+ USB drive, then run the script below to automatically download, verify, and flash the Linux desktop OS 1.1.0.",
+        sub: "Download the light Typhon Linux 1.1.1 ISO from Cloudflare (live sudo password: 2006), or flash it directly to an 8 GB+ USB drive.",
         warn: "⚠️ Important: Plug in an empty 8 GB+ USB drive first. Running the auto-flash script will format and erase all data on the selected USB drive.",
+        cf_title: "Cloudflare Direct ISO — One Resumable File",
+        btn_cf_page: "Open Cloudflare Download Page",
+        btn_cf_iso: "Direct ISO (/iso)",
         linux_title: "Linux / macOS — Auto Download & Flash USB",
         win_title: "Windows — Auto Download & USB Setup (PowerShell)",
-        btn_linux: "Start",
-        btn_win: "Start",
+        apps_title: "After installing the light ISO (or on Ubuntu 26.04) — 1 command installs every app & Electron suite (or run: sudo typhon-install)",
+        btn_linux: "Copy & Start",
+        btn_win: "Copy & Start",
         btn_dl_script: "Download .sh",
-        btn_manual: "Open Release Files",
+        btn_manual: "Open v1.1.1 Release",
         disc_title: "Ready to test — welcome to join our Discord",
         disc_sub: "Only testers who download the build get this invite. Drop in to report bugs or suggest improvements.",
         disc_join: "Join Discord & Contribute",
@@ -177,14 +189,18 @@
       },
       vi: {
         title: "Cắm USB vào máy tính & chạy script tải tự động",
-        sub: "Chuẩn bị USB từ 8 GB trở lên, sau đó kích hoạt script bên dưới để tự động tải về, kiểm tra mã hash và nạp hệ điều hành Linux 1.1.0.",
+        sub: "Tải bản ISO nhẹ Typhon Linux 1.1.1 từ Cloudflare (mật khẩu sudo live: 2006), hoặc nạp thẳng vào USB từ 8 GB trở lên.",
         warn: "⚠️ Lưu ý quan trọng: Hãy cắm USB trống (từ 8 GB) vào máy trước. Script tự động nạp USB sẽ format và xóa sạch toàn bộ dữ liệu trên chiếc USB bạn chọn.",
+        cf_title: "Tải trực tiếp ISO từ Cloudflare — 1 file duy nhất (hỗ trợ tải tiếp)",
+        btn_cf_page: "Mở trang tải Cloudflare",
+        btn_cf_iso: "Tải thẳng ISO (/iso)",
         linux_title: "Linux / macOS — Script tự động tải & nạp USB",
-        win_title: "Windows — Script tự động tải & ghép ISO (PowerShell)",
-        btn_linux: "Bắt đầu",
-        btn_win: "Bắt đầu",
+        win_title: "Windows — Script tự động tải & tạo USB (PowerShell)",
+        apps_title: "Sau khi cài ISO nhẹ (hoặc trên Ubuntu 26.04) — Gõ 1 lệnh tải trọn bộ ứng dụng & Electron (hoặc gõ: sudo typhon-install)",
+        btn_linux: "Sao chép & Bắt đầu",
+        btn_win: "Sao chép & Bắt đầu",
         btn_dl_script: "Tải file .sh",
-        btn_manual: "Mở trang tải thủ công",
+        btn_manual: "Mở Release v1.1.1",
         disc_title: "Đã sẵn sàng tải — hoan nghênh gia nhập Discord",
         disc_sub: "Link này chỉ mở cho người dùng thử ở bước cuối. Vào báo lỗi hoặc góp ý tính năng trực tiếp cho mình nhé.",
         disc_join: "Vào Discord của dự án",

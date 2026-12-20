@@ -1,4 +1,4 @@
-# Typhon Linux 1.1.1 — Automated Download & USB Setup Helper (Windows PowerShell)
+﻿# Typhon Linux 1.1.1 — Automated Download & USB Setup Helper (Windows PowerShell)
 # SPDX-License-Identifier: MIT · Copyright (c) 2026 Love-or-tire
 # Recommended: save this file, then run:  powershell -ExecutionPolicy Bypass -File .\typhon-flash-usb.ps1
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -7,7 +7,7 @@ $ErrorActionPreference = "Stop"
 $Repo           = "Love-or-tire/Typhon-Linux"
 $Tag            = "v1.1.1"
 $IsoUrl         = "https://typhon-linux.typhon-linux-1.workers.dev/iso"   # one file on Cloudflare R2
-$ExpectedSha256 = "7e617b20fb58642aeca83806d6611bc9fe29b351db6575d4e8813c57700fd1ca"
+$ExpectedSha256 = "e8dbccb2e1d551248da6d321e0768c7671181885990315c9ce70fca29f01114e"
 $Work           = Join-Path $env:USERPROFILE "Downloads\Typhon-Linux-1.1.1"
 $Persist        = Join-Path $env:LOCALAPPDATA "Typhon"
 
@@ -40,7 +40,7 @@ for ($i = 0; $i -lt $args.Count - 1; $i++) {
 $iso = $isoPath
 if (-not $iso) {
     $iso = Join-Path $Work "typhon-1.1.1-lite-amd64.iso"
-    Write-Host "Downloading typhon-1.1.1-lite-amd64.iso (1.76 GiB, resumes where it stopped)..." -ForegroundColor Cyan
+    Write-Host "Downloading typhon-1.1.1-lite-amd64.iso (1.78 GiB, resumes where it stopped)..." -ForegroundColor Cyan
     # curl.exe ships with Windows 10+; -C - resumes a dropped download instead of starting over.
     for ($attempt = 1; ; $attempt++) {
         & curl.exe -fL -C - --retry 5 --retry-delay 3 -o $iso $IsoUrl

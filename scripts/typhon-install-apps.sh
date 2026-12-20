@@ -1,8 +1,10 @@
 #!/bin/bash
-# Typhon Linux, everything else in one command: Zalo, Zoom, Antigravity, the Dynamic Island daemon (release "apps-v1"),
-# then the apt tools and the other apps (Ghidra, jadx, Claude Code, asar, nuclei, Typhon Office) via typhon-install-extras.sh.
-#   curl -fsSL typhon-linux.typhon-linux-1.workers.dev/a | sudo bash            (everything)
-#   ... | sudo bash -s -- zalo zoom antigravity isle extras                              (pick some)
+# Typhon Linux, everything in ONE short command (desktop if missing + Chrome + Claude Desktop + 59 apt apps +
+# Zalo, Zalo 2, Zoom, Antigravity, Dynamic Island daemon, Ghidra, jadx, Claude Code, asar, nuclei,
+# Typhon Office Electron, Web apps & Electron/Chrome GPU flags — zero personal data):
+#   sudo typhon-install                                                          (on the Typhon light ISO)
+#   curl -fsSL typhon-linux.typhon-linux-1.workers.dev/a | sudo bash             (anywhere: ISO or stock Ubuntu)
+#   ... | sudo bash -s -- base zalo zoom antigravity isle extras                 (pick some)
 #   sudo bash typhon-install-apps.sh --undo
 # Every download is checked against SHA256SUMS before anything is unpacked. Nothing of yours is uploaded.
 set -euo pipefail
@@ -18,10 +20,11 @@ if [[ ${1:-} == --undo ]]; then
           /usr/share/applications/{zalo,zalo-2,antigravity}.desktop \
           /usr/local/bin/isled /usr/local/bin/isle-shelf /usr/local/bin/isle-whisper /usr/local/bin/isle-charge-limit \
           /usr/local/bin/isle-setup-voice /etc/systemd/user/isled.service /usr/share/dbus-1/services/io.github.zickrian.isle.*.service
+    curl -fsSL "https://github.com/$REPO/releases/latest/download/typhon-install-extras.sh" | bash -s -- --undo || true
     echo "removed (your Zalo and Antigravity data in ~/.config is untouched)"; exit 0
 fi
 
-want=("$@"); (( ${#want[@]} )) || want=(zalo zoom antigravity isle extras)
+want=("$@"); (( ${#want[@]} )) || want=(base zalo zoom antigravity isle extras)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
 command -v zstd >/dev/null || apt-get install -y zstd >/dev/null
 curl -fsSL "$BASE/SHA256SUMS" -o SHA256SUMS
@@ -34,6 +37,14 @@ fetch() {   # fetch FILE: download with resume, verify, keep in $W
 
 for app in "${want[@]}"; do
     case $app in
+    base)
+        if [[ -d /usr/share/gnome-shell/typhon || -d /usr/share/gnome-shell/extensions/typhon-window-controls@typhon.os ]]; then
+            say "Typhon base apps (Chrome, Claude Desktop, 59 apt apps, patched GNOME Shell/Settings/Help)"
+            curl -fsSL "https://github.com/$REPO/releases/latest/download/typhon-install.sh" | SUDO_USER="${SUDO_USER:-root}" bash -s -- --apps-only
+        else
+            say "Typhon desktop look + base apps (Chrome, Claude Desktop, 59 apt apps, fingerprint & GTK/Zsh styling)"
+            curl -fsSL "https://github.com/$REPO/releases/latest/download/typhon-install.sh" | SUDO_USER="${SUDO_USER:-root}" bash
+        fi ;;
     zalo)
         say "Zalo (and Zalo 2 for a second account)"
         fetch zalo-26.12.10-linux-x64.tar.zst
@@ -83,9 +94,9 @@ EOF
         done
         systemctl --global enable isled.service >/dev/null 2>&1 || true ;;
     extras)
-        say "apt tools and the other apps"
-        curl -fsSL "https://github.com/$REPO/releases/latest/download/typhon-install-extras.sh" | bash ;;
-    *) echo "unknown app: $app (zalo, zoom, antigravity, isle, extras)" >&2; exit 1 ;;
+        say "apt tools and Electron/dev apps (Ghidra, jadx, Claude Code, asar, nuclei, Typhon Office, web apps)"
+        curl -fsSL "https://github.com/$REPO/releases/latest/download/typhon-install-extras.sh" | SUDO_USER="${SUDO_USER:-root}" bash ;;
+    *) echo "unknown app: $app (base, zalo, zoom, antigravity, isle, extras)" >&2; exit 1 ;;
     esac
 done
 echo; echo "ALL DONE"

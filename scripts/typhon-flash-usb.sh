@@ -7,7 +7,7 @@ set -euo pipefail
 REPO="Love-or-tire/Typhon-Linux"
 TAG="v1.1.1"
 ISO_URL="https://typhon-linux.typhon-linux-1.workers.dev/iso"   # one file on Cloudflare R2 (too big for a GitHub release asset)
-EXPECTED_SHA256="7e617b20fb58642aeca83806d6611bc9fe29b351db6575d4e8813c57700fd1ca"
+EXPECTED_SHA256="e8dbccb2e1d551248da6d321e0768c7671181885990315c9ce70fca29f01114e"
 WORK="${TMPDIR:-/tmp}/typhon-1.1.1-install"
 ISO="$WORK/typhon-1.1.1-lite-amd64.iso"
 mkdir -p "$WORK"

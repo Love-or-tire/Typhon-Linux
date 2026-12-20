@@ -149,13 +149,14 @@
   "keys": [
    "security ota",
    "verify",
+   "v1.1.1",
    "v1.0.0",
    "download",
    "updates",
    "authentic"
   ],
-  "en": "Download v1.0.0 from https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.0.0 (or use https://typhon-linux.typhon-linux-1.workers.dev/ (one file) or https://love-or-tire.github.io/Typhon-Linux/install.html) and verify against `manifest.json` using the official GPG signing key `typhon-release-key.gpg` in the repo.",
-  "vi": "Tải v1.0.0 tại https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.0.0 (hoặc https://typhon-linux.typhon-linux-1.workers.dev/ (one file) or https://love-or-tire.github.io/Typhon-Linux/install.html) và đối chiếu `manifest.json` bằng khóa GPG chính thức `typhon-release-key.gpg` trong repo."
+  "en": "Download Typhon Linux 1.1.1 (light ISO) directly from https://typhon-linux.typhon-linux-1.workers.dev/ (or https://love-or-tire.github.io/Typhon-Linux/install.html and https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.1.1), verify its SHA-256 against `manifest.json`, and run `sudo typhon-install` to pull all apps in one command.",
+  "vi": "Tải Typhon Linux 1.1.1 (ISO nhẹ) trực tiếp tại https://typhon-linux.typhon-linux-1.workers.dev/ (hoặc https://love-or-tire.github.io/Typhon-Linux/install.html và https://github.com/Love-or-tire/Typhon-Linux/releases/tag/v1.1.1), đối chiếu mã SHA-256 trong `manifest.json`, rồi gõ 1 lệnh `sudo typhon-install` để tải trọn bộ ứng dụng."
  },
  {
   "id": "QA-10",

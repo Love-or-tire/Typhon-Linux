@@ -583,7 +583,7 @@ export class Controller {
         expanded.connect('settings-requested', () => {
             this.collapse();
             try {
-                Gio.Subprocess.new(['/usr/local/bin/typhon-dynamic-settings'], Gio.SubprocessFlags.NONE);
+                Gio.Subprocess.new(['gnome-control-center', 'dynamic-island'], Gio.SubprocessFlags.NONE);
             } catch (_e) {
                 try {
                     this._extension.openPreferences();

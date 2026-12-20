@@ -1,15 +1,29 @@
 [Unit]
-Description=Typhon repair from the boot menu
+Description=Typhon Help — Tự chẩn đoán & sửa lỗi toàn máy từ menu khởi động GRUB
+DefaultDependencies=no
+After=sysinit.target local-fs.target systemd-remount-fs.service console-setup.service
+Wants=console-setup.service dbus.service polkit.service systemd-resolved.service NetworkManager.service
+Before=display-manager.service getty@tty1.service plymouth-quit.service shutdown.target
+Conflicts=getty@tty1.service plymouth-quit-wait.service
 ConditionKernelCommandLine=|typhon.repair
 ConditionKernelCommandLine=|typhon.undo
-After=local-fs.target
-Before=display-manager.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/libexec/typhon/boot-repair
-TimeoutStartSec=900
-StandardOutput=journal+console
+Environment=LANG=C.UTF-8
+Environment=LC_CTYPE=C.UTF-8
+Environment=TERM=linux
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStartPre=-/usr/bin/plymouth quit
+ExecStartPre=-/usr/bin/chvt 1
+ExecStart=/usr/local/bin/typhon-help --grub-boot
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TimeoutStartSec=0
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=multi-user.target typhon-boot-repair.target

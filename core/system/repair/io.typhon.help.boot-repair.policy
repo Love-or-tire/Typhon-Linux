@@ -2,14 +2,28 @@
 <!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <policyconfig>
+  <vendor>Typhon Linux</vendor>
   <action id="io.typhon.help.boot-repair">
-    <description>Help: schedule the Typhon repair for the next boot</description>
-    <message>Cần quyền quản trị để lần khởi động tới vào chế độ tự sửa lỗi</message>
+    <description>Typhon Help: tự động chẩn đoán, sửa lỗi hoặc đặt lịch sửa khi khởi động</description>
+    <message>Cần quyền quản trị để Typhon Help chẩn đoán và sửa lỗi hệ thống</message>
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>
       <allow_active>auth_admin_keep</allow_active>
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/typhon/boot-repair</annotate>
+    <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
+  </action>
+
+  <action id="io.typhon.help.cli">
+    <description>Typhon Help: trung tâm tự chẩn đoán và sửa lỗi toàn máy</description>
+    <message>Cần quyền quản trị để Typhon Help tự động tìm và sửa lỗi toàn máy</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/bin/typhon-help</annotate>
+    <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
   </action>
 </policyconfig>

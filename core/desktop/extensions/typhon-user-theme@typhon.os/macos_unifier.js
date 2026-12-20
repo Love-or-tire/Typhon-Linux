@@ -12,6 +12,7 @@ import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
 import Graphene from 'gi://Graphene';
 import Meta from 'gi://Meta';
+import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
@@ -31,8 +32,8 @@ const DOCK_GLASS_STYLE_OVERRIDES = new Set([
 ]);
 
 // A single deform mesh keeps the Genie shape without spawning clone actors.
-const DOCK_ZOOM_MINIMIZE_MS = 260;
-const DOCK_ZOOM_RESTORE_MS = 220;
+const DOCK_ZOOM_MINIMIZE_MS = 380;
+const DOCK_ZOOM_RESTORE_MS = 320;
 const MAXIMIZE_ZOOM_REAL_MS = 200;
 
 const isAlive = obj => {
@@ -275,7 +276,10 @@ class MacOSCornerEffect extends Clutter.Effect {
             this._sourceValid = false;
         }
 
-        if (fb !== null && (!this._sourceValid || (flags & Clutter.EffectPaintFlags.ACTOR_DIRTY))) {
+        // Always refresh the offscreen texture during live stage paints: Wayland/X11 client
+        // surface damage queues redraws on child MetaSurfaceActors without setting ACTOR_DIRTY
+        // on the parent MetaWindowActor, so skipping on !ACTOR_DIRTY froze typed text & clicks.
+        if (fb !== null || !this._sourceValid) {
             const layer = Clutter.LayerNode.new_to_framebuffer(t.fb, t.layerPipeline);
             layer.add_child(new Clutter.ActorNode(actor, 255));
             node.add_child(layer);
@@ -503,10 +507,9 @@ class MacOSDockMagnifier {
         }).join('; ');
         const baseStyle = base ? `${base}; ` : '';
         state.applied = `${baseStyle}background-color: rgba(255, 255, 255, 0); ` +
-        'border: 1px solid rgba(255, 255, 255, 0.48); ' +
+            'border: 1px solid rgba(255, 255, 255, 0.48); ' +
             'border-radius: 20px; ' +
-            'box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), ' +
-            '0 0 1px rgba(255, 255, 255, 0.16);';
+            'box-shadow: 0 0 1px rgba(255, 255, 255, 0.16);';
         if (current !== state.applied)
             bg.set_style(state.applied);
     }
@@ -744,10 +747,18 @@ class MacOSGenieDeformEffect extends Clutter.DeformEffect {
         vertex.y = b * height / g.height;
     }
 
-    vfunc_modify_paint_volume(_volume) {
-        // The genie funnel deliberately travels below the window's original
-        // allocation; keep Clutter from clipping it to that rectangle.
-        return false;
+    vfunc_modify_paint_volume(volume) {
+        const g = this._geometry;
+        if (!g)
+            return false;
+        const minX = Math.min(0, g.iconLeft - 24);
+        const maxX = Math.max(g.width, g.iconRight + 24);
+        const minY = Math.min(0, g.iconTop - 24);
+        const maxY = Math.max(g.height, g.bEnd + 64);
+        volume.set_origin(new Graphene.Point3D({x: minX, y: minY, z: 0}));
+        volume.set_width(Math.max(1, maxX - minX));
+        volume.set_height(Math.max(1, maxY - minY));
+        return true;
     }
 });
 
@@ -854,20 +865,48 @@ class MacOSGenieWindowAnimator {
         const iconLeft = dock.x - dock.w * 0.5 - winX;
         const iconRight = iconLeft + dock.w;
         const iconTop = dock.y - dock.h * 0.5 - winY;
-        const bEnd = iconTop + 0.60 * dock.h;
+        const bEnd = iconTop + 0.55 * dock.h;
         const container = new Clutter.Actor({
             name: "macos-genie-deform",
             x: winX, y: winY, width: winRect.width, height: winRect.height,
+            clip_to_allocation: false,
+            reactive: false,
         });
         if (content)
             container.set_content(content);
-        global.window_group.add_child(container);
+        Main.uiGroup.add_child(container);
 
         if (!content) {
             const clone = new Clutter.Clone({source: actor,
                 width: winRect.width, height: winRect.height});
             container.add_child(clone);
         }
+
+        // macOS dock suction icon: show the app's icon at the bottom dock target so the
+        // genie funnel visibly sucks into (or emerges from) the icon even when the dock is hidden.
+        let targetIcon = null;
+        try {
+            const app = Shell.WindowTracker.get_default().get_window_app(meta);
+            const iconSize = Math.max(32, Math.round(dock.h));
+            const iconActor = app?.create_icon_texture?.(iconSize);
+            if (isAlive(iconActor)) {
+                iconActor.reactive = false;
+                iconActor.set_pivot_point(0.5, 0.5);
+                iconActor.set_size(iconSize, iconSize);
+                iconActor.set_position(Math.round(dock.x - iconSize * 0.5), Math.round(dock.y - iconSize * 0.5));
+                iconActor.opacity = 0;
+                iconActor.set_scale(0.72, 0.72);
+                Main.uiGroup.add_child(iconActor);
+                iconActor.ease({
+                    opacity: 255,
+                    scale_x: 1.0,
+                    scale_y: 1.0,
+                    duration: 120,
+                    mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                });
+                targetIcon = iconActor;
+            }
+        } catch (_) {}
 
         const effect = new MacOSGenieDeformEffect({
             width: winRect.width, height: winRect.height,
@@ -876,7 +915,7 @@ class MacOSGenieWindowAnimator {
         container.add_effect(effect);
 
         const completeAtEnd = minimize && !content;
-        const job = {container, actor, effect, minimize, completeAtEnd, shellwm,
+        const job = {container, targetIcon, actor, effect, minimize, completeAtEnd, shellwm,
             done: false, timeline: null, watchdog: 0};
         this._jobs.set(actor, job);
         if (!content)
@@ -891,6 +930,11 @@ class MacOSGenieWindowAnimator {
             const fadeStart = 1 - tailFade;
             const opacity = p <= fadeStart ? 1 : 1 - (p - fadeStart) / tailFade;
             container.opacity = Math.round(255 * clamp(opacity, 0, 1));
+            if (isAlive(targetIcon)) {
+                // Subtle macOS icon suction pulse as the window enters/leaves the dock icon
+                const pulse = 1.0 + 0.16 * Math.sin(Math.PI * clamp((p - 0.55) / 0.45, 0, 1));
+                targetIcon.set_scale(pulse, pulse);
+            }
         };
 
         const duration = minimize ? DOCK_ZOOM_MINIMIZE_MS : DOCK_ZOOM_RESTORE_MS;
@@ -932,6 +976,17 @@ class MacOSGenieWindowAnimator {
         }
         if (isAlive(job.container))
             job.container.destroy();
+        if (isAlive(job.targetIcon)) {
+            const ti = job.targetIcon;
+            ti.ease({
+                opacity: 0,
+                scale_x: 0.75,
+                scale_y: 0.75,
+                duration: 140,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                onComplete: () => { if (isAlive(ti)) ti.destroy(); },
+            });
+        }
     }
 
 
@@ -994,8 +1049,9 @@ class MacOSGenieWindowAnimator {
 
     _resolveDockTarget(meta, monitor) {
         const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor || 1;
+        const dockCenterY = monitor.y + monitor.height - 32 * scale;
         const fallback = {x: monitor.x + monitor.width * 0.5,
-            y: monitor.y + monitor.height - 22 * scale, w: 42 * scale, h: 42 * scale};
+            y: dockCenterY, w: 44 * scale, h: 44 * scale};
         for (const container of this._dockMagnifier.findContainers()) {
             const box = container?.dash?._box;
             if (!isAlive(box))
@@ -1010,8 +1066,17 @@ class MacOSGenieWindowAnimator {
                 const icon = button?.icon?._iconBin || button?.icon || button;
                 const [x, y] = icon.get_transformed_position();
                 const [w, h] = icon.get_transformed_size();
-                return {x: x + w * 0.5, y: y + h * 0.5,
-                    w: Math.max(26 * scale, w), h: Math.max(26 * scale, h)};
+                // Keep exact horizontal icon position, and clamp Y to the bottom dock strip
+                // so autohide-hidden docks never pull the genie target off-screen or mid-screen.
+                const cx = (Number.isFinite(x) && w > 0 && x >= monitor.x && x <= monitor.x + monitor.width)
+                    ? x + w * 0.5 : fallback.x;
+                const rawCy = Number.isFinite(y) && h > 0 ? y + h * 0.5 : dockCenterY;
+                const minY = monitor.y + monitor.height - 64 * scale;
+                const maxY = monitor.y + monitor.height - 22 * scale;
+                const cy = clamp(rawCy, minY, maxY);
+                return {x: cx, y: cy,
+                    w: Math.max(36 * scale, w || 44 * scale),
+                    h: Math.max(36 * scale, h || 44 * scale)};
             }
         }
         return fallback;

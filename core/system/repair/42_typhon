@@ -1,21 +1,59 @@
 #!/bin/sh
-# Boot-menu entries for Typhon's one-click repair. /boot/vmlinuz and /boot/initrd.img always point at the newest kernel.
-#   typhon-repair : finds and fixes the usual breakage (see /usr/libexec/typhon/boot-repair), then boots on
-#   typhon-undo   : puts back what the newest Typhon install saved in /var/backups, then boots on
+# Mục menu GRUB cứu hộ 1 chạm của Typhon Help.
+#   typhon-repair : Tự động chẩn đoán & sửa lỗi toàn máy trên màn hình chữ tiếng Việt to rõ, rồi tự khởi động lại
+#   typhon-undo   : Hoàn tác thay đổi hệ thống gần nhất từ /var/backups, rồi tự khởi động lại
 set -e
-uuid=$(findmnt -no UUID /)
-[ -n "$uuid" ] && [ -e /boot/vmlinuz ] && [ -e /boot/initrd.img ] || exit 0
+
+root_uuid=$(findmnt -no UUID / 2>/dev/null || true)
+boot_uuid=$(findmnt -no UUID -T /boot 2>/dev/null || printf '%s' "$root_uuid")
+[ -n "$root_uuid" ] && [ -n "$boot_uuid" ] || exit 0
+
+# Xác định kernel & initrd (ưu tiên symlink /boot/vmlinuz luôn trỏ vào nhân mới nhất)
+kfile=""
+ifile=""
+if [ -e /boot/vmlinuz ] && [ -e /boot/initrd.img ]; then
+	kfile="vmlinuz"
+	ifile="initrd.img"
+else
+	latest_k=$(ls -1 /boot/vmlinuz-* 2>/dev/null | sort -V | tail -n 1 || true)
+	if [ -n "$latest_k" ]; then
+		kver=${latest_k#/boot/vmlinuz-}
+		if [ -e "/boot/initrd.img-$kver" ]; then
+			kfile="vmlinuz-$kver"
+			ifile="initrd.img-$kver"
+		fi
+	fi
+fi
+[ -n "$kfile" ] && [ -n "$ifile" ] || exit 0
+
+boot_mp=$(findmnt -no TARGET -T /boot 2>/dev/null || echo "/")
+if [ "$boot_mp" = "/boot" ]; then
+	bprefix=""
+else
+	bprefix="/boot"
+fi
+
+# Hỗ trợ phân vùng gốc Btrfs có subvolume (ví dụ subvol=/@)
+rootflags=""
+subvol=$(findmnt -no OPTIONS / 2>/dev/null | tr ',' '\n' | sed -n 's/^subvol=//p' | head -n 1)
+if [ -n "$subvol" ] && [ "$subvol" != "/" ]; then
+	rootflags="rootflags=subvol=$subvol"
+fi
+
 entry() {
 	cat <<ENTRY
-menuentry '$2' --id $1 {
+menuentry '$2' --class typhon --class recovery --id $1 {
 	insmod gzio
 	insmod part_gpt
+	insmod part_msdos
 	insmod ext2
-	search --no-floppy --fs-uuid --set=root $uuid
-	linux /boot/vmlinuz root=UUID=$uuid ro $3 fsck.mode=force fsck.repair=yes
-	initrd /boot/initrd.img
+	search --no-floppy --fs-uuid --set=root $boot_uuid
+	echo 'Đang khởi động Typhon Help (Chế độ tự chẩn đoán & sửa lỗi toàn máy)...'
+	linux $bprefix/$kfile root=UUID=$root_uuid ro${rootflags:+ $rootflags} $3 systemd.unit=typhon-boot-repair.target quiet loglevel=3 fsck.mode=force fsck.repair=yes
+	initrd $bprefix/$ifile
 }
 ENTRY
 }
-entry typhon-repair 'Typhon: tự sửa lỗi (một chạm)' typhon.repair
-entry typhon-undo 'Typhon: hoàn tác thay đổi gần nhất' typhon.undo
+
+entry typhon-repair 'Typhon Help — Tự chẩn đoán & Sửa lỗi toàn máy (1 chạm)' 'typhon.repair=1'
+entry typhon-undo 'Typhon Help — Hoàn tác thay đổi hệ thống gần nhất' 'typhon.undo=1'

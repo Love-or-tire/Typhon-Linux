@@ -64,7 +64,7 @@ mod tests {
     #[test]
     fn removes_names_addresses_and_mail() {
         let log =
-            "sshd for phuc from 192.168.1.7:22 (aa:bb:cc:dd:ee:ff) fe80::1 a.b@c.vn /home/phuc/x\n";
+            "sshd for alice from 192.168.1.7:22 (aa:bb:cc:dd:ee:ff) fe80::1 a.b@c.vn /home/alice/x\n";
         assert_eq!(
             redact(log, &["phuc"]),
             "sshd for <private> from <ip>:22 (<mac>) <ip> <email> /home/<private>/x\n"

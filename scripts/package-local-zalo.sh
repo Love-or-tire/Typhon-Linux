@@ -7,7 +7,7 @@
 #   ./scripts/package-local-zalo.sh [THƯ_MỤC_ĐÍCH] --upload-r2   # Đóng gói, ký GPG và tải lên Cloudflare R2 (cần R2_BUCKET & AWS/Wrangler credentials)
 #
 # Lưu ý Bảo mật & Quyền riêng tư:
-#   CHỈ đóng gói mã thực thi ứng dụng (/home/phuc/Applications/Zalo-App hoặc Zalo.AppImage), wrapper và .desktop/icons;
+#   CHỈ đóng gói mã thực thi ứng dụng (~/Applications/Zalo-App hoặc Zalo.AppImage), wrapper và .desktop/icons;
 #   TUYỆT ĐỐI KHÔNG bao giờ đóng gói dữ liệu tin nhắn/phiên đăng nhập cá nhân trong ~/.config/Zalo hay ~/.config/zalo-2!
 
 set -euo pipefail

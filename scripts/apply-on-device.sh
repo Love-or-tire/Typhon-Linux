@@ -13,10 +13,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-# Nếu chạy từ bản sao typhon-linux/scripts, tự động trỏ sang nguồn đầy đủ typhon-src nếu có
-if [ ! -d "$REPO_ROOT/core/desktop" ] && [ -d "/home/phuc/typhon-src/core/desktop" ]; then
-  REPO_ROOT="/home/phuc/typhon-src"
-fi
 
 DRY_RUN=0
 ROLLBACK=0

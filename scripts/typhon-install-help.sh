@@ -13,8 +13,10 @@ mkdir -p "$BK/removed"
 
 # source -> destination, mode
 FILES=(
+    "core/system/repair/typhon-help|/usr/local/bin/typhon-help|755"
     "core/system/repair/typhon-boot-repair|/usr/libexec/typhon/boot-repair|755"
     "core/system/repair/42_typhon|/etc/grub.d/42_typhon|755"
+    "core/system/repair/typhon-boot-repair.target|/etc/systemd/system/typhon-boot-repair.target|644"
     "core/system/repair/typhon-boot-repair.service|/etc/systemd/system/typhon-boot-repair.service|644"
     "core/system/repair/io.typhon.help.boot-repair.policy|/usr/share/polkit-1/actions/io.typhon.help.boot-repair.policy|644"
 )
@@ -29,6 +31,11 @@ for entry in "${FILES[@]}"; do
     install -Dm"$mode" "$SRC/$rel" "$dst"
     echo "installed $dst"
 done
+if [[ ! -e /usr/local/bin/typhon-repair ]]; then
+    echo "new /usr/local/bin/typhon-repair" >> "$BK/files.list"
+fi
+ln -sf /usr/local/bin/typhon-help /usr/local/bin/typhon-repair
+echo "linked /usr/local/bin/typhon-repair -> /usr/local/bin/typhon-help"
 
 # The extras this replaces move into the backup folder (nothing is deleted).
 for extra in /usr/libexec/typhon/tyhelp.py \

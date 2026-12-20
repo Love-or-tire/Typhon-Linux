@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Typhon system monitor: "CPU 15%  RAM 28%  68°" in the top bar, just before the input source (vi/en).
+// Typhon system monitor: symbolic icons for CPU, RAM and temperature in the top bar (no text prefixes).
 // Built into the Typhon shell (/usr/share/gnome-shell/typhon), not an extension the user switches.
 
 import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
 
@@ -15,19 +16,46 @@ import {systemStats} from './systemStats.js';
 const ROLE = 'typhon-system-monitor';
 const HOT_C = 85;
 
+const METRICS = [
+    ['cpu', 'typhon-cpu-symbolic.svg', 'CPU'],
+    ['memory', 'typhon-ram-symbolic.svg', 'RAM'],
+    ['temperature', 'typhon-temp-symbolic.svg', 'Temperature'],
+];
+
 const Indicator = GObject.registerClass(
 class TyphonSystemMonitor extends PanelMenu.Button {
-    _init() {
+    _init(extensionDir) {
         super._init(0.5, 'System monitor', true);
         this.add_style_class_name('typhon-sysmon');
         this.reactive = false;
         this.can_focus = false;
         const row = new St.BoxLayout({style_class: 'typhon-sysmon-row', y_align: Clutter.ActorAlign.CENTER});
         this._labels = {};
-        for (const key of ['cpu', 'memory', 'temperature']) {
-            const label = new St.Label({style_class: 'typhon-sysmon-label', y_align: Clutter.ActorAlign.CENTER, text: '–'});
+        this._items = {};
+        const iconsDir = extensionDir.get_child('icons');
+        for (const [key, iconFile, a11yName] of METRICS) {
+            const item = new St.BoxLayout({
+                style_class: 'typhon-sysmon-item',
+                y_align: Clutter.ActorAlign.CENTER,
+                accessible_name: a11yName,
+            });
+            const file = iconsDir.get_child(iconFile);
+            const icon = new St.Icon({
+                gicon: new Gio.FileIcon({file}),
+                style_class: 'system-status-icon typhon-sysmon-icon',
+                icon_size: 14,
+                y_align: Clutter.ActorAlign.CENTER,
+            });
+            const label = new St.Label({
+                style_class: 'typhon-sysmon-label',
+                y_align: Clutter.ActorAlign.CENTER,
+                text: '–',
+            });
+            item.add_child(icon);
+            item.add_child(label);
+            row.add_child(item);
             this._labels[key] = label;
-            row.add_child(label);
+            this._items[key] = item;
         }
         this.add_child(row);
         this._unwatch = systemStats().watch(state => this._update(state));
@@ -42,19 +70,21 @@ class TyphonSystemMonitor extends PanelMenu.Button {
             if (this._labels[key].text !== text)
                 this._labels[key].text = text;
         };
-        set('cpu', cpu === null ? 'CPU –' : `CPU ${cpu}%`);
-        set('memory', memory === null ? 'RAM –' : `RAM ${memory}%`);
+        set('cpu', cpu === null ? '–%' : `${cpu}%`);
+        set('memory', memory === null ? '–%' : `${memory}%`);
         set('temperature', temperature === null ? '–°' : `${temperature}°`);
         const hot = temperature !== null && temperature >= HOT_C;
-        if (hot !== this._labels.temperature.has_style_class_name('typhon-sysmon-hot'))
-            (hot ? this._labels.temperature.add_style_class_name : this._labels.temperature.remove_style_class_name)
-                .call(this._labels.temperature, 'typhon-sysmon-hot');
+        const tempItem = this._items.temperature;
+        if (hot !== tempItem.has_style_class_name('typhon-sysmon-hot')) {
+            (hot ? tempItem.add_style_class_name : tempItem.remove_style_class_name)
+                .call(tempItem, 'typhon-sysmon-hot');
+        }
     }
 });
 
 export default class TyphonSystemMonitorExtension extends Extension {
     enable() {
-        this._indicator = new Indicator();
+        this._indicator = new Indicator(this.dir);
         Main.panel.addToStatusArea(ROLE, this._indicator, this._indexBeforeInputSource(), 'right');
     }
 

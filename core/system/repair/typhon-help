@@ -1,0 +1,1627 @@
+#!/usr/bin/env bash
+# Typhon Help — Hệ thống tự chẩn đoán & sửa lỗi toàn máy (GRUB 1 chạm + CLI/TUI + Yelp Help)
+#
+# Cách dùng:
+#   typhon-help              Mở bảng điều khiển tiếng Việt tương tác (tự xin quyền root)
+#   typhon-help --auto       Tự động quét & sửa toàn bộ lỗi (không cần hỏi, 1 chạm)
+#   typhon-help --check      Chỉ quét chẩn đoán toàn máy và in báo cáo (không sửa gì)
+#   typhon-help --desktop    Sửa giao diện, màn hình đen, GDM3, GNOME Shell & tiện ích Typhon
+#   typhon-help --network    Sửa mạng, Wi-Fi, NetworkManager & phân giải tên miền DNS
+#   typhon-help --packages   Sửa gói phần mềm hỏng, gỡ khóa apt/dpkg bị kẹt & dọn ổ đĩa đầy
+#   typhon-help --boot       Khôi phục GRUB, kiểm tra /etc/fstab & tạo lại initramfs
+#   typhon-help --report     Xem báo cáo chi tiết lần kiểm tra/sửa lỗi gần nhất
+#   typhon-help --schedule   Đặt lần khởi động tiếp theo tự vào chế độ sửa lỗi từ GRUB
+#   typhon-help --undo-last  Hoàn tác thay đổi hệ thống Typhon gần nhất từ /var/backups
+#   typhon-help --grub-boot  Chế độ cứu hộ toàn màn hình TTY khi chọn từ menu GRUB
+#
+# Nguyên tắc an toàn tối đa:
+#   - Mọi tệp cấu hình hệ thống trước khi sửa đều được sao lưu nguyên trạng vào
+#     /var/backups/typhon-repair-<thời-gian>/
+#   - KHÔNG BAO GIỜ xóa bất kỳ dữ liệu hay tệp nào trong thư mục cá nhân /home của người dùng.
+#   - Hỗ trợ biến môi trường TYPHON_ROOT=/đường/dẫn để kiểm thử an toàn trên bản sao rootfs.
+
+set -u
+
+SELF_PATH="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || printf '%s' "${BASH_SOURCE[0]}")"
+ROOT="${TYPHON_ROOT:-}"
+ROOT="${ROOT%/}"
+export DEBIAN_FRONTEND=noninteractive
+
+# ── Phân tích tham số dòng lệnh ─────────────────────────────────────────────
+ACTION="menu"
+FORCE_CLEANUP=0
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --auto|--fix|--fix-all) ACTION="auto" ;;
+        --check|-c)             ACTION="check" ;;
+        --desktop)              ACTION="desktop" ;;
+        --network)              ACTION="network" ;;
+        --packages)             ACTION="packages"; FORCE_CLEANUP=1 ;;
+        --boot)                 ACTION="boot" ;;
+        --system)               ACTION="system" ;;
+        --report|--log|--status) ACTION="report" ;;
+        --schedule)             ACTION="schedule" ;;
+        --undo-last|--undo)     ACTION="undo" ;;
+        --grub-boot)            ACTION="grub-boot" ;;
+        --help|-h)              ACTION="help" ;;
+        *)
+            printf 'Typhon Help: tham số không hợp lệ: %s\n' "$1" >&2
+            printf 'Chạy "typhon-help --help" để xem hướng dẫn.\n' >&2
+            exit 2
+            ;;
+    esac
+    shift
+done
+
+# ── Hướng dẫn sử dụng ───────────────────────────────────────────────────────
+show_help() {
+    cat <<'EOF'
+Typhon Help — Công cụ tự chẩn đoán & sửa lỗi toàn máy tính Typhon Linux
+
+Cách sử dụng:
+  typhon-help              Mở menu tiếng Việt siêu dễ hiểu (1..7)
+  typhon-help --auto       Tự động quét và sửa toàn bộ lỗi toàn máy (1 chạm)
+  typhon-help --check      Chỉ quét chẩn đoán nhanh và báo cáo, không thay đổi máy
+  typhon-help --desktop    Sửa giao diện & màn hình đen (GDM3, GNOME, tiện ích)
+  typhon-help --network    Sửa mạng & DNS (NetworkManager, Wi-Fi, resolv.conf)
+  typhon-help --packages   Sửa gói phần mềm & ổ đĩa (gỡ khóa apt/dpkg, dọn bộ đệm)
+  typhon-help --boot       Khôi phục GRUB & khởi động (fstab, initramfs, update-grub)
+  typhon-help --report     Xem báo cáo lần sửa lỗi gần nhất
+  typhon-help --schedule   Đặt lịch tự sửa lỗi ở lần khởi động máy tiếp theo
+  typhon-help --undo-last  Hoàn tác thay đổi hệ thống gần nhất từ /var/backups
+
+Ghi chú an toàn:
+  • Mọi tệp hệ thống chỉnh sửa đều được sao lưu tại /var/backups/typhon-repair-*
+  • Không bao giờ xóa dữ liệu cá nhân trong /home
+  • Báo cáo chi tiết luôn được lưu tại /var/log/typhon-repair.log
+EOF
+}
+
+if [ "$ACTION" = "help" ]; then
+    show_help
+    exit 0
+fi
+
+# ── Tự động xin quyền quản trị (root) qua sudo hoặc pkexec ──────────────────
+escalate_if_needed() {
+    [ "$(id -u)" -eq 0 ] && return 0
+    [ -n "$ROOT" ] && return 0
+
+    case "$ACTION" in
+        report)
+            return 0
+            ;;
+        check)
+            # Nếu sudo đang có sẵn phiên xác thực thì nâng quyền luôn để đọc được /etc/sudoers;
+            # nếu không thì vẫn cho phép quét chẩn đoán ngay mà không treo chờ nhập mật khẩu.
+            if command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
+                exec sudo -- "$SELF_PATH" --check
+            fi
+            return 0
+            ;;
+    esac
+
+    if [ -t 0 ] && [ -t 1 ] && command -v sudo >/dev/null 2>&1; then
+        printf '\033[1;36m[Typhon Help]\033[0m Cần quyền quản trị (root) để chẩn đoán và sửa lỗi toàn máy...\n'
+        ORIG_ARGS=()
+        case "$ACTION" in
+            menu)     ;;
+            auto)     ORIG_ARGS=(--auto) ;;
+            desktop)  ORIG_ARGS=(--desktop) ;;
+            network)  ORIG_ARGS=(--network) ;;
+            packages) ORIG_ARGS=(--packages) ;;
+            boot)     ORIG_ARGS=(--boot) ;;
+            system)   ORIG_ARGS=(--system) ;;
+            schedule) ORIG_ARGS=(--schedule) ;;
+            undo)     ORIG_ARGS=(--undo-last) ;;
+            grub-boot) ORIG_ARGS=(--grub-boot) ;;
+        esac
+        exec sudo -- "$SELF_PATH" "${ORIG_ARGS[@]}"
+    elif [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v pkexec >/dev/null 2>&1; then
+        ORIG_ARGS=()
+        case "$ACTION" in
+            menu)     ORIG_ARGS=(--auto) ;;
+            auto)     ORIG_ARGS=(--auto) ;;
+            desktop)  ORIG_ARGS=(--desktop) ;;
+            network)  ORIG_ARGS=(--network) ;;
+            packages) ORIG_ARGS=(--packages) ;;
+            boot)     ORIG_ARGS=(--boot) ;;
+            system)   ORIG_ARGS=(--system) ;;
+            schedule) ORIG_ARGS=(--schedule) ;;
+            undo)     ORIG_ARGS=(--undo-last) ;;
+            grub-boot) ORIG_ARGS=(--grub-boot) ;;
+        esac
+        exec pkexec "$SELF_PATH" "${ORIG_ARGS[@]}"
+    elif command -v sudo >/dev/null 2>&1; then
+        exec sudo -- "$SELF_PATH" "--$ACTION"
+    else
+        printf 'Typhon Help: cần chạy với quyền quản trị (root).\n' >&2
+        exit 1
+    fi
+}
+
+escalate_if_needed
+
+# ── Thiết lập giao diện màu sắc & nhận diện Linux Console VT ────────────────
+IS_ROOT=0
+[ "$(id -u)" -eq 0 ] && IS_ROOT=1
+
+CURRENT_TTY="$(tty 2>/dev/null || true)"
+IS_VT=0
+if [ "${TERM:-}" = "linux" ] || [[ "$CURRENT_TTY" == /dev/tty[0-9]* ]]; then
+    IS_VT=1
+fi
+
+if [ -t 1 ] || [ "$ACTION" = "grub-boot" ]; then
+    C_RESET=$'\033[0m'
+    C_BOLD=$'\033[1m'
+    C_DIM=$'\033[2m'
+    C_RED=$'\033[1;31m'
+    C_GREEN=$'\033[1;32m'
+    C_YELLOW=$'\033[1;33m'
+    C_BLUE=$'\033[1;34m'
+    C_CYAN=$'\033[1;36m'
+    C_WHITE=$'\033[1;37m'
+else
+    C_RESET="" C_BOLD="" C_DIM="" C_RED="" C_GREEN="" C_YELLOW="" C_BLUE="" C_CYAN="" C_WHITE=""
+fi
+
+if [ "$IS_VT" -eq 1 ]; then
+    SYM_OK="[OK]"
+    SYM_WARN="[!]"
+    SYM_FIX="[DA SUA]:"
+    SYM_ERR="[LOI]"
+    SYM_STEP="▸"
+else
+    SYM_OK="✓"
+    SYM_WARN="!"
+    SYM_FIX="✓ Đã sửa:"
+    SYM_ERR="✗"
+    SYM_STEP="▸"
+fi
+
+# ── Đường dẫn nhật ký, trạng thái & sao lưu an toàn ─────────────────────────
+LOG="$ROOT/var/log/typhon-repair.log"
+STATE="$ROOT/var/lib/typhon/last-repair"
+BACKUPS="$ROOT/var/backups"
+RUN_STAMP="$(date +%Y%m%d-%H%M%S)"
+BK="$BACKUPS/typhon-repair-$RUN_STAMP"
+
+if [ "$IS_ROOT" -eq 1 ] || [ -n "$ROOT" ]; then
+    mkdir -p "$(dirname "$LOG")" "$(dirname "$STATE")" 2>/dev/null || true
+    touch "$LOG" 2>/dev/null && chmod 0644 "$LOG" 2>/dev/null || true
+else
+    # Khi chạy --check bằng user thường không có quyền ghi /var/log
+    if [ ! -w "$LOG" ] && [ ! -w "$(dirname "$LOG")" ]; then
+        LOG="${TMPDIR:-/tmp}/typhon-repair-check-$(id -u).log"
+        STATE=""
+    fi
+fi
+
+# Bộ đếm & danh sách tóm tắt cho từng phiên chạy
+MODE="check"
+FOUND=0
+FIXED=0
+FAILED=0
+declare -a ISSUES_LIST=()
+declare -a FIXED_LIST=()
+declare -a FAILED_LIST=()
+
+reset_counters() {
+    FOUND=0
+    FIXED=0
+    FAILED=0
+    ISSUES_LIST=()
+    FIXED_LIST=()
+    FAILED_LIST=()
+    RUN_STAMP="$(date +%Y%m%d-%H%M%S)"
+    BK="$BACKUPS/typhon-repair-$RUN_STAMP"
+}
+
+log_raw() {
+    [ -n "$LOG" ] && printf '%s %s\n' "$(date '+%F %T')" "$*" >> "$LOG" 2>/dev/null || true
+}
+
+say() {
+    printf '%s[Typhon Help]%s %s\n' "$C_CYAN" "$C_RESET" "$*"
+    log_raw "$*"
+}
+
+section() {
+    local idx="$1" total="$2" title="$3"
+    printf '\n%s━━ [%s/%s] %s ━━%s\n' "$C_BLUE" "$idx" "$total" "$title" "$C_RESET"
+    log_raw "=== [$idx/$total] $title ==="
+}
+
+info_ok() {
+    printf '  %s%s%s %s\n' "$C_GREEN" "$SYM_OK" "$C_RESET" "$*"
+    log_raw "OK: $*"
+}
+
+info_note() {
+    printf '  %s•%s %s\n' "$C_DIM" "$C_RESET" "$*"
+    log_raw "NOTE: $*"
+}
+
+LAST_PROBLEM=""
+problem() {
+    FOUND=$((FOUND + 1))
+    LAST_PROBLEM="$1"
+    ISSUES_LIST+=("$1")
+    printf '  %s%s Phát hiện:%s %s\n' "$C_YELLOW" "$SYM_WARN" "$C_RESET" "$1"
+    log_raw "PHÁT HIỆN: $1"
+}
+
+ok() {
+    local msg="${1:-$LAST_PROBLEM}"
+    FIXED=$((FIXED + 1))
+    FIXED_LIST+=("$msg")
+    printf '    %s%s%s %s\n' "$C_GREEN" "$SYM_FIX" "$C_RESET" "${1:-Đã khắc phục thành công}"
+    log_raw "  -> ĐÃ SỬA: $msg"
+}
+
+bad() {
+    local reason="$*"
+    FAILED=$((FAILED + 1))
+    FAILED_LIST+=("${LAST_PROBLEM:-Lỗi} ($reason)")
+    printf '    %s%s Chưa sửa được:%s %s (xem %s)\n' "$C_RED" "$SYM_ERR" "$C_RESET" "$reason" "$LOG"
+    log_raw "  -> CHƯA SỬA ĐƯỢC: $reason"
+}
+
+real() {
+    [ -z "$ROOT" ] && [ "$IS_ROOT" -eq 1 ]
+}
+
+bk() {
+    local target="$1"
+    [ -e "$target" ] || [ -L "$target" ] || return 0
+    mkdir -p "$BK" 2>/dev/null || return 0
+    cp -a --parents "$target" "$BK/" 2>/dev/null || cp -a "$target" "$BK/$(basename "$target").bak" 2>/dev/null || true
+}
+
+attempt_desc() {
+    local desc="$1"
+    shift
+    if [ "$MODE" = "check" ]; then
+        printf '    %s(Chế độ kiểm tra — chạy sửa lỗi để tự khắc phục: %s)%s\n' "$C_DIM" "$desc" "$C_RESET"
+        return 0
+    fi
+    log_raw "  CMD: $*"
+    if "$@" >> "$LOG" 2>&1 < /dev/null; then
+        ok "$desc"
+        return 0
+    else
+        bad "$desc"
+        return 1
+    fi
+}
+
+save_state_and_summary() {
+    if [ -n "$STATE" ] && { [ "$IS_ROOT" -eq 1 ] || [ -n "$ROOT" ]; }; then
+        mkdir -p "$(dirname "$STATE")" 2>/dev/null || true
+        chmod 0755 "$(dirname "$STATE")" 2>/dev/null || true
+        {
+            printf 'time=%s\n' "$(date '+%F %T')"
+            printf 'mode=%s\n' "$MODE"
+            printf 'found=%s\n' "$FOUND"
+            printf 'fixed=%s\n' "$FIXED"
+            printf 'failed=%s\n' "$FAILED"
+            [ -d "$BK" ] && printf 'backup=%s\n' "$BK"
+        } > "$STATE" 2>/dev/null || true
+        chmod 0644 "$STATE" 2>/dev/null || true
+    fi
+
+    printf '\n%s╔══════════════════════════════════════════════════════════════════════╗%s\n' "$C_CYAN" "$C_RESET"
+    printf '%s║                 BÁO CÁO TÓM TẮT KẾT QUẢ TYPHON HELP                  ║%s\n' "$C_CYAN" "$C_RESET"
+    printf '%s╚══════════════════════════════════════════════════════════════════════╝%s\n' "$C_CYAN" "$C_RESET"
+
+    if [ "$FOUND" -eq 0 ]; then
+        printf '  • %sLỗi tìm thấy:%s Không phát hiện lỗi nào (0 lỗi)\n' "$C_BOLD" "$C_RESET"
+        printf '  • %sKết quả     :%s %sHệ thống hoạt động hoàn toàn khỏe mạnh!%s\n' "$C_BOLD" "$C_RESET" "$C_GREEN" "$C_RESET"
+    else
+        printf '  • %sLỗi tìm thấy (%s):%s\n' "$C_BOLD" "$FOUND" "$C_RESET"
+        local item
+        for item in "${ISSUES_LIST[@]}"; do
+            printf '      - %s\n' "$item"
+        done
+
+        if [ "$MODE" = "check" ]; then
+            printf '  • %sĐã tự sửa   :%s Chưa sửa (đang ở chế độ chỉ kiểm tra)\n' "$C_BOLD" "$C_RESET"
+            printf '  • %sKết quả     :%s %sChạy "typhon-help --auto" để tự động sửa toàn bộ %s vấn đề trên.%s\n' \
+                "$C_BOLD" "$C_RESET" "$C_YELLOW" "$FOUND" "$C_RESET"
+        else
+            printf '  • %sĐã tự sửa (%s):%s\n' "$C_BOLD" "$FIXED" "$C_RESET"
+            if [ "${#FIXED_LIST[@]}" -eq 0 ]; then
+                printf '      (Không có)\n'
+            else
+                for item in "${FIXED_LIST[@]}"; do
+                    printf '      + %s\n' "$item"
+                done
+            fi
+
+            if [ "$FAILED" -eq 0 ]; then
+                printf '  • %sKết quả     :%s %sĐÃ SỬA THÀNH CÔNG TOÀN BỘ (%s/%s hạng mục)!%s\n' \
+                    "$C_BOLD" "$C_RESET" "$C_GREEN" "$FIXED" "$FOUND" "$C_RESET"
+            else
+                printf '  • %sChưa sửa (%s):%s\n' "$C_BOLD" "$FAILED" "$C_RESET"
+                for item in "${FAILED_LIST[@]}"; do
+                    printf '      ! %s\n' "$item"
+                done
+                printf '  • %sKết quả     :%s %sĐã sửa %s hạng mục, còn %s hạng mục cần kiểm tra thêm.%s\n' \
+                    "$C_BOLD" "$C_RESET" "$C_YELLOW" "$FIXED" "$FAILED" "$C_RESET"
+            fi
+        fi
+    fi
+
+    [ -d "$BK" ] && printf '  • %sSao lưu gốc :%s %s\n' "$C_BOLD" "$C_RESET" "$BK"
+    [ -n "$LOG" ] && printf '  • %sNhật ký     :%s %s\n\n' "$C_BOLD" "$C_RESET" "$LOG"
+
+    log_raw "TỔNG KẾT (mode=$MODE): found=$FOUND fixed=$FIXED failed=$FAILED"
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# MÔ-ĐUN 1: Ổ ĐĨA & DỌN DẸP HỆ THỐNG AN TOÀN (KHÔNG ĐỤNG /home)
+# ══════════════════════════════════════════════════════════════════════════════
+check_and_repair_disk() {
+    local used inode_used journal_mb crash_count
+    used=$(df -P "$ROOT/" 2>/dev/null | awk 'NR==2 { gsub("%", "", $5); print $5 }')
+    inode_used=$(df -Pi "$ROOT/" 2>/dev/null | awk 'NR==2 { gsub("%", "", $5); print $5 }')
+
+    journal_mb=0
+    if real && command -v journalctl >/dev/null 2>&1; then
+        journal_mb=$(LC_ALL=C journalctl --disk-usage 2>/dev/null | awk '
+            match($0, /[0-9]+(\.[0-9]+)?[KMGTP]/) {
+                s = substr($0, RSTART, RLENGTH)
+                unit = substr(s, length(s), 1)
+                val = substr(s, 1, length(s) - 1) + 0
+                if (unit == "G") printf "%d\n", val * 1024
+                else if (unit == "M") printf "%d\n", val
+                else if (unit == "K") printf "%d\n", val / 1024
+                else printf "0\n"
+            }')
+        [ -z "$journal_mb" ] && journal_mb=0
+    fi
+
+    crash_count=0
+    if [ -d "$ROOT/var/crash" ]; then
+        crash_count=$(find "$ROOT/var/crash" -maxdepth 1 -type f -name '*.crash' 2>/dev/null | wc -l)
+    fi
+
+    local disk_problem=0
+    if [ -n "$used" ] && [ "$used" -ge 90 ]; then
+        disk_problem=1
+        problem "Ổ đĩa hệ thống gần đầy (${used}% đã dùng) — có thể gây màn hình đen và treo máy"
+        if real; then
+            if [ "$MODE" = "check" ]; then
+                printf '    %s(Sẽ dọn bộ đệm apt, thu gọn journal <=200M và xóa file tạm cũ trong /tmp)%s\n' "$C_DIM" "$C_RESET"
+            else
+                apt-get clean >> "$LOG" 2>&1 || true
+                journalctl --vacuum-size=200M >> "$LOG" 2>&1 || true
+                find /tmp /var/tmp -xdev -mindepth 1 -maxdepth 3 \
+                    ! -name '.X11-unix' ! -name '.ICE-unix' ! -name '.XIM-unix' ! -name '.font-unix' \
+                    ! -path '/tmp/.X*-lock' ! -path '*/systemd-private-*' \
+                    -mtime +1 -exec rm -rf {} + 2>/dev/null || true
+                rm -f /var/crash/*.crash 2>/dev/null || true
+                local new_used
+                new_used=$(df -P "$ROOT/" 2>/dev/null | awk 'NR==2 { gsub("%", "", $5); print $5 }')
+                ok "Đã dọn bộ đệm apt, nhật ký cũ và /tmp (ổ đĩa hiện tại: ${new_used:-$used}%, giữ nguyên 100% /home)"
+            fi
+        fi
+    elif [ -n "$inode_used" ] && [ "$inode_used" -ge 90 ]; then
+        disk_problem=1
+        problem "Bảng chỉ mục tệp (inode) đầy ${inode_used}%"
+        if real && [ "$MODE" != "check" ]; then
+            apt-get clean >> "$LOG" 2>&1 || true
+            find /tmp /var/tmp -xdev -mindepth 1 -mtime +2 \
+                ! -name '.X11-unix' ! -name '.ICE-unix' ! -path '*/systemd-private-*' \
+                -delete 2>/dev/null || true
+            ok "Đã giải phóng các tệp tạm cũ trong /tmp và bộ đệm apt"
+        fi
+    fi
+
+    if [ "$disk_problem" -eq 0 ] && [ "$journal_mb" -gt 200 ]; then
+        disk_problem=1
+        problem "Nhật ký hệ thống (systemd journal) chiếm ${journal_mb}MB (vượt ngưỡng 200MB)"
+        if real; then
+            attempt_desc "Thu gọn nhật ký hệ thống xuống dưới 200MB" journalctl --vacuum-size=200M
+        fi
+    fi
+
+    if [ "$disk_problem" -eq 0 ] && [ "$crash_count" -gt 0 ]; then
+        disk_problem=1
+        problem "Có ${crash_count} tệp báo lỗi crash cũ trong /var/crash chiếm dung lượng"
+        if [ "$MODE" != "check" ] && { [ "$IS_ROOT" -eq 1 ] || [ -n "$ROOT" ]; }; then
+            if rm -f "$ROOT"/var/crash/*.crash 2>/dev/null; then
+                ok "Đã dọn sạch ${crash_count} tệp crash cũ trong /var/crash"
+            else
+                bad "dọn /var/crash"
+            fi
+        fi
+    fi
+
+    # Khi người dùng chọn trực tiếp mục [5] Sửa gói phần mềm & ổ đĩa ở chế độ sửa: chủ động dọn nhẹ cache
+    if [ "$FORCE_CLEANUP" -eq 1 ] && [ "$MODE" != "check" ] && real && [ "$disk_problem" -eq 0 ]; then
+        apt-get clean >> "$LOG" 2>&1 || true
+        find /tmp /var/tmp -xdev -mindepth 1 -mtime +3 \
+            ! -name '.X11-unix' ! -name '.ICE-unix' ! -name '.XIM-unix' ! -name '.font-unix' \
+            ! -path '/tmp/.X*-lock' ! -path '*/systemd-private-*' \
+            -delete 2>/dev/null || true
+        info_ok "Đã dọn sạch bộ đệm gói /var/cache/apt/archives và tệp /tmp cũ quá 3 ngày (không đụng /home)"
+    fi
+
+    if [ "$disk_problem" -eq 0 ]; then
+        info_ok "Ổ đĩa thông thoáng (${used:-?}% đã dùng, nhật ký ${journal_mb}MB, không đầy)"
+    fi
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# MÔ-ĐUN 2: GÓI PHẦN MỀM, KHÓA DPKG/APT BỊ KẸT & PHỤ THUỘC HỎNG
+# ══════════════════════════════════════════════════════════════════════════════
+apt_processes_running() {
+    pgrep -x "apt|apt-get|aptitude|dpkg|synaptic" >/dev/null 2>&1 && return 0
+    if command -v fuser >/dev/null 2>&1; then
+        fuser /var/lib/dpkg/lock /var/lib/dpkg/lock-frontend /var/lib/apt/lists/lock /var/cache/apt/archives/lock >/dev/null 2>&1 && return 0
+    fi
+    return 1
+}
+
+check_and_repair_packages() {
+    if ! command -v dpkg >/dev/null 2>&1; then
+        info_note "Không tìm thấy công cụ dpkg trên hệ thống này"
+        return 0
+    fi
+
+    local pkg_problem=0
+    local running=0
+    real && apt_processes_running && running=1
+
+    # Kiểm tra bản ghi cập nhật dpkg bị gián đoạn giữa chừng (/var/lib/dpkg/updates/[0-9]*)
+    local dirty_updates=0
+    if [ -d "$ROOT/var/lib/dpkg/updates" ]; then
+        if find "$ROOT/var/lib/dpkg/updates" -maxdepth 1 -type f -regex '.*/[0-9]+' 2>/dev/null | grep -q .; then
+            dirty_updates=1
+        fi
+    fi
+
+    local audit_out=""
+    if [ -z "$ROOT" ]; then
+        audit_out="$(LC_ALL=C dpkg --audit 2>/dev/null || true)"
+    else
+        audit_out="$(LC_ALL=C dpkg --root="$ROOT" --audit 2>/dev/null || true)"
+    fi
+
+    local apt_broken=0
+    if [ -z "$ROOT" ] && command -v apt-get >/dev/null 2>&1; then
+        LC_ALL=C apt-get -o Debug::NoLocking=1 check >/dev/null 2>&1 || apt_broken=1
+    fi
+
+    if [ "$running" -eq 1 ]; then
+        info_note "Đang có tiến trình cài đặt phần mềm (apt/dpkg) chạy nền — bỏ qua gỡ khóa để đảm bảo an toàn"
+        return 0
+    fi
+
+    if [ "$dirty_updates" -eq 1 ] || [ -n "$audit_out" ] || [ "$apt_broken" -eq 1 ]; then
+        pkg_problem=1
+        if [ "$dirty_updates" -eq 1 ]; then
+            problem "Tiến trình cài gói (dpkg) trước đó bị ngắt đột ngột làm kẹt khóa hoặc cấu hình dở"
+        elif [ -n "$audit_out" ]; then
+            problem "Có gói phần mềm cài đặt dở dang hoặc chưa cấu hình xong"
+        else
+            problem "Có gói phần mềm bị thiếu hoặc xung đột phụ thuộc (broken dependencies)"
+        fi
+
+        if real; then
+            if [ "$MODE" = "check" ]; then
+                printf '    %s(Sẽ gỡ khóa dpkg/apt bị kẹt, chạy dpkg --configure -a và apt-get install -f)%s\n' "$C_DIM" "$C_RESET"
+            else
+                for lk in /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock; do
+                    if [ -e "$lk" ]; then
+                        bk "$lk"
+                        rm -f "$lk" 2>/dev/null || true
+                    fi
+                done
+                if dpkg --configure -a --force-confdef --force-confold >> "$LOG" 2>&1 < /dev/null && \
+                   apt-get -y -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" --no-remove -f install >> "$LOG" 2>&1 < /dev/null; then
+                    ok "Đã mở khóa dpkg/apt, cấu hình hoàn tất và sửa sạch các gói phần mềm lỗi"
+                else
+                    bad "dpkg --configure -a / apt-get install -f"
+                fi
+            fi
+        fi
+    fi
+
+    if [ "$pkg_problem" -eq 0 ]; then
+        info_ok "Hệ thống gói phần mềm (dpkg/apt) sạch sẽ, không bị kẹt khóa hay lỗi phụ thuộc"
+    fi
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# MÔ-ĐUN 3: HỆ THỐNG CỐT LÕI (QUYỀN /tmp, SUDOERS, DBUS, POLKIT, SYSTEMD, /home)
+# ══════════════════════════════════════════════════════════════════════════════
+check_and_repair_system() {
+    local sys_problem=0
+
+    # 3.1. Quyền /tmp và /var/tmp (bắt buộc phải là 1777, nếu sai sẽ làm sập GDM3/GNOME/apt)
+    local td mode owner
+    for td in /tmp /var/tmp; do
+        [ -d "$ROOT$td" ] || continue
+        mode=$(stat -L -c '%a' "$ROOT$td" 2>/dev/null || true)
+        owner=$(stat -L -c '%U:%G' "$ROOT$td" 2>/dev/null || true)
+        if [ "$mode" != "1777" ] || { [ "$IS_ROOT" -eq 1 ] && [ "$owner" != "root:root" ]; }; then
+            sys_problem=1
+            problem "Thư mục hệ thống $td bị sai quyền ($mode, chủ sở hữu $owner — chuẩn là 1777 root:root)"
+            if [ "$MODE" != "check" ] && { [ "$IS_ROOT" -eq 1 ] || [ -n "$ROOT" ]; }; then
+                if { [ "$IS_ROOT" -eq 0 ] || chown root:root "$ROOT$td" 2>/dev/null; } && chmod 1777 "$ROOT$td" 2>/dev/null; then
+                    ok "Khôi phục quyền chuẩn 1777 cho $td"
+                else
+                    bad "chmod 1777 $td"
+                fi
+            fi
+        fi
+    done
+
+    # 3.2. Kiểm tra bit SUID của pkexec và sudo (dùng stat -L để theo dõi đúng đích symlink sudo-rs)
+    if [ -z "$ROOT" ]; then
+        local bin real_bin bmode bowner
+        for bin in /usr/bin/pkexec /usr/bin/sudo; do
+            [ -e "$bin" ] || continue
+            real_bin="$(readlink -f "$bin" 2>/dev/null || printf '%s' "$bin")"
+            [ -f "$real_bin" ] || continue
+            bmode=$(stat -c '%a' "$real_bin" 2>/dev/null || true)
+            bowner=$(stat -c '%U:%G' "$real_bin" 2>/dev/null || true)
+            if [ "$bmode" != "4755" ] || [ "$bowner" != "root:root" ]; then
+                sys_problem=1
+                problem "Công cụ cấp quyền $bin ($real_bin) bị mất quyền SUID ($bmode $bowner — chuẩn 4755 root:root)"
+                if [ "$MODE" != "check" ] && [ "$IS_ROOT" -eq 1 ]; then
+                    if chown root:root "$real_bin" && chmod 4755 "$real_bin"; then
+                        ok "Đã khôi phục quyền SUID 4755 cho $bin"
+                    else
+                        bad "khôi phục SUID $bin"
+                    fi
+                fi
+            fi
+        done
+    fi
+
+    # 3.3. Kiểm tra /etc/sudoers và /etc/sudoers.d/*
+    if command -v visudo >/dev/null 2>&1; then
+        if [ "$IS_ROOT" -eq 1 ]; then
+            local sf smode
+            for sf in "$ROOT"/etc/sudoers.d/*; do
+                [ -f "$sf" ] || continue
+                case "$(basename "$sf")" in
+                    README|*.bak|*~|*.*)
+                        # Bỏ qua README; kiểm tra các tệp cấu hình thực sự được sudoers nạp
+                        [ "$(basename "$sf")" = "README" ] && continue
+                        ;;
+                esac
+                smode=$(stat -c '%a' "$sf" 2>/dev/null || true)
+                if [ "$smode" != "440" ] && [ "$smode" != "400" ] && [ "$smode" != "640" ]; then
+                    sys_problem=1
+                    problem "Tệp phân quyền $sf có quyền truy cập không an toàn ($smode) khiến sudo từ chối đọc"
+                    if [ "$MODE" != "check" ]; then
+                        bk "$sf"
+                        if chown root:root "$sf" && chmod 0440 "$sf"; then
+                            ok "Đã đặt lại quyền chuẩn 0440 cho $sf"
+                        else
+                            bad "chmod 0440 $sf"
+                        fi
+                    fi
+                fi
+                if ! visudo -cq -f "$sf" >/dev/null 2>&1; then
+                    sys_problem=1
+                    problem "Tệp sudoers $sf bị lỗi cú pháp (gây khóa hoàn toàn lệnh sudo trên máy)"
+                    if [ "$MODE" != "check" ]; then
+                        bk "$sf"
+                        mkdir -p "$BK/removed" 2>/dev/null || true
+                        if mv "$sf" "$BK/removed/"; then
+                            ok "Đã sao lưu và tách tệp sudoers lỗi $(basename "$sf") vào $BK/removed/"
+                        else
+                            bad "di chuyển $sf"
+                        fi
+                    fi
+                fi
+            done
+
+            if [ -f "$ROOT/etc/sudoers" ] && ! visudo -cq -f "$ROOT/etc/sudoers" >/dev/null 2>&1; then
+                sys_problem=1
+                problem "Tệp /etc/sudoers chính bị lỗi cú pháp"
+                local good="" c
+                for c in $(ls -t "$BACKUPS"/*/etc/sudoers 2>/dev/null); do
+                    visudo -cq -f "$c" >/dev/null 2>&1 && { good="$c"; break; }
+                done
+                if [ "$MODE" = "check" ]; then
+                    printf '    %s(Bản sao lưu hợp lệ tìm thấy: %s)%s\n' "$C_DIM" "${good:-chưa có}" "$C_RESET"
+                elif [ -n "$good" ]; then
+                    bk "$ROOT/etc/sudoers"
+                    if install -o root -g root -m 0440 "$good" "$ROOT/etc/sudoers"; then
+                        ok "Đã khôi phục /etc/sudoers từ bản sao lưu chuẩn"
+                    else
+                        bad "khôi phục /etc/sudoers"
+                    fi
+                else
+                    bad "không tìm thấy bản sao lưu tốt cho /etc/sudoers"
+                fi
+            fi
+        else
+            info_note "Bỏ qua kiểm tra sâu cú pháp /etc/sudoers (chạy với sudo để kiểm tra mục này)"
+        fi
+    fi
+
+    # 3.4. Kiểm tra quyền thư mục nhà /home/<user> & cấu hình đăng nhập cá nhân (không xóa bất kỳ tệp nào)
+    if [ "$IS_ROOT" -eq 1 ] && [ -f "$ROOT/etc/passwd" ]; then
+        local user _pw uid gid _gecos home _shell
+        while IFS=: read -r user _pw uid gid _gecos home _shell; do
+            [ "$uid" -ge 1000 ] 2>/dev/null && [ "$uid" -lt 60000 ] 2>/dev/null || continue
+            local h="$ROOT$home"
+            [ -d "$h" ] || continue
+            local hmode owner_bits
+            hmode=$(stat -c '%a' "$h" 2>/dev/null || echo 755)
+            owner_bits=$((10#$hmode / 100))
+            if [ $((owner_bits & 7)) -ne 7 ]; then
+                sys_problem=1
+                problem "Thư mục nhà $home của tài khoản $user bị mất quyền truy cập ($hmode)"
+                attempt_desc "Khôi phục quyền đọc/ghi cho chủ thư mục $home" chmod u+rwx "$h"
+            fi
+
+            # Kiểm tra chủ sở hữu thư mục gốc và các vùng cấu hình đăng nhập (nhanh, an toàn, không quét nhầm rootfs build)
+            local check_paths=() p
+            if [ -n "$ROOT" ]; then
+                check_paths=("$h")
+            else
+                [ "$(stat -c '%u' "$h" 2>/dev/null)" != "$uid" ] && check_paths+=("$h")
+                for p in "$h/.Xauthority" "$h/.ICEauthority" "$h/.profile" "$h/.bashrc" "$h/.zshrc" \
+                         "$h/.config" "$h/.local/share/keyrings" "$h/.dbus" "$h/.gnupg" "$h/.ssh"; do
+                    [ -e "$p" ] && check_paths+=("$p")
+                done
+            fi
+
+            if [ "${#check_paths[@]}" -gt 0 ]; then
+                local stray=""
+                if [ -n "$ROOT" ]; then
+                    stray=$(find "$h" -xdev ! -user "$user" -print -quit 2>/dev/null || true)
+                else
+                    stray=$(find "${check_paths[@]}" -maxdepth 3 -xdev ! -user "$user" -print -quit 2>/dev/null || true)
+                fi
+                if [ -n "$stray" ]; then
+                    sys_problem=1
+                    problem "Trong cấu hình cá nhân của $user có tệp bị lệch chủ sở hữu (ví dụ: $stray)"
+                    if [ "$MODE" != "check" ]; then
+                        if [ -n "$ROOT" ]; then
+                            if find "$h" -xdev ! -user "$user" -exec chown -h "$user:$gid" {} + 2>>"$LOG"; then
+                                ok "Đã trả lại quyền sở hữu tệp trong $home cho $user"
+                            else
+                                bad "chown $home"
+                            fi
+                        else
+                            if chown "$user:$gid" "$h" 2>>"$LOG" && \
+                               find "${check_paths[@]}" -xdev ! -user "$user" -exec chown -h "$user:$gid" {} + 2>>"$LOG"; then
+                                ok "Đã trả lại quyền sở hữu cấu hình đăng nhập cho $user"
+                            else
+                                bad "chown cấu hình $home"
+                            fi
+                        fi
+                    fi
+                fi
+            fi
+        done < "$ROOT/etc/passwd"
+    fi
+
+    # 3.5. Kiểm tra dịch vụ nền tảng D-Bus, Polkit và các systemd failed units
+    if real && command -v systemctl >/dev/null 2>&1; then
+        if ! systemctl is-active --quiet dbus.service 2>/dev/null; then
+            sys_problem=1
+            problem "Dịch vụ giao tiếp hệ thống D-Bus đang dừng"
+            attempt_desc "Khởi động lại dịch vụ D-Bus" systemctl start dbus.service
+        fi
+
+        if systemctl is-enabled polkit.service 2>/dev/null | grep -q masked; then
+            sys_problem=1
+            problem "Dịch vụ xác thực quyền Polkit đang bị khóa (masked)"
+            attempt_desc "Mở khóa và khởi động lại Polkit" bash -c "systemctl unmask polkit.service && systemctl start polkit.service"
+        fi
+    fi
+
+    if [ -z "$ROOT" ] && command -v systemctl >/dev/null 2>&1; then
+        local failed_units
+        failed_units=$(systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}' | paste -sd ' ' - || true)
+        if [ -n "$failed_units" ]; then
+            sys_problem=1
+            problem "Có dịch vụ hệ thống (systemd) đang ở trạng thái lỗi: $failed_units"
+            if real && [ "$MODE" != "check" ]; then
+                systemctl reset-failed >> "$LOG" 2>&1 || true
+                local u
+                for u in $failed_units; do
+                    case "$u" in
+                        NetworkManager.service|systemd-resolved.service|polkit.service|fprintd.service|tyhelpd.service|typhon-pkgd.service|typhon-powerd-system.service|bluetooth.service)
+                            systemctl restart "$u" >> "$LOG" 2>&1 || true
+                            ;;
+                    esac
+                done
+                ok "Đã đặt lại trạng thái lỗi (reset-failed) và phục hồi dịch vụ hệ thống"
+            fi
+        fi
+    fi
+
+    if [ "$sys_problem" -eq 0 ]; then
+        info_ok "Quyền hệ thống (/tmp, /var/tmp, SUID, sudoers, D-Bus, Polkit, systemd) đều chuẩn xác"
+    fi
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# MÔ-ĐUN 4: GIAO DIỆN DESKTOP, MÀN HÌNH ĐEN, GDM3, GNOME SHELL & TIỆN ÍCH TYPHON
+# ══════════════════════════════════════════════════════════════════════════════
+check_and_repair_desktop() {
+    local desk_problem=0
+
+    # 4.1. Kiểm tra GDM3 / Display Manager
+    if [ -z "$ROOT" ] && command -v systemctl >/dev/null 2>&1; then
+        if systemctl is-enabled gdm3.service 2>/dev/null | grep -q masked; then
+            desk_problem=1
+            problem "Màn hình đăng nhập đồ họa GDM3 đang bị khóa (masked)"
+            if real; then
+                attempt_desc "Mở khóa và kích hoạt GDM3" bash -c "systemctl unmask gdm3.service gdm.service 2>/dev/null; systemctl enable gdm3.service"
+            fi
+        elif ! systemctl is-enabled display-manager.service >/dev/null 2>&1 && [ -f /lib/systemd/system/gdm3.service -o -f /usr/lib/systemd/system/gdm3.service ]; then
+            desk_problem=1
+            problem "Màn hình đăng nhập (display-manager / GDM3) chưa được bật khi khởi động"
+            if real; then
+                attempt_desc "Kích hoạt màn hình đăng nhập GDM3" ln -sf /lib/systemd/system/gdm3.service /etc/systemd/system/display-manager.service
+            fi
+        fi
+
+        # Nếu máy đang ở graphical.target (không phải đang boot sửa lỗi từ GRUB) mà gdm3 bị sập/failed -> khởi động lại
+        if [ "$ACTION" != "grub-boot" ] && ! grep -qwE 'typhon\.(repair|undo)' /proc/cmdline 2>/dev/null; then
+            if systemctl is-failed --quiet gdm3.service 2>/dev/null; then
+                desk_problem=1
+                problem "Dịch vụ màn hình đồ họa GDM3 đang bị sập (gây màn hình đen)"
+                if real; then
+                    attempt_desc "Khởi động lại màn hình đồ họa GDM3" bash -c "systemctl reset-failed gdm3.service && systemctl restart gdm3.service"
+                fi
+            fi
+        fi
+    fi
+
+    # Kiểm tra /etc/gdm3/custom.conf (Wayland/Xorg config không bị hỏng header [daemon])
+    if [ -f "$ROOT/etc/gdm3/custom.conf" ]; then
+        if ! grep -q '^\[daemon\]' "$ROOT/etc/gdm3/custom.conf" 2>/dev/null; then
+            desk_problem=1
+            problem "Tệp cấu hình Wayland/Xorg của GDM3 (/etc/gdm3/custom.conf) bị hỏng cấu trúc"
+            if [ "$MODE" != "check" ] && { [ "$IS_ROOT" -eq 1 ] || [ -n "$ROOT" ]; }; then
+                bk "$ROOT/etc/gdm3/custom.conf"
+                cat > "$ROOT/etc/gdm3/custom.conf" <<'GDMCONF'
+# GDM configuration storage (restored by Typhon Help)
+[daemon]
+#WaylandEnable=false
+
+[security]
+
+[xdmcp]
+
+[chooser]
+
+[debug]
+GDMCONF
+                ok "Đã khôi phục cấu hình Wayland/Xorg mặc định cho /etc/gdm3/custom.conf"
+            fi
+        fi
+    fi
+
+    # 4.2. Kiểm tra cơ sở dữ liệu dconf hệ thống
+    if [ -d "$ROOT/etc/dconf/db/local.d" ]; then
+        local need_dconf=0
+        if [ ! -f "$ROOT/etc/dconf/profile/user" ] || ! grep -qx 'system-db:local' "$ROOT/etc/dconf/profile/user" 2>/dev/null; then
+            need_dconf=1
+            desk_problem=1
+            problem "Cấu hình giao diện hệ thống (/etc/dconf/profile/user) thiếu liên kết system-db:local"
+            if [ "$MODE" != "check" ] && { [ "$IS_ROOT" -eq 1 ] || [ -n "$ROOT" ]; }; then
+                mkdir -p "$ROOT/etc/dconf/profile"
+                bk "$ROOT/etc/dconf/profile/user"
+                printf 'user-db:user\nsystem-db:local\n' > "$ROOT/etc/dconf/profile/user"
+                ok "Đã khôi phục /etc/dconf/profile/user"
+            fi
+        fi
+
+        if [ ! -s "$ROOT/etc/dconf/db/local" ]; then
+            need_dconf=1
+        elif find "$ROOT/etc/dconf/db/local.d" -type f -newer "$ROOT/etc/dconf/db/local" 2>/dev/null | grep -q .; then
+            need_dconf=1
+        fi
+
+        if [ "$need_dconf" -eq 1 ]; then
+            desk_problem=1
+            problem "Cơ sở dữ liệu cấu hình giao diện dconf chưa được cập nhật mới nhất"
+            if real && command -v dconf >/dev/null 2>&1; then
+                attempt_desc "Cập nhật cơ sở dữ liệu dconf toàn hệ thống" dconf update
+            fi
+        elif [ "$ACTION" = "desktop" ] && real && command -v dconf >/dev/null 2>&1 && [ "$MODE" != "check" ]; then
+            dconf update >> "$LOG" 2>&1 || true
+        fi
+    fi
+
+    # 4.3. Kiểm tra & biên dịch lại GSettings schemas hệ thống, /usr/share/gnome-shell/typhon/* và extensions/*
+    if command -v glib-compile-schemas >/dev/null 2>&1; then
+        if [ -d "$ROOT/usr/share/glib-2.0/schemas" ] && [ ! -s "$ROOT/usr/share/glib-2.0/schemas/gschemas.compiled" ]; then
+            desk_problem=1
+            problem "Thiếu bảng biên dịch GSettings schemas trung tâm (/usr/share/glib-2.0/schemas)"
+            if [ "$IS_ROOT" -eq 1 ] || [ -n "$ROOT" ]; then
+                attempt_desc "Biên dịch lại GSettings schemas hệ thống" glib-compile-schemas "$ROOT/usr/share/glib-2.0/schemas"
+            fi
+        fi
+
+        local sdir need_compile
+        for sdir in "$ROOT"/usr/share/gnome-shell/typhon/*/schemas "$ROOT"/usr/share/gnome-shell/extensions/*/schemas; do
+            [ -d "$sdir" ] || continue
+            ls "$sdir"/*.gschema.xml >/dev/null 2>&1 || continue
+            need_compile=0
+            if [ ! -s "$sdir/gschemas.compiled" ]; then
+                need_compile=1
+            elif find "$sdir" -maxdepth 1 -name '*.gschema.xml' -newer "$sdir/gschemas.compiled" 2>/dev/null | grep -q .; then
+                need_compile=1
+            fi
+
+            if [ "$need_compile" -eq 1 ]; then
+                desk_problem=1
+                problem "Tiện ích GNOME $(basename "$(dirname "$sdir")") thiếu hoặc cũ tệp schemas đã biên dịch"
+                if [ "$IS_ROOT" -eq 1 ] || [ -n "$ROOT" ]; then
+                    attempt_desc "Biên dịch lại schemas cho $(basename "$(dirname "$sdir")")" glib-compile-schemas "$sdir"
+                fi
+            elif [ "$ACTION" = "desktop" ] && [ "$MODE" != "check" ] && { [ "$IS_ROOT" -eq 1 ] || [ -n "$ROOT" ]; }; then
+                glib-compile-schemas "$sdir" >> "$LOG" 2>&1 || true
+            fi
+        done
+    fi
+
+    # 4.4. Kiểm tra tính toàn vẹn của các tiện ích giao diện Typhon & GNOME Shell Extensions
+    if command -v python3 >/dev/null 2>&1; then
+        local ext_base d name broken saved b
+        for ext_base in "$ROOT/usr/share/gnome-shell/typhon" "$ROOT/usr/share/gnome-shell/extensions"; do
+            [ -d "$ext_base" ] || continue
+            for d in "$ext_base"/*/; do
+                [ -d "$d" ] || continue
+                [ -f "$d/metadata.json" ] || [ -f "$d/extension.js" ] || continue
+                name="$(basename "$d")"
+                broken=0
+                if [ ! -f "$d/metadata.json" ] || [ ! -s "$d/extension.js" ]; then
+                    broken=1
+                else
+                    python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$d/metadata.json" 2>/dev/null || broken=1
+                fi
+                [ "$broken" -eq 0 ] && continue
+
+                desk_problem=1
+                problem "Tiện ích giao diện $name trong $(basename "$ext_base") bị hỏng metadata.json hoặc extension.js"
+                saved=""
+                for b in $(ls -td "$BACKUPS"/typhon-*/ 2>/dev/null); do
+                    if [ -s "$b/$name/extension.js" ] && [ -f "$b/$name/metadata.json" ]; then
+                        saved="$b/$name"
+                        break
+                    fi
+                done
+                if [ "$MODE" = "check" ]; then
+                    printf '    %s(Bản sao lưu tìm thấy: %s)%s\n' "$C_DIM" "${saved:-sẽ cô lập tiện ích hỏng để tránh sập màn hình}" "$C_RESET"
+                elif [ "$IS_ROOT" -eq 1 ] || [ -n "$ROOT" ]; then
+                    bk "$d"
+                    if [ -n "$saved" ]; then
+                        if rm -rf "${ext_base:?}/$name" && cp -a "$saved" "$ext_base/$name"; then
+                            ok "Đã khôi phục tiện ích $name từ bản sao lưu an toàn"
+                        else
+                            bad "khôi phục tiện ích $name"
+                        fi
+                    elif [ "$(basename "$ext_base")" = "extensions" ]; then
+                        mkdir -p "$BK/disabled-extensions" 2>/dev/null || true
+                        if mv "$d" "$BK/disabled-extensions/$name"; then
+                            ok "Đã tách tiện ích lỗi $name vào $BK/disabled-extensions/ để cứu giao diện"
+                        else
+                            bad "cô lập tiện ích $name"
+                        fi
+                    else
+                        bad "không có bản sao lưu gốc cho tiện ích lõi $name"
+                    fi
+                fi
+            done
+        done
+    fi
+
+    # 4.5. Kiểm tra cờ tắt toàn bộ extension & dịch vụ Dynamic Island (isled) của người dùng đang hoạt động
+    if real && command -v runuser >/dev/null 2>&1; then
+        local u _pw uid _gid _gecos home _sh
+        while IFS=: read -r u _pw uid _gid _gecos home _sh; do
+            [ "$uid" -ge 1000 ] 2>/dev/null && [ "$uid" -lt 60000 ] 2>/dev/null || continue
+            [ -d "$home" ] || continue
+            local rdir="/run/user/$uid"
+            if [ -d "$rdir" ] && [ -S "$rdir/bus" ]; then
+                local ext_disabled
+                ext_disabled=$(runuser -u "$u" -- env XDG_RUNTIME_DIR="$rdir" DBUS_SESSION_BUS_ADDRESS="unix:path=$rdir/bus" \
+                    gsettings get org.gnome.shell disable-user-extensions 2>/dev/null || echo "false")
+                if [ "$ext_disabled" = "true" ]; then
+                    desk_problem=1
+                    problem "Toàn bộ tiện ích giao diện Typhon của tài khoản $u đang bị tắt (disable-user-extensions=true)"
+                    if [ "$MODE" != "check" ]; then
+                        if runuser -u "$u" -- env XDG_RUNTIME_DIR="$rdir" DBUS_SESSION_BUS_ADDRESS="unix:path=$rdir/bus" \
+                            gsettings set org.gnome.shell disable-user-extensions false >> "$LOG" 2>&1; then
+                            ok "Đã bật lại toàn bộ tiện ích giao diện Typhon cho $u"
+                        else
+                            bad "bật tiện ích giao diện cho $u"
+                        fi
+                    fi
+                fi
+
+                if runuser -u "$u" -- env XDG_RUNTIME_DIR="$rdir" systemctl --user is-failed --quiet isled.service 2>/dev/null; then
+                    desk_problem=1
+                    problem "Dịch vụ Dynamic Island (isled.service) của $u đang bị lỗi"
+                    if [ "$MODE" != "check" ]; then
+                        if runuser -u "$u" -- env XDG_RUNTIME_DIR="$rdir" systemctl --user restart isled.service >> "$LOG" 2>&1; then
+                            ok "Đã khởi động lại Dynamic Island (isled.service) cho $u"
+                        else
+                            bad "khởi động lại isled.service"
+                        fi
+                    fi
+                elif [ "$ACTION" = "desktop" ] && [ "$MODE" != "check" ]; then
+                    runuser -u "$u" -- env XDG_RUNTIME_DIR="$rdir" systemctl --user try-restart isled.service airdrop-byhand.service >> "$LOG" 2>&1 || true
+                fi
+            fi
+        done < /etc/passwd
+    fi
+
+    if [ "$desk_problem" -eq 0 ]; then
+        info_ok "Giao diện Desktop (GDM3, GNOME Shell, Wayland/Xorg, dconf, schemas, Dynamic Island) hoàn toàn ổn định"
+    fi
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# MÔ-ĐUN 5: MẠNG, WI-FI, NETWORKMANAGER & PHÂN GIẢI TÊN MIỀN DNS
+# ══════════════════════════════════════════════════════════════════════════════
+check_and_repair_network() {
+    local net_problem=0
+
+    # 5.1. Kiểm tra NetworkManager & systemd-resolved
+    if [ -z "$ROOT" ] && command -v systemctl >/dev/null 2>&1; then
+        local svc
+        for svc in NetworkManager.service systemd-resolved.service; do
+            if [ -f "/lib/systemd/system/$svc" ] || [ -f "/usr/lib/systemd/system/$svc" ]; then
+                if ! systemctl is-enabled "$svc" >/dev/null 2>&1; then
+                    net_problem=1
+                    problem "Dịch vụ mạng $svc chưa được bật tự động khi khởi động"
+                    if real; then
+                        attempt_desc "Mở khóa và bật dịch vụ $svc" bash -c "systemctl unmask $svc 2>/dev/null; systemctl enable --now $svc"
+                    fi
+                elif ! systemctl is-active --quiet "$svc" 2>/dev/null; then
+                    net_problem=1
+                    problem "Dịch vụ mạng $svc hiện đang bị dừng"
+                    if real; then
+                        attempt_desc "Khởi động lại dịch vụ $svc" systemctl restart "$svc"
+                    fi
+                fi
+            fi
+        done
+    fi
+
+    # 5.2. Kiểm tra /etc/resolv.conf
+    local resolv="$ROOT/etc/resolv.conf"
+    if [ ! -e "$resolv" ] || ! grep -qE '^[[:space:]]*nameserver[[:space:]]+' "$resolv" 2>/dev/null; then
+        net_problem=1
+        problem "Tệp phân giải tên miền /etc/resolv.conf bị đứt liên kết hoặc thiếu máy chủ DNS"
+        if [ "$MODE" != "check" ] && { [ "$IS_ROOT" -eq 1 ] || [ -n "$ROOT" ]; }; then
+            bk "$resolv"
+            rm -f "$resolv" 2>/dev/null || true
+            if [ -z "$ROOT" ] && [ -f /run/systemd/resolve/stub-resolv.conf ]; then
+                ln -sf ../run/systemd/resolve/stub-resolv.conf "$resolv"
+                ok "Đã nối lại /etc/resolv.conf về systemd-resolved (stub-resolv.conf)"
+            elif [ -z "$ROOT" ] && [ -f /run/systemd/resolve/resolv.conf ]; then
+                ln -sf ../run/systemd/resolve/resolv.conf "$resolv"
+                ok "Đã nối lại /etc/resolv.conf về systemd-resolved"
+            else
+                printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > "$resolv"
+                ok "Đã tạo cấu hình máy chủ DNS dự phòng an toàn (1.1.1.1 / 8.8.8.8)"
+            fi
+        fi
+    fi
+
+    # 5.3. Kiểm tra công tắc mạng phần mềm của NetworkManager
+    if [ -z "$ROOT" ] && command -v nmcli >/dev/null 2>&1; then
+        local nm_state
+        nm_state="$(LC_ALL=C nmcli networking 2>/dev/null || true)"
+        if [ "$nm_state" = "disabled" ]; then
+            net_problem=1
+            problem "Kết nối mạng đang bị tắt ở mức phần mềm (nmcli networking disabled)"
+            if real; then
+                attempt_desc "Bật lại kết nối mạng trong NetworkManager" nmcli networking on
+            fi
+        fi
+    fi
+
+    # Nếu người dùng chọn trực tiếp [4] Sửa mạng & DNS ở chế độ sửa: chủ động làm mới dịch vụ & xóa cache DNS
+    if [ "$ACTION" = "network" ] && [ "$MODE" != "check" ] && real; then
+        systemctl restart systemd-resolved NetworkManager >> "$LOG" 2>&1 || true
+        command -v resolvectl >/dev/null 2>&1 && resolvectl flush-caches >> "$LOG" 2>&1 || true
+        sleep 2
+        info_ok "Đã khởi động lại NetworkManager, systemd-resolved và làm sạch bộ nhớ đệm DNS"
+    elif [ "$net_problem" -gt 0 ] && [ "$MODE" != "check" ] && real && command -v resolvectl >/dev/null 2>&1; then
+        resolvectl flush-caches >> "$LOG" 2>&1 || true
+    fi
+
+    # 5.4. Kiểm tra nhanh trạng thái kết nối thực tế (chỉ ghi chú thông tin, không tính là lỗi hệ thống nếu máy đang rút dây mạng/tắt Wi-Fi)
+    if [ -z "$ROOT" ] && command -v ip >/dev/null 2>&1; then
+        if ip route show default 2>/dev/null | grep -q default; then
+            if command -v getent >/dev/null 2>&1 && timeout 3 getent hosts archive.ubuntu.com >/dev/null 2>&1; then
+                [ "$net_problem" -eq 0 ] && info_ok "Mạng Internet và phân giải tên miền DNS hoạt động thông suốt"
+            else
+                info_note "Đã có cổng mạng nội bộ (gateway), nhưng chưa phân giải được tên miền ngoài Internet"
+            fi
+        else
+            [ "$net_problem" -eq 0 ] && info_ok "Dịch vụ NetworkManager & cấu hình DNS sẵn sàng (hiện máy chưa kết nối Wi-Fi/dây mạng)"
+        fi
+    fi
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# MÔ-ĐUN 6: KHỞI ĐỘNG, /etc/fstab, INITRAMFS & MENU CỨU HỘ GRUB
+# ══════════════════════════════════════════════════════════════════════════════
+check_and_repair_boot() {
+    local boot_problem=0
+
+    # 6.1. Kiểm tra /etc/fstab: cú pháp và các ổ phụ đã tháo nhưng thiếu nofail (gây kẹt Emergency Mode)
+    local fstab="$ROOT/etc/fstab"
+    if [ -f "$fstab" ]; then
+        # Kiểm tra dòng cấu hình không phải comment nhưng có ít hơn 4 cột
+        local bad_lines
+        bad_lines=$(awk '!/^[[:space:]]*(#|$)/ && NF < 4 { print NR ":" $0 }' "$fstab" 2>/dev/null || true)
+        if [ -n "$bad_lines" ]; then
+            boot_problem=1
+            problem "Tệp /etc/fstab có dòng sai cú pháp (thiếu cột cấu hình): $(printf '%s' "$bad_lines" | tr '\n' ' ')"
+            if [ "$MODE" != "check" ] && { [ "$IS_ROOT" -eq 1 ] || [ -n "$ROOT" ]; }; then
+                bk "$fstab"
+                local tmpf="$fstab.typhon-syntax"
+                if awk '!/^[[:space:]]*(#|$)/ && NF < 4 { print "# [Typhon Help vô hiệu hóa dòng lỗi] " $0; next } { print }' "$fstab" > "$tmpf" \
+                    && cat "$tmpf" > "$fstab"; then
+                    rm -f "$tmpf"
+                    ok "Đã vô hiệu hóa an toàn dòng sai cú pháp trong /etc/fstab"
+                else
+                    rm -f "$tmpf"
+                    bad "sửa cú pháp /etc/fstab"
+                fi
+            fi
+        fi
+
+        if [ "$IS_ROOT" -eq 1 ] && command -v blkid >/dev/null 2>&1; then
+            local missing="" spec mp fstype opts _rest dev_ok
+            while read -r spec mp fstype opts _rest; do
+                case "$spec" in
+                    ""|\#*) continue ;;
+                esac
+                [ "$mp" = "/" ] || [ "$mp" = "/boot" ] || [ "$mp" = "/boot/efi" ] && continue
+                [ "$fstype" = "swap" ] && [ -f "$ROOT$spec" ] && continue
+                case ",$opts," in
+                    *,nofail,*|*,noauto,*) continue ;;
+                esac
+                dev_ok=1
+                case "$spec" in
+                    UUID=*)
+                        [ -n "$(blkid -U "${spec#UUID=}" 2>/dev/null)" ] || dev_ok=0
+                        ;;
+                    PARTUUID=*)
+                        [ -e "/dev/disk/by-partuuid/${spec#PARTUUID=}" ] || dev_ok=0
+                        ;;
+                    LABEL=*)
+                        [ -n "$(blkid -L "${spec#LABEL=}" 2>/dev/null)" ] || dev_ok=0
+                        ;;
+                    /dev/*)
+                        [ -z "$ROOT" ] && [ ! -e "$spec" ] && dev_ok=0
+                        ;;
+                esac
+                [ "$dev_ok" -eq 0 ] && missing="$missing $spec"
+            done < "$fstab"
+
+            for spec in $missing; do
+                boot_problem=1
+                problem "Trong /etc/fstab có ổ đĩa $spec không còn gắn vào máy nhưng thiếu tùy chọn nofail (gây kẹt lúc khởi động)"
+                if [ "$MODE" != "check" ]; then
+                    bk "$fstab"
+                    local tmp="$fstab.typhon-new"
+                    if awk -v s="$spec" '$1 == s && $4 !~ /nofail/ { $4 = $4 ",nofail" } { print }' "$fstab" > "$tmp" \
+                        && [ -s "$tmp" ] && cat "$tmp" > "$fstab"; then
+                        rm -f "$tmp"
+                        ok "Đã thêm tùy chọn an toàn nofail cho $spec trong /etc/fstab"
+                    else
+                        rm -f "$tmp"
+                        bad "thêm nofail vào /etc/fstab"
+                    fi
+                fi
+            done
+        fi
+    fi
+
+    # 6.2. Kiểm tra Kernel image, initramfs & symlink /boot/vmlinuz + /boot/initrd.img
+    if [ -z "$ROOT" ] && [ -d /lib/modules ]; then
+        local kver
+        kver="$(ls /lib/modules 2>/dev/null | sort -V | tail -n 1)"
+        if [ -n "$kver" ] && [ -f "/boot/vmlinuz-$kver" ] && [ ! -s "/boot/initrd.img-$kver" ]; then
+            boot_problem=1
+            problem "Thiếu tệp khởi động initramfs cho nhân Linux mới nhất ($kver)"
+            if real && command -v update-initramfs >/dev/null 2>&1; then
+                attempt_desc "Tạo lại initramfs cho nhân $kver" update-initramfs -c -k "$kver"
+            fi
+        fi
+
+        if [ -n "$kver" ] && [ -f "/boot/vmlinuz-$kver" ] && [ ! -e /boot/vmlinuz ]; then
+            boot_problem=1
+            problem "Thiếu liên kết /boot/vmlinuz trỏ tới nhân hệ điều hành mới nhất"
+            if real; then
+                attempt_desc "Khôi phục liên kết /boot/vmlinuz" ln -sfn "vmlinuz-$kver" /boot/vmlinuz
+            fi
+        fi
+
+        if [ -n "$kver" ] && [ -s "/boot/initrd.img-$kver" ] && [ ! -e /boot/initrd.img ]; then
+            boot_problem=1
+            problem "Thiếu liên kết /boot/initrd.img trỏ tới initramfs mới nhất"
+            if real; then
+                attempt_desc "Khôi phục liên kết /boot/initrd.img" ln -sfn "initrd.img-$kver" /boot/initrd.img
+            fi
+        fi
+    fi
+
+    # 6.3. Kiểm tra /etc/grub.d/42_typhon, typhon-boot-repair.service và /boot/grub/grub.cfg
+    if [ -f "$ROOT/etc/grub.d/42_typhon" ] && [ ! -x "$ROOT/etc/grub.d/42_typhon" ]; then
+        boot_problem=1
+        problem "Tệp cấu hình menu cứu hộ /etc/grub.d/42_typhon bị mất quyền thực thi"
+        if [ "$IS_ROOT" -eq 1 ] || [ -n "$ROOT" ]; then
+            attempt_desc "Bật quyền thực thi cho /etc/grub.d/42_typhon" chmod 0755 "$ROOT/etc/grub.d/42_typhon"
+        fi
+    fi
+
+    if [ -z "$ROOT" ] && command -v systemctl >/dev/null 2>&1 && [ -f /etc/systemd/system/typhon-boot-repair.service ]; then
+        if ! systemctl is-enabled typhon-boot-repair.service >/dev/null 2>&1; then
+            boot_problem=1
+            problem "Dịch vụ cứu hộ khởi động typhon-boot-repair.service chưa được kích hoạt"
+            if real; then
+                attempt_desc "Kích hoạt dịch vụ typhon-boot-repair.service" systemctl enable typhon-boot-repair.service
+            fi
+        fi
+    fi
+
+    if [ -z "$ROOT" ] && command -v update-grub >/dev/null 2>&1 && [ -d /boot/grub ]; then
+        if [ "$IS_ROOT" -eq 0 ] && [ -e /boot/grub/grub.cfg ] && [ ! -r /boot/grub/grub.cfg ]; then
+            if [ ! -x /etc/grub.d/42_typhon ]; then
+                boot_problem=1
+                problem "Chưa cài đặt tập lệnh menu cứu hộ /etc/grub.d/42_typhon"
+            else
+                info_note "Bỏ qua đọc nội dung /boot/grub/grub.cfg (cần quyền root; /etc/grub.d/42_typhon đã sẵn sàng)"
+            fi
+        elif [ ! -s /boot/grub/grub.cfg ] || ! grep -q 'typhon-repair' /boot/grub/grub.cfg 2>/dev/null || ! grep -q 'Typhon Help' /boot/grub/grub.cfg 2>/dev/null; then
+            boot_problem=1
+            problem "Menu khởi động GRUB thiếu hoặc chưa cập nhật mục cứu hộ 1 chạm Typhon Help"
+            if real; then
+                attempt_desc "Cập nhật lại menu khởi động GRUB (update-grub)" update-grub
+            fi
+        elif [ "$ACTION" = "boot" ] && [ "$MODE" != "check" ] && real; then
+            update-grub >> "$LOG" 2>&1 || true
+            info_ok "Đã làm mới lại cấu hình menu GRUB (/boot/grub/grub.cfg)"
+        fi
+    fi
+
+    if [ "$boot_problem" -eq 0 ]; then
+        info_ok "Cấu hình khởi động (/etc/fstab, kernel, initramfs và menu GRUB 1 chạm) sẵn sàng 100%"
+    fi
+}
+
+# ══════════════════════════════════════════════════════════════════════════════
+# ĐIỀU PHỐI QUÉT CHẨN ĐOÁN / SỬA LỖI TOÀN BỘ HOẶC TỪNG PHẦN
+# ══════════════════════════════════════════════════════════════════════════════
+run_full_pipeline() {
+    local run_mode="$1"
+    MODE="$run_mode"
+    reset_counters
+
+    if [ "$MODE" = "check" ]; then
+        say "Bắt đầu QUÉT CHẨN ĐOÁN TOÀN MÁY (chỉ kiểm tra, không thay đổi hệ thống)..."
+    else
+        say "Bắt đầu TỰ ĐỘNG CHẨN ĐOÁN & SỬA LỖI TOÀN MÁY (có sao lưu an toàn)..."
+    fi
+
+    section 1 6 "Kiểm tra dung lượng ổ đĩa & tệp rác hệ thống"
+    check_and_repair_disk
+
+    section 2 6 "Kiểm tra gói phần mềm & khóa cài đặt (APT / DPKG)"
+    check_and_repair_packages
+
+    section 3 6 "Kiểm tra quyền hệ thống, sudoers, D-Bus, Polkit & dịch vụ nền"
+    check_and_repair_system
+
+    section 4 6 "Kiểm tra giao diện Desktop, GDM3, GNOME Shell & tiện ích Typhon"
+    check_and_repair_desktop
+
+    section 5 6 "Kiểm tra kết nối Mạng, Wi-Fi & phân giải tên miền DNS"
+    check_and_repair_network
+
+    section 6 6 "Kiểm tra cấu hình Khởi động (/etc/fstab, initramfs & menu GRUB)"
+    check_and_repair_boot
+
+    save_state_and_summary
+    df -h "$ROOT/" 2>/dev/null >> "$LOG" || true
+    [ "$FAILED" -eq 0 ] && return 0 || return 1
+}
+
+run_single_module() {
+    local mod="$1" title="$2"
+    MODE="fix"
+    reset_counters
+    say "Bắt đầu sửa chuyên mục: $title"
+    section 1 1 "$title"
+    "$mod"
+    save_state_and_summary
+    [ "$FAILED" -eq 0 ] && return 0 || return 1
+}
+
+# ── Xem báo cáo lần sửa gần nhất ─────────────────────────────────────────────
+show_last_report() {
+    printf '\n%s╔══════════════════════════════════════════════════════════════════════╗%s\n' "$C_CYAN" "$C_RESET"
+    printf '%s║               BÁO CÁO LẦN KIỂM TRA / SỬA LỖI GẦN NHẤT                ║%s\n' "$C_CYAN" "$C_RESET"
+    printf '%s╚══════════════════════════════════════════════════════════════════════╝%s\n' "$C_CYAN" "$C_RESET"
+
+    local st_file="${ROOT}/var/lib/typhon/last-repair"
+    local lg_file="${ROOT}/var/log/typhon-repair.log"
+
+    if [ -r "$st_file" ]; then
+        local t="" m="" fnd="0" fxd="0" fld="0" bkp="" k v
+        while IFS='=' read -r k v; do
+            case "$k" in
+                time)   t="$v" ;;
+                mode)   m="$v" ;;
+                found)  fnd="$v" ;;
+                fixed)  fxd="$v" ;;
+                failed) fld="$v" ;;
+                backup) bkp="$v" ;;
+            esac
+        done < "$st_file"
+        local m_vn="Tự động sửa lỗi"
+        [ "$m" = "check" ] && m_vn="Chỉ quét kiểm tra"
+        [ "$m" = "undo" ] && m_vn="Hoàn tác thay đổi gần nhất"
+        printf '  • Thời gian   : %s\n' "${t:-?}"
+        printf '  • Chế độ chạy : %s\n' "$m_vn"
+        printf '  • Kết quả     : Phát hiện %s lỗi | Đã sửa %s | Chưa sửa được %s\n' "$fnd" "$fxd" "$fld"
+        [ -n "$bkp" ] && printf '  • Bản sao lưu : %s\n' "$bkp"
+    else
+        printf '  (Chưa có bản tóm tắt nào tại %s)\n' "$st_file"
+    fi
+
+    printf '\n%s── 40 dòng nhật ký gần nhất trong %s ──%s\n' "$C_BLUE" "$lg_file" "$C_RESET"
+    if [ -r "$lg_file" ]; then
+        tail -n 40 "$lg_file"
+    elif [ -r "${TMPDIR:-/tmp}/typhon-repair-check-$(id -u).log" ]; then
+        tail -n 40 "${TMPDIR:-/tmp}/typhon-repair-check-$(id -u).log"
+    else
+        printf '  (Chưa có nhật ký nào được ghi)\n'
+    fi
+    printf '\n'
+}
+
+# ── Đặt lịch tự sửa ở lần khởi động tiếp theo (--schedule) ──────────────────
+schedule_next_boot() {
+    real || { printf 'Cần quyền quản trị trên hệ thống thật để đặt lịch khởi động.\n' >&2; exit 1; }
+    if grub-reboot typhon-repair >> "$LOG" 2>&1; then
+        say "Đã đặt lịch: lần khởi động máy tiếp theo sẽ tự động vào chế độ sửa lỗi 1 chạm từ GRUB."
+        exit 0
+    else
+        printf 'Không đặt được grub-reboot typhon-repair.\n' >&2
+        exit 1
+    fi
+}
+
+# ── Hoàn tác thay đổi gần nhất (--undo-last) ─────────────────────────────────
+run_undo_last() {
+    MODE="undo"
+    reset_counters
+    say "Đang tìm bản sao lưu hệ thống Typhon gần nhất để hoàn tác..."
+    local undo_script="" d
+    for d in $(ls -td "$BACKUPS"/typhon-*/ 2>/dev/null); do
+        if [ -f "$d/UNDO.sh" ]; then
+            undo_script="$d/UNDO.sh"
+            break
+        fi
+    done
+
+    if [ -z "$undo_script" ]; then
+        problem "Không tìm thấy bản sao lưu có kịch bản UNDO.sh nào trong $BACKUPS"
+        bad "chưa có bản sao lưu để hoàn tác"
+        save_state_and_summary
+        return 1
+    fi
+
+    problem "Thực hiện hoàn tác từ $undo_script"
+    if [ -n "$ROOT" ]; then
+        info_note "Chế độ TYPHON_ROOT: chỉ ghi nhận $undo_script"
+        save_state_and_summary
+        return 0
+    fi
+
+    if bash "$undo_script" >> "$LOG" 2>&1 < /dev/null; then
+        ok "Đã hoàn tác thành công từ $undo_script"
+        save_state_and_summary
+        return 0
+    else
+        bad "$undo_script"
+        save_state_and_summary
+        return 1
+    fi
+}
+
+# ── Thiết lập màn hình chữ tiếng Việt TO RÕ trên Linux Console khi boot GRUB ─
+setup_grub_console() {
+    # Đảm bảo phân vùng gốc / đã được gắn ở chế độ đọc-ghi (cứu nguy ngay cả khi /etc/fstab lỗi!)
+    mount -o remount,rw / 2>/dev/null || true
+    mkdir -p /var/log /var/lib/typhon /var/backups /run 2>/dev/null || true
+
+    # Tắt màn hình chờ Plymouth nếu đang che khuất console
+    if command -v plymouth >/dev/null 2>&1; then
+        plymouth quit 2>/dev/null || true
+    fi
+
+    # Bật bảng mã UTF-8 và nạp font tiếng Việt cỡ lớn trên console vật lý
+    printf '\033%%G' 2>/dev/null || true
+    if command -v setfont >/dev/null 2>&1; then
+        local fb_w=1920
+        if [ -r /sys/class/graphics/fb0/virtual_size ]; then
+            fb_w=$(cut -d',' -f1 /sys/class/graphics/fb0/virtual_size 2>/dev/null || echo 1920)
+        fi
+        local font_file=""
+        if [ "${fb_w:-1920}" -ge 2500 ] && [ -f /usr/share/consolefonts/Vietnamese-DejaVuBold43x24.psf.gz ]; then
+            font_file="/usr/share/consolefonts/Vietnamese-DejaVuBold43x24.psf.gz"
+        elif [ "${fb_w:-1920}" -ge 1360 ] && [ -f /usr/share/consolefonts/Vietnamese-DejaVuBold30x16.psf.gz ]; then
+            font_file="/usr/share/consolefonts/Vietnamese-DejaVuBold30x16.psf.gz"
+        elif [ -f /usr/share/consolefonts/Vietnamese-Fixed18.psf.gz ]; then
+            font_file="/usr/share/consolefonts/Vietnamese-Fixed18.psf.gz"
+        elif [ -f /usr/share/consolefonts/Vietnamese-Fixed16.psf.gz ]; then
+            font_file="/usr/share/consolefonts/Vietnamese-Fixed16.psf.gz"
+        fi
+        [ -n "$font_file" ] && setfont "$font_file" 2>/dev/null || true
+    fi
+
+    # Hạ mức thông báo rác của kernel trên màn hình để giao diện tiếng Việt không bị chữ đè
+    [ -w /proc/sys/kernel/printk ] && echo "1 4 1 7" > /proc/sys/kernel/printk 2>/dev/null || true
+}
+
+# ── Chế độ cứu hộ 1 chạm tự động khi chọn từ menu GRUB (--grub-boot) ─────────
+run_grub_boot_mode() {
+    setup_grub_console
+    clear 2>/dev/null || true
+
+    printf '%s╔══════════════════════════════════════════════════════════════════════╗%s\n' "$C_CYAN" "$C_RESET"
+    printf '%s║     TYPHON HELP — TỰ CHẨN ĐOÁN & SỬA LỖI TOÀN MÁY TỪ MENU GRUB       ║%s\n' "$C_CYAN" "$C_RESET"
+    printf '%s╚══════════════════════════════════════════════════════════════════════╝%s\n' "$C_CYAN" "$C_RESET"
+    printf '  %sBạn không cần biết lệnh Linux. Máy đang tự động tìm lỗi và sửa chữa...%s\n' "$C_WHITE" "$C_RESET"
+    printf '  %sAn toàn tuyệt đối: Không bao giờ xóa dữ liệu cá nhân trong /home.%s\n' "$C_DIM" "$C_RESET"
+
+    if grep -qwE 'typhon\.undo(=1)?' /proc/cmdline 2>/dev/null; then
+        run_undo_last || true
+    else
+        run_full_pipeline "fix" || true
+    fi
+
+    sync 2>/dev/null || true
+
+    # Nếu đang chạy dưới systemd.unit=typhon-boot-repair.target (chế độ cứu hộ độc lập):
+    # Đếm ngược tự khởi động lại gọn gàng, kèm tùy chọn bấm phím xem log / mở menu / mở shell cứu hộ.
+    local want_reboot=0
+    if grep -q 'typhon-boot-repair.target' /proc/cmdline 2>/dev/null; then
+        want_reboot=1
+    fi
+
+    if [ -t 0 ]; then
+        printf '%s────────────────────────────────────────────────────────────────────────%s\n' "$C_BLUE" "$C_RESET"
+        printf '  Tùy chọn nhanh: %s[Enter]%s Khởi động vào máy ngay | %s[L]%s Xem log | %s[M]%s Mở menu Help | %s[S]%s Mở Shell cứu hộ\n' \
+            "$C_GREEN" "$C_RESET" "$C_YELLOW" "$C_RESET" "$C_CYAN" "$C_RESET" "$C_WHITE" "$C_RESET"
+
+        local sec=10 key=""
+        while [ "$sec" -gt 0 ]; do
+            if [ "$want_reboot" -eq 1 ]; then
+                printf '\r  %sMáy sẽ tự động khởi động lại gọn gàng sau %2d giây...%s ' "$C_GREEN" "$sec" "$C_RESET"
+            else
+                printf '\r  %sMáy sẽ tiếp tục vào màn hình đăng nhập sau %2d giây...%s ' "$C_GREEN" "$sec" "$C_RESET"
+            fi
+            if read -r -s -n 1 -t 1 key; then
+                printf '\n'
+                case "$key" in
+                    l|L)
+                        if command -v less >/dev/null 2>&1; then
+                            less "$LOG"
+                        else
+                            cat "$LOG"
+                            read -r -p "Nhấn Enter để tiếp tục..." _
+                        fi
+                        run_interactive_menu "from_grub"
+                        break
+                        ;;
+                    m|M)
+                        run_interactive_menu "from_grub"
+                        break
+                        ;;
+                    s|S)
+                        printf '\n%sĐang mở cửa sổ dòng lệnh cứu hộ (gõ "exit" khi xong để khởi động lại máy)...%s\n' "$C_YELLOW" "$C_RESET"
+                        /bin/bash --login || /bin/sh
+                        break
+                        ;;
+                    *)
+                        break
+                        ;;
+                esac
+            fi
+            sec=$((sec - 1))
+        done
+        printf '\n'
+    else
+        sleep 5
+    fi
+
+    sync 2>/dev/null || true
+    if [ "$want_reboot" -eq 1 ]; then
+        printf '%s[Typhon Help]%s Đang khởi động lại vào hệ thống bình thường...\n' "$C_GREEN" "$C_RESET"
+        systemctl reboot --force --force 2>/dev/null && exit 0
+        systemctl reboot 2>/dev/null || reboot
+    fi
+    exit 0
+}
+
+# ── Bảng điều khiển tương tác tiếng Việt (TUI Menu 1..7) ─────────────────────
+quick_health_bar() {
+    local used failed_cnt net_txt="Chưa kết nối"
+    used=$(df -P / 2>/dev/null | awk 'NR==2 { print $5 }')
+    failed_cnt=$(systemctl --failed --no-legend --plain 2>/dev/null | wc -l)
+    if ip route show default 2>/dev/null | grep -q default; then
+        net_txt="Đã kết nối"
+    fi
+    printf '  %sTình trạng nhanh:%s Ổ đĩa %s | Dịch vụ lỗi: %s | Mạng: %s\n' \
+        "$C_BOLD" "$C_RESET" "${used:-?}" "${failed_cnt:-0}" "$net_txt"
+}
+
+pause_return() {
+    [ -t 0 ] || return 0
+    printf '%sNhấn phím Enter để quay lại bảng điều khiển Typhon Help...%s' "$C_CYAN" "$C_RESET"
+    read -r _ || true
+}
+
+run_interactive_menu() {
+    local context="${1:-normal}"
+    local choice=""
+    while true; do
+        [ -t 1 ] && clear 2>/dev/null || true
+        printf '%s╔══════════════════════════════════════════════════════════════════════╗%s\n' "$C_CYAN" "$C_RESET"
+        printf '%s║       TYPHON HELP — TRUNG TÂM TỰ CHẨN ĐOÁN & SỬA LỖI TOÀN MÁY        ║%s\n' "$C_CYAN" "$C_RESET"
+        printf '%s╚══════════════════════════════════════════════════════════════════════╝%s\n' "$C_CYAN" "$C_RESET"
+        quick_health_bar
+        printf '  %sAn toàn: Có sao lưu tự động • Không bao giờ xóa dữ liệu /home cá nhân%s\n\n' "$C_DIM" "$C_RESET"
+
+        printf '  %s[1]%s Tự động quét & sửa toàn bộ lỗi %s(Khuyên dùng)%s\n' "$C_GREEN" "$C_RESET" "$C_GREEN" "$C_RESET"
+        printf '  %s[2]%s Quét chẩn đoán nhanh (Chỉ kiểm tra, không thay đổi máy)\n' "$C_CYAN" "$C_RESET"
+        printf '  %s[3]%s Sửa giao diện & màn hình đen (GDM3, GNOME Shell, tiện ích, Island)\n' "$C_CYAN" "$C_RESET"
+        printf '  %s[4]%s Sửa mạng & DNS (Wi-Fi, NetworkManager, phân giải tên miền)\n' "$C_CYAN" "$C_RESET"
+        printf '  %s[5]%s Sửa gói phần mềm & ổ đĩa (Gỡ khóa apt/dpkg, sửa gói hỏng, dọn rác)\n' "$C_CYAN" "$C_RESET"
+        printf '  %s[6]%s Khôi phục GRUB & khởi động (Kiểm tra fstab, initramfs, menu GRUB)\n' "$C_CYAN" "$C_RESET"
+        printf '  %s[7]%s Xem báo cáo lần sửa gần nhất (/var/log/typhon-repair.log)\n' "$C_CYAN" "$C_RESET"
+        printf '  %s[8]%s Đặt lịch tự sửa lỗi ở lần khởi động máy tiếp theo\n' "$C_BLUE" "$C_RESET"
+        printf '  %s[9]%s Hoàn tác thay đổi hệ thống gần nhất (/var/backups)\n' "$C_BLUE" "$C_RESET"
+        if [ "$context" = "from_grub" ]; then
+            printf '  %s[0]%s Hoàn tất & Khởi động lại vào máy bình thường\n\n' "$C_YELLOW" "$C_RESET"
+        else
+            printf '  %s[0]%s Thoát\n\n' "$C_YELLOW" "$C_RESET"
+        fi
+
+        printf '%sNhập số lựa chọn của bạn [1-9, 0 để thoát] (mặc định = 1): %s' "$C_BOLD" "$C_RESET"
+        if ! read -r choice; then
+            printf '\n'
+            break
+        fi
+        [ -z "$choice" ] && choice="1"
+
+        case "$choice" in
+            1)
+                ACTION="auto"; FORCE_CLEANUP=0
+                run_full_pipeline "fix" || true
+                pause_return
+                ;;
+            2)
+                ACTION="check"; FORCE_CLEANUP=0
+                run_full_pipeline "check" || true
+                pause_return
+                ;;
+            3)
+                ACTION="desktop"
+                run_single_module check_and_repair_desktop "Sửa giao diện Desktop, màn hình đen & tiện ích Typhon" || true
+                pause_return
+                ;;
+            4)
+                ACTION="network"
+                run_single_module check_and_repair_network "Sửa kết nối Mạng, Wi-Fi & phân giải tên miền DNS" || true
+                pause_return
+                ;;
+            5)
+                ACTION="packages"; FORCE_CLEANUP=1
+                MODE="fix"; reset_counters
+                say "Bắt đầu sửa gói phần mềm & dọn dẹp ổ đĩa an toàn..."
+                section 1 2 "Kiểm tra & dọn dẹp dung lượng ổ đĩa"
+                check_and_repair_disk
+                section 2 2 "Gỡ khóa APT/DPKG bị kẹt & sửa gói phần mềm lỗi"
+                check_and_repair_packages
+                save_state_and_summary
+                pause_return
+                ;;
+            6)
+                ACTION="boot"
+                run_single_module check_and_repair_boot "Khôi phục menu GRUB, initramfs & cấu hình khởi động /etc/fstab" || true
+                pause_return
+                ;;
+            7)
+                show_last_report
+                pause_return
+                ;;
+            8)
+                if grub-reboot typhon-repair >> "$LOG" 2>&1; then
+                    say "Đã đặt thành công! Lần khởi động tới máy sẽ tự chạy chế độ sửa lỗi 1 chạm từ GRUB."
+                else
+                    printf '  %sKhông đặt được lịch khởi động GRUB.%s\n' "$C_RED" "$C_RESET"
+                fi
+                pause_return
+                ;;
+            9)
+                run_undo_last || true
+                pause_return
+                ;;
+            0|q|Q|exit)
+                printf 'Tạm biệt!\n'
+                break
+                ;;
+            *)
+                printf '  %sLựa chọn "%s" không hợp lệ, vui lòng nhập số từ 0 đến 9.%s\n' "$C_YELLOW" "$choice" "$C_RESET"
+                sleep 1
+                ;;
+        esac
+    done
+}
+
+# ── Thực thi theo ACTION ─────────────────────────────────────────────────────
+case "$ACTION" in
+    menu)
+        run_interactive_menu
+        ;;
+    auto)
+        run_full_pipeline "fix"
+        ;;
+    check)
+        run_full_pipeline "check"
+        ;;
+    desktop)
+        run_single_module check_and_repair_desktop "Sửa giao diện Desktop, màn hình đen & tiện ích Typhon"
+        ;;
+    network)
+        run_single_module check_and_repair_network "Sửa kết nối Mạng, Wi-Fi & phân giải tên miền DNS"
+        ;;
+    packages)
+        MODE="fix"; reset_counters
+        say "Bắt đầu sửa gói phần mềm & dọn dẹp ổ đĩa an toàn..."
+        section 1 2 "Kiểm tra & dọn dẹp dung lượng ổ đĩa"
+        check_and_repair_disk
+        section 2 2 "Gỡ khóa APT/DPKG bị kẹt & sửa gói phần mềm lỗi"
+        check_and_repair_packages
+        save_state_and_summary
+        [ "$FAILED" -eq 0 ]
+        ;;
+    boot)
+        run_single_module check_and_repair_boot "Khôi phục menu GRUB, initramfs & cấu hình khởi động /etc/fstab"
+        ;;
+    system)
+        run_single_module check_and_repair_system "Sửa quyền hệ thống, sudoers, D-Bus, Polkit & systemd"
+        ;;
+    report)
+        show_last_report
+        ;;
+    schedule)
+        schedule_next_boot
+        ;;
+    undo)
+        run_undo_last
+        ;;
+    grub-boot)
+        run_grub_boot_mode
+        ;;
+esac

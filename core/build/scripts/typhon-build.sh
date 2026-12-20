@@ -217,9 +217,12 @@ cp "$BUILD_SRC/app-center/typhon_center.py" "$BUILD_SRC/app-center/rust_bridge.p
 for b in typhon-pkg-engine tyhelp-core typhon-airdrop-byhand; do
   [ -x "$ROOTFS/usr/libexec/typhon/$b" ] && ln -sf "/usr/libexec/typhon/$b" "$ROOTFS/usr/local/bin/$b"
 done
-# One-click repair (GRUB entry "Typhon: tự sửa lỗi"); the Help app (yelp, patched) shows it and runs it.
+# One-click repair (GRUB entry + typhon-help CLI); the Help app (yelp, patched) shows it and runs it.
+install -Dm755 "$BUILD_SRC/../system/repair/typhon-help" "$ROOTFS/usr/local/bin/typhon-help"
+ln -sf /usr/local/bin/typhon-help "$ROOTFS/usr/local/bin/typhon-repair"
 install -Dm755 "$BUILD_SRC/../system/repair/typhon-boot-repair" "$ROOTFS/usr/libexec/typhon/boot-repair"
 install -Dm755 "$BUILD_SRC/../system/repair/42_typhon" "$ROOTFS/etc/grub.d/42_typhon"
+install -Dm644 "$BUILD_SRC/../system/repair/typhon-boot-repair.target" "$ROOTFS/etc/systemd/system/typhon-boot-repair.target"
 install -Dm644 "$BUILD_SRC/../system/repair/typhon-boot-repair.service" "$ROOTFS/etc/systemd/system/typhon-boot-repair.service"
 install -Dm644 "$BUILD_SRC/../system/repair/io.typhon.help.boot-repair.policy" \
   "$ROOTFS/usr/share/polkit-1/actions/io.typhon.help.boot-repair.policy"

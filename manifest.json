@@ -13,12 +13,12 @@
   },
   "iso": {
     "file": "typhon-1.1.1-lite-amd64.iso",
-    "size_bytes": 1886976000,
-    "sha256": "7e617b20fb58642aeca83806d6611bc9fe29b351db6575d4e8813c57700fd1ca",
+    "size_bytes": 1906126848,
+    "sha256": "e8dbccb2e1d551248da6d321e0768c7671181885990315c9ce70fca29f01114e",
     "url": "https://typhon-linux.typhon-linux-1.workers.dev/iso"
   },
   "gpg_key_url": "https://raw.githubusercontent.com/Love-or-tire/Typhon-Linux/main/typhon-release-key.gpg",
-  "notes": "Typhon Linux 1.1.1 (light, 1.76 GiB): the 1.0.0 system with the Typhon desktop (Dynamic Island, macOS window controls, Dash to Dock, Share ByHand, WhiteSur theme, zsh and the Jade-Amethyst terminal). Checksums only, no GPG signature for this release.",
+  "notes": "Typhon Linux 1.1.1 (light, 1.78 GiB): base desktop OS (live sudo password: 2006) with Dynamic Island, macOS traffic lights & Genie dock animation, symbolic CPU/RAM monitor, printer drivers, 1-click GRUB/CLI Typhon Help repair, parallel Windows-Hello-style fingerprint & Touch ID passkeys, and 1-command full app installer (sudo typhon-install).",
   "upstream": {
     "author": "Love-or-tire",
     "repository": "https://github.com/Love-or-tire/Typhon-Linux"

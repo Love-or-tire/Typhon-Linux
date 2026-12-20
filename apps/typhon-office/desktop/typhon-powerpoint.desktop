@@ -1,8 +1,8 @@
 [Desktop Entry]
 Name=PowerPoint
 Comment=Trình chiếu PowerPoint (Electron)
-Exec=env CHROME_DESKTOP=typhon-powerpoint.desktop /home/phuc/Applications/Typhon-Office/node_modules/.bin/electron --no-sandbox --class=typhon-powerpoint --name=typhon-powerpoint /home/phuc/Applications/Typhon-Office/main.js --app=powerpoint %U
-Icon=/home/phuc/Applications/Typhon-Office/icons/powerpoint.svg
+Exec=env CHROME_DESKTOP=typhon-powerpoint.desktop /opt/typhon-office/node_modules/.bin/electron --no-sandbox --class=typhon-powerpoint --name=typhon-powerpoint /opt/typhon-office/main.js --app=powerpoint %U
+Icon=/opt/typhon-office/icons/powerpoint.svg
 Terminal=false
 StartupNotify=false
 Type=Application

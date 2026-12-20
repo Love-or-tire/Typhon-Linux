@@ -1,5 +1,7 @@
-/* Typhon system monitor: one quiet row before the input source (vi/en). Tabular figures keep its width still. */
+/* Typhon system monitor: symbolic icons (CPU, RAM, temp) before the input source (vi/en). Tabular figures keep width steady. */
 .typhon-sysmon { padding: 0 6px; }
-.typhon-sysmon-row { spacing: 9px; }
+.typhon-sysmon-row { spacing: 10px; }
+.typhon-sysmon-item { spacing: 4px; }
+.typhon-sysmon-icon { icon-size: 14px; }
 .typhon-sysmon-label { font-feature-settings: "tnum"; font-weight: 600; font-size: 12px; }
-.typhon-sysmon-hot { color: #ff6961 !important; }
+.typhon-sysmon-hot, .typhon-sysmon-hot StLabel, .typhon-sysmon-hot StIcon { color: #ff6961 !important; }

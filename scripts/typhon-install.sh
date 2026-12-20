@@ -36,6 +36,11 @@ done
 say() { printf '\033[1;31m▸\033[0m %s\n' "$*"; }
 if [[ $EUID -eq 0 ]]; then
     TARGET_USER=${SUDO_USER:-}
+    if [[ -z $TARGET_USER || $TARGET_USER == root ]]; then
+        TARGET_USER=$(logname 2>/dev/null || true)
+        [[ -n $TARGET_USER && $TARGET_USER != root ]] ||
+            TARGET_USER=$(awk -F: '$3>=1000 && $3<60000 {print $1; exit}' /etc/passwd)
+    fi
     [[ -n $TARGET_USER && $TARGET_USER != root ]] || {
         echo "Run it from your own account: curl -fsSL $REL/typhon-install.sh | sudo bash" >&2; exit 1; }
     sudo() { "$@"; }          # already root: the sudo calls below just run
@@ -145,14 +150,18 @@ if [[ $APPS == 1 ]]; then
     done
     (( ${#want_debs[@]} )) && sudo apt-get install -y --allow-downgrades "${want_debs[@]}"
 
-    say "One-click repair (GRUB menu entry)"
-    for f in typhon-boot-repair:/usr/libexec/typhon/boot-repair:755 42_typhon:/etc/grub.d/42_typhon:755 \
+    say "One-click repair (GRUB menu entry + typhon-help CLI)"
+    for f in typhon-help:/usr/local/bin/typhon-help:755 \
+             typhon-boot-repair:/usr/libexec/typhon/boot-repair:755 \
+             42_typhon:/etc/grub.d/42_typhon:755 \
+             typhon-boot-repair.target:/etc/systemd/system/typhon-boot-repair.target:644 \
              typhon-boot-repair.service:/etc/systemd/system/typhon-boot-repair.service:644 \
              io.typhon.help.boot-repair.policy:/usr/share/polkit-1/actions/io.typhon.help.boot-repair.policy:644; do
         IFS=: read -r name dst mode <<< "$f"
         curl -fsSL -o "$WORK/$name" "https://raw.githubusercontent.com/$REPO/main/core/system/repair/$name"
         sudo install -Dm"$mode" "$WORK/$name" "$dst"
     done
+    sudo ln -sf /usr/local/bin/typhon-help /usr/local/bin/typhon-repair
     sudo systemctl daemon-reload
     sudo systemctl enable typhon-boot-repair.service
     sudo update-grub >/dev/null 2>&1 || true
@@ -171,7 +180,8 @@ if [[ $APPS_ONLY == 0 ]]; then
 say "Styling your account"
 as_user bash -s "$TARGET_HOME" <<'ACCOUNT'
 HOME_DIR=$1
-for f in gtk-3.0/gtk.css gtk-3.0/settings.ini gtk-4.0/gtk.css gtk-4.0/gtk-dark.css gtk-4.0/settings.ini; do
+for f in chrome-flags.conf electron-flags.conf gtk-3.0/gtk.css gtk-3.0/settings.ini gtk-4.0/gtk.css gtk-4.0/gtk-dark.css gtk-4.0/settings.ini; do
+    [[ -f /etc/skel/.config/$f ]] || continue
     dst=$HOME_DIR/.config/$f
     mkdir -p "$(dirname "$dst")"
     [[ -f $dst && ! -f $dst.before-typhon ]] && cp -- "$dst" "$dst.before-typhon"

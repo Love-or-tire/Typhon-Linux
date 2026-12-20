@@ -1,7 +1,16 @@
 diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x debhelper-build-stamp -x .debhelper -x tmp -x '*.log' -x 'yelp-doc*' -x yelp.1 -x yelp.pot orig/yelp-49.0/debian/changelog yelp-49.0/debian/changelog
 --- orig/yelp-49.0/debian/changelog	2026-07-22 22:52:47.000000000 +0700
-+++ yelp-49.0/debian/changelog	2026-12-18 22:36:48.923086090 +0700
-@@ -1,3 +1,12 @@
++++ yelp-49.0/debian/changelog	2026-12-20 17:46:16.347433431 +0700
+@@ -1,3 +1,21 @@
++yelp (49.0-5ubuntu0.1+typhon2) resolute; urgency=medium
++
++  * Typhon Help upgrade: integrate system-wide 1-click repair engine
++    (/usr/local/bin/typhon-help --auto / --desktop / --packages / --network /
++    --boot), terminal TUI launcher, repair log viewer and updated GRUB 1-click
++    boot repair instructions.
++
++ -- Love-or-tire <308785267+Love-or-tire@users.noreply.github.com>  Sun, 20 Dec 2026 17:45:00 +0700
++
 +yelp (49.0-5ubuntu0.1+typhon1) resolute; urgency=medium
 +
 +  * Typhon: the Help app is the one place for health, repair and recovery:
@@ -16,7 +25,7 @@ diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x d
    * SECURITY UPDATE: Sandbox escape
 diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x debhelper-build-stamp -x .debhelper -x tmp -x '*.log' -x 'yelp-doc*' -x yelp.1 -x yelp.pot orig/yelp-49.0/debian/control yelp-49.0/debian/control
 --- orig/yelp-49.0/debian/control	2026-07-22 22:52:47.000000000 +0700
-+++ yelp-49.0/debian/control	2026-12-18 22:36:48.923317590 +0700
++++ yelp-49.0/debian/control	2026-12-20 17:44:33.196245632 +0700
 @@ -4,7 +4,8 @@
  XSBC-Original-Maintainer: Debian GNOME Maintainers <pkg-gnome-maintainers@lists.alioth.debian.org>
  Uploaders: Jeremy Bícha <jbicha@ubuntu.com>,
@@ -29,7 +38,7 @@ diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x d
                 dpkg-build-api (= 1),
 diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x debhelper-build-stamp -x .debhelper -x tmp -x '*.log' -x 'yelp-doc*' -x yelp.1 -x yelp.pot orig/yelp-49.0/meson.build yelp-49.0/meson.build
 --- orig/yelp-49.0/meson.build	2025-09-14 02:38:45.000000000 +0700
-+++ yelp-49.0/meson.build	2026-12-18 22:36:37.814480202 +0700
++++ yelp-49.0/meson.build	2026-12-20 17:44:33.196397121 +0700
 @@ -39,6 +39,7 @@
  libxslt_dep = dependency('libxslt', version: '>= 1.1.4')
  libexslt_dep = dependency('libexslt', version: '>= 0.8.1')
@@ -40,7 +49,7 @@ diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x d
  yelp_xsl_dep = dependency('yelp-xsl', version: '>= 42.3')
 diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x debhelper-build-stamp -x .debhelper -x tmp -x '*.log' -x 'yelp-doc*' -x yelp.1 -x yelp.pot orig/yelp-49.0/org.gnome.Yelp.desktop.in yelp-49.0/org.gnome.Yelp.desktop.in
 --- orig/yelp-49.0/org.gnome.Yelp.desktop.in	2025-09-14 02:38:45.000000000 +0700
-+++ yelp-49.0/org.gnome.Yelp.desktop.in	2026-12-18 22:36:37.819171918 +0700
++++ yelp-49.0/org.gnome.Yelp.desktop.in	2026-12-20 17:44:33.196523160 +0700
 @@ -1,8 +1,8 @@
  [Desktop Entry]
  Name=Help
@@ -60,7 +69,7 @@ diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x d
 +MimeType=x-scheme-handler/ghelp;x-scheme-handler/help;x-scheme-handler/info;x-scheme-handler/man;x-scheme-handler/typhon;
 diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x debhelper-build-stamp -x .debhelper -x tmp -x '*.log' -x 'yelp-doc*' -x yelp.1 -x yelp.pot orig/yelp-49.0/src/meson.build yelp-49.0/src/meson.build
 --- orig/yelp-49.0/src/meson.build	2025-09-14 02:38:45.000000000 +0700
-+++ yelp-49.0/src/meson.build	2026-12-18 22:36:37.815922408 +0700
++++ yelp-49.0/src/meson.build	2026-12-20 17:44:33.196662232 +0700
 @@ -17,6 +17,7 @@
    'yelp-search-result.c',
    'yelp-search-entry.c',
@@ -79,7 +88,7 @@ diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x d
                    include_directories: [configinc],
 diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x debhelper-build-stamp -x .debhelper -x tmp -x '*.log' -x 'yelp-doc*' -x yelp.1 -x yelp.pot orig/yelp-49.0/src/yelp-application.c yelp-49.0/src/yelp-application.c
 --- orig/yelp-49.0/src/yelp-application.c	2025-09-14 02:38:45.000000000 +0700
-+++ yelp-49.0/src/yelp-application.c	2026-12-18 22:36:37.818869519 +0700
++++ yelp-49.0/src/yelp-application.c	2026-12-20 17:44:33.196811259 +0700
 @@ -91,6 +91,7 @@
  
  typedef struct _YelpApplicationPrivate YelpApplicationPrivate;
@@ -118,8 +127,8 @@ diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x d
  
 diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x debhelper-build-stamp -x .debhelper -x tmp -x '*.log' -x 'yelp-doc*' -x yelp.1 -x yelp.pot orig/yelp-49.0/src/yelp-typhon-panel.c yelp-49.0/src/yelp-typhon-panel.c
 --- orig/yelp-49.0/src/yelp-typhon-panel.c	1970-01-01 08:00:00.000000000 +0800
-+++ yelp-49.0/src/yelp-typhon-panel.c	2026-12-18 22:39:01.492631831 +0700
-@@ -0,0 +1,583 @@
++++ yelp-49.0/src/yelp-typhon-panel.c	2026-12-20 17:45:58.865076395 +0700
+@@ -0,0 +1,660 @@
 +/* Typhon page of Help. See yelp-typhon-panel.h.
 + *
 + * SPDX-License-Identifier: GPL-2.0-or-later
@@ -134,7 +143,9 @@ diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x d
 +#define HELP_PATH "/io/typhon/Help1"
 +#define REPORT_TOOL "/usr/libexec/typhon/tyhelp-report"
 +#define BOOT_REPAIR "/usr/libexec/typhon/boot-repair"
++#define TYPHON_HELP_CLI "/usr/local/bin/typhon-help"
 +#define LAST_REPAIR "/var/lib/typhon/last-repair"
++#define REPAIR_LOG "/var/log/typhon-repair.log"
 +#define TELEMETRY_CONF "/etc/typhon/telemetry.conf"
 +#define TELEMETRY_TOGGLE "/usr/libexec/typhon/telemetry-toggle"
 +
@@ -153,14 +164,13 @@ diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x d
 +  AdwActionRow    *adblock;
 +  AdwActionRow    *last_repair;
 +  AdwSwitchRow    *telemetry;
-+  guint            step;
 +};
 +
 +G_DEFINE_FINAL_TYPE (YelpTyphonPanel, yelp_typhon_panel, ADW_TYPE_BIN)
 +
 +static void toast (YelpTyphonPanel *self, const char *text);
 +
-+/* ── last repair, read from the file boot-repair leaves behind ─────────── */
++/* ── last repair, read from the file typhon-help / boot-repair leaves ──── */
 +
 +static char *
 +last_repair_text (void)
@@ -171,7 +181,7 @@ diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x d
 +  guint i;
 +
 +  if (!g_file_get_contents (LAST_REPAIR, &contents, NULL, NULL))
-+    return g_strdup ("Chưa có lần tự sửa nào từ màn hình khởi động.");
++    return g_strdup ("Chưa có lần tự chẩn đoán hoặc sửa lỗi nào được ghi nhận.");
 +
 +  lines = g_strsplit (contents, "\n", -1);
 +  for (i = 0; lines[i]; i++)
@@ -189,10 +199,18 @@ diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x d
 +    }
 +
 +  {
-+    const char *what = g_strcmp0 (mode, "undo") == 0 ? "Hoàn tác thay đổi gần nhất" : "Tự sửa lỗi";
++    const char *what = "Tự sửa lỗi toàn máy";
++
++    if (g_strcmp0 (mode, "undo") == 0)
++      what = "Hoàn tác thay đổi gần nhất";
++    else if (g_strcmp0 (mode, "check") == 0)
++      what = "Quét chẩn đoán";
 +
 +    if (!found || g_str_equal (found, "0"))
-+      return g_strdup_printf ("%s lúc %s: không thấy lỗi nào.", what, time ? time : "?");
++      return g_strdup_printf ("%s lúc %s: không phát hiện lỗi nào.", what, time ? time : "?");
++    if (g_strcmp0 (mode, "check") == 0)
++      return g_strdup_printf ("%s lúc %s: phát hiện %s vấn đề (chưa chạy sửa).",
++                              what, time ? time : "?", found);
 +    return g_strdup_printf ("%s lúc %s: thấy %s lỗi, đã sửa %s, chưa sửa được %s.",
 +                            what, time ? time : "?", found, fixed ? fixed : "0", failed ? failed : "0");
 +  }
@@ -224,6 +242,11 @@ diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x d
 +  JsonObject *report, *battery;
 +  JsonArray *units;
 +  guint i;
++
++  {
++    g_autofree char *text = last_repair_text ();
++    set_subtitle (self->last_repair, text);
++  }
 +
 +  reply = g_dbus_connection_call_finish (G_DBUS_CONNECTION (source), result, &error);
 +  if (reply)
@@ -266,25 +289,22 @@ diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x d
 +  set_subtitle (self->disk, json_object_get_string_member_with_default (report, "disk", "?"));
 +  set_subtitle (self->packages,
 +                json_object_get_boolean_member_with_default (report, "broken_packages", FALSE)
-+                ? "Có gói cài dở: bấm \"Sửa gói phần mềm\"" : "Ổn");
++                ? "Có gói cài dở: bấm \"Sửa gói phần mềm & ổ đĩa\"" : "Ổn");
 +
 +  units = json_object_get_array_member (report, "failed_units");
 +  for (i = 0; units && i < json_array_get_length (units); i++)
 +    g_string_append_printf (failed, "%s%s", i ? ", " : "", json_array_get_string_element (units, i));
 +  set_subtitle (self->services, failed->len ? failed->str : "Ổn");
-+
-+  {
-+    g_autofree char *text = last_repair_text ();
-+
-+    set_subtitle (self->last_repair, text);
-+  }
 +}
 +
 +void
 +yelp_typhon_panel_refresh (YelpTyphonPanel *self)
 +{
 +  g_autofree char *output = NULL;
++  g_autofree char *last = last_repair_text ();
 +  gboolean on = FALSE;
++
++  set_subtitle (self->last_repair, last);
 +
 +  if (g_spawn_command_line_sync ("resolvectl status", &output, NULL, NULL, NULL) && output)
 +    on = strstr (output, "94.140.14.14") != NULL || strstr (output, "adguard") != NULL;
@@ -297,121 +317,102 @@ diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x d
 +                          self->cancellable, on_diagnosed, g_object_ref (self));
 +}
 +
-+/* ── repairs ───────────────────────────────────────────────────────────── */
++/* ── system-wide repairs through typhon-help (pkexec) ──────────────────── */
++
++static void restart_user_services (void);
++
++static const char *
++repair_engine_path (void)
++{
++  return g_file_test (TYPHON_HELP_CLI, G_FILE_TEST_IS_EXECUTABLE) ? TYPHON_HELP_CLI : BOOT_REPAIR;
++}
 +
 +static void
-+on_repaired (GObject *source, GAsyncResult *result, gpointer user_data)
++on_cli_repair_done (GObject *source, GAsyncResult *result, gpointer user_data)
 +{
 +  GtkWidget *button = user_data;
 +  YelpTyphonPanel *self = YELP_TYPHON_PANEL (gtk_widget_get_ancestor (button, YELP_TYPE_TYPHON_PANEL));
++  const char *orig_label = g_object_get_data (G_OBJECT (button), "orig-label");
++  gboolean restart_user = GPOINTER_TO_INT (g_object_get_data (G_OBJECT (button), "restart-user"));
 +  g_autoptr(GError) error = NULL;
-+  g_autoptr(GVariant) reply = NULL;
-+  gint32 code = -1;
++  gboolean ok = g_subprocess_wait_check_finish (G_SUBPROCESS (source), result, &error);
 +
-+  reply = g_dbus_connection_call_finish (G_DBUS_CONNECTION (source), result, &error);
-+  if (reply)
-+    g_variant_get (reply, "(i&s)", &code, NULL);
++  if (orig_label)
++    gtk_button_set_label (GTK_BUTTON (button), orig_label);
 +  gtk_widget_set_sensitive (button, TRUE);
++
++  if (restart_user && ok)
++    restart_user_services ();
++
 +  if (self)
 +    {
-+      toast (self, code == 0 ? "Đã sửa xong" : "Chưa sửa được");
-+      yelp_typhon_panel_refresh (self);
-+    }
-+  if (error)
-+    g_warning ("Repair failed: %s", error->message);
-+  g_object_unref (button);
-+}
-+
-+static void
-+on_repair_clicked (GtkButton *button, YelpTyphonPanel *self)
-+{
-+  const char *name = g_object_get_data (G_OBJECT (button), "repair");
-+
-+  if (!self->bus)
-+    return;
-+  gtk_widget_set_sensitive (GTK_WIDGET (button), FALSE);
-+  /* No cancellable: closing the page must not abandon a running package repair. */
-+  g_dbus_connection_call (self->bus, HELP_NAME, HELP_PATH, HELP_NAME, "Repair",
-+                          g_variant_new ("(s)", name), G_VARIANT_TYPE ("(is)"),
-+                          G_DBUS_CALL_FLAGS_ALLOW_INTERACTIVE_AUTHORIZATION, 600000,
-+                          NULL, on_repaired, g_object_ref (button));
-+}
-+
-+static void on_restart_clicked (GtkButton *button, YelpTyphonPanel *self);
-+static void fix_next (GtkWidget *button);
-+
-+/* "Fix everything": the three repairs one after another, then the user services. */
-+static const char *const all_repairs[] = { "packages", "network", "cleanup" };
-+
-+static void
-+on_fix_step (GObject *source, GAsyncResult *result, gpointer user_data)
-+{
-+  GtkWidget *button = user_data;
-+  YelpTyphonPanel *self = YELP_TYPHON_PANEL (gtk_widget_get_ancestor (button, YELP_TYPE_TYPHON_PANEL));
-+  g_autoptr(GError) error = NULL;
-+  g_autoptr(GVariant) reply = NULL;
-+  gint32 code = -1;
-+
-+  reply = g_dbus_connection_call_finish (G_DBUS_CONNECTION (source), result, &error);
-+  if (reply)
-+    g_variant_get (reply, "(i&s)", &code, NULL);
-+  if (error)
-+    g_warning ("Repair failed: %s", error->message);
-+
-+  if (!self || code != 0)
-+    {
-+      gtk_widget_set_sensitive (button, TRUE);
-+      if (self)
++      if (ok)
 +        {
-+          toast (self, "Chưa sửa được hết");
-+          yelp_typhon_panel_refresh (self);
++          g_autofree char *summary = last_repair_text ();
++          toast (self, summary);
 +        }
-+      g_object_unref (button);
-+      return;
++      else
++        toast (self, "Chưa hoàn tất sửa lỗi (đã huỷ cấp quyền hoặc cần kiểm tra nhật ký)");
++      yelp_typhon_panel_refresh (self);
 +    }
-+  self->step++;
-+  fix_next (button);
++  if (error)
++    g_warning ("typhon-help failed: %s", error->message);
 +  g_object_unref (button);
 +}
 +
 +static void
-+fix_next (GtkWidget *button)
++on_cli_repair_clicked (GtkButton *button, YelpTyphonPanel *self)
 +{
-+  YelpTyphonPanel *self = YELP_TYPHON_PANEL (gtk_widget_get_ancestor (button, YELP_TYPE_TYPHON_PANEL));
++  const char *flag = g_object_get_data (G_OBJECT (button), "flag");
++  g_autoptr(GError) error = NULL;
++  g_autoptr(GSubprocess) process = NULL;
 +
-+  if (self->step >= G_N_ELEMENTS (all_repairs))
++  if (!flag)
++    flag = "--auto";
++
++  process = g_subprocess_new (G_SUBPROCESS_FLAGS_NONE, &error,
++                              "pkexec", repair_engine_path (), flag, NULL);
++  if (!process)
 +    {
-+      on_restart_clicked (NULL, self);
-+      gtk_widget_set_sensitive (button, TRUE);
-+      toast (self, "Đã sửa xong toàn bộ");
-+      yelp_typhon_panel_refresh (self);
++      toast (self, "Không khởi chạy được công cụ sửa lỗi hệ thống");
 +      return;
 +    }
-+  g_dbus_connection_call (self->bus, HELP_NAME, HELP_PATH, HELP_NAME, "Repair",
-+                          g_variant_new ("(s)", all_repairs[self->step]), G_VARIANT_TYPE ("(is)"),
-+                          G_DBUS_CALL_FLAGS_ALLOW_INTERACTIVE_AUTHORIZATION, 600000,
-+                          NULL, on_fix_step, g_object_ref (button));
++
++  if (!g_object_get_data (G_OBJECT (button), "orig-label"))
++    g_object_set_data_full (G_OBJECT (button), "orig-label",
++                            g_strdup (gtk_button_get_label (button)), g_free);
++  gtk_button_set_label (button, "Đang sửa…");
++  gtk_widget_set_sensitive (GTK_WIDGET (button), FALSE);
++  g_subprocess_wait_check_async (process, NULL, on_cli_repair_done, g_object_ref (button));
 +}
 +
 +static void
-+on_fix_all_clicked (GtkButton *button, YelpTyphonPanel *self)
++on_open_terminal_clicked (GtkButton *button, YelpTyphonPanel *self)
 +{
-+  if (!self->bus)
-+    return;
-+  gtk_widget_set_sensitive (GTK_WIDGET (button), FALSE);
-+  self->step = 0;
-+  fix_next (GTK_WIDGET (button));
++  const char *engine = repair_engine_path ();
++  g_autoptr(GError) error = NULL;
++  g_autofree char *cmd = NULL;
++
++  if (g_find_program_in_path ("ptyxis"))
++    cmd = g_strdup_printf ("ptyxis -- %s", engine);
++  else if (g_find_program_in_path ("gnome-terminal"))
++    cmd = g_strdup_printf ("gnome-terminal -- %s", engine);
++  else
++    cmd = g_strdup_printf ("x-terminal-emulator -e %s", engine);
++
++  if (!g_spawn_command_line_async (cmd, &error))
++    toast (self, "Không mở được cửa sổ dòng lệnh");
 +}
 +
 +static void
 +on_rescan_clicked (GtkButton *button, YelpTyphonPanel *self)
 +{
 +  yelp_typhon_panel_refresh (self);
-+  toast (self, "Đang quét lại");
++  toast (self, "Đang quét lại tình trạng toàn máy");
 +}
 +
 +static void
-+on_restart_clicked (GtkButton *button, YelpTyphonPanel *self)
++restart_user_services (void)
 +{
 +  const char *units[] = { "airdrop-byhand.service", "isled.service", "typhon-powerd.service" };
 +  guint i;
@@ -427,7 +428,65 @@ diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x d
 +      if (!process)
 +        g_warning ("Restart failed: %s", error->message);
 +    }
-+  toast (self, "Đã khởi động lại dịch vụ Typhon");
++}
++
++static void
++on_restart_clicked (GtkButton *button, YelpTyphonPanel *self)
++{
++  restart_user_services ();
++  toast (self, "Đã khởi động lại dịch vụ giao diện Typhon");
++}
++
++/* ── view repair log ───────────────────────────────────────────────────── */
++
++static void
++on_log_dialog_answer (GObject *source, GAsyncResult *result, gpointer user_data)
++{
++  g_autoptr(YelpTyphonPanel) self = user_data;
++  const char *answer = adw_alert_dialog_choose_finish (ADW_ALERT_DIALOG (source), result);
++  const char *body = adw_alert_dialog_get_body (ADW_ALERT_DIALOG (source));
++
++  if (g_strcmp0 (answer, "copy") == 0 && body)
++    {
++      gdk_clipboard_set_text (gtk_widget_get_clipboard (GTK_WIDGET (self)), body);
++      toast (self, "Đã sao chép nhật ký sửa lỗi");
++    }
++}
++
++static void
++on_view_log_clicked (GtkButton *button, YelpTyphonPanel *self)
++{
++  g_autofree char *contents = NULL;
++  g_autofree char *snippet = NULL;
++  AdwDialog *dialog;
++
++  if (g_file_get_contents (REPAIR_LOG, &contents, NULL, NULL) && contents && *contents)
++    {
++      g_auto(GStrv) lines = g_strsplit (contents, "\n", -1);
++      guint total = g_strv_length (lines);
++      guint start = total > 35 ? total - 35 : 0;
++      g_autoptr(GString) buf = g_string_new (NULL);
++      guint i;
++
++      for (i = start; i < total; i++)
++        {
++          if (lines[i][0] != '\0' || i + 1 < total)
++            g_string_append_printf (buf, "%s\n", lines[i]);
++        }
++      snippet = g_string_free (g_steal_pointer (&buf), FALSE);
++    }
++  else
++    snippet = g_strdup ("Chưa có nhật ký nào trong /var/log/typhon-repair.log.");
++
++  dialog = adw_alert_dialog_new ("Nhật ký sửa lỗi gần nhất", snippet);
++  adw_alert_dialog_add_responses (ADW_ALERT_DIALOG (dialog),
++                                  "close", "Đóng",
++                                  "copy", "Sao chép nhật ký",
++                                  NULL);
++  adw_alert_dialog_set_response_appearance (ADW_ALERT_DIALOG (dialog), "copy", ADW_RESPONSE_SUGGESTED);
++  adw_alert_dialog_set_close_response (ADW_ALERT_DIALOG (dialog), "close");
++  adw_alert_dialog_choose (ADW_ALERT_DIALOG (dialog), GTK_WIDGET (self), NULL,
++                           on_log_dialog_answer, g_object_ref (self));
 +}
 +
 +/* ── boot-menu repair ──────────────────────────────────────────────────── */
@@ -446,7 +505,7 @@ diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x d
 +        toast (self, "Không khởi động lại được");
 +    }
 +  else
-+    toast (self, "Đã đặt: lần khởi động tới máy sẽ tự sửa lỗi");
++    toast (self, "Đã đặt: lần khởi động tới máy sẽ tự chẩn đoán và sửa lỗi toàn máy");
 +}
 +
 +static void
@@ -461,9 +520,9 @@ diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x d
 +      toast (self, "Chưa đặt được chế độ tự sửa lỗi (cần quyền quản trị)");
 +      return;
 +    }
-+  dialog = adw_alert_dialog_new ("Khởi động lại vào chế độ tự sửa lỗi?",
-+                                 "Lần khởi động tới máy tự tìm và sửa lỗi rồi vào lại màn hình đăng nhập. "
-+                                 "Hãy lưu công việc đang làm.");
++  dialog = adw_alert_dialog_new ("Khởi động lại vào chế độ tự sửa lỗi 1 chạm?",
++                                 "Lần khởi động tới máy sẽ vào thẳng màn hình tiếng Việt Typhon Help, "
++                                 "tự động tìm và sửa lỗi toàn máy rồi tự khởi động lại. Hãy lưu công việc đang làm.");
 +  adw_alert_dialog_add_responses (ADW_ALERT_DIALOG (dialog), "later", "Để sau", "reboot", "Khởi động lại ngay", NULL);
 +  adw_alert_dialog_set_response_appearance (ADW_ALERT_DIALOG (dialog), "reboot", ADW_RESPONSE_SUGGESTED);
 +  adw_alert_dialog_set_default_response (ADW_ALERT_DIALOG (dialog), "reboot");
@@ -608,13 +667,15 @@ diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x d
 +  return button;
 +}
 +
-+static void
-+add_repair (YelpTyphonPanel *self, AdwPreferencesGroup *group, const char *name,
-+            const char *title, const char *subtitle)
++static GtkWidget *
++add_cli_repair (YelpTyphonPanel *self, AdwPreferencesGroup *group, const char *flag,
++                const char *title, const char *subtitle, const char *label, gboolean restart_user)
 +{
-+  GtkWidget *button = add_action (self, group, title, subtitle, "Sửa", G_CALLBACK (on_repair_clicked));
++  GtkWidget *button = add_action (self, group, title, subtitle, label, G_CALLBACK (on_cli_repair_clicked));
 +
-+  g_object_set_data (G_OBJECT (button), "repair", (gpointer) name);
++  g_object_set_data (G_OBJECT (button), "flag", (gpointer) flag);
++  g_object_set_data (G_OBJECT (button), "restart-user", GINT_TO_POINTER (restart_user));
++  return button;
 +}
 +
 +static AdwPreferencesGroup *
@@ -653,6 +714,7 @@ diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x d
 +  g_autoptr(GError) error = NULL;
 +  g_autofree char *last = last_repair_text ();
 +  GtkWidget *page = adw_preferences_page_new ();
++  GtkWidget *fix_all_btn;
 +  AdwPreferencesGroup *group;
 +
 +  self->cancellable = g_cancellable_new ();
@@ -669,23 +731,47 @@ diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x d
 +  self->adblock = add_row (group, "Chặn quảng cáo toàn hệ thống (AdGuard DNS)", "");
 +  add_action (self, group, "Quét lại", "Đọc lại tình trạng phần cứng và dịch vụ", "Quét", G_CALLBACK (on_rescan_clicked));
 +
-+  group = add_group (page, "Sửa lỗi tự động", NULL);
-+  add_action (self, group, "Tự động sửa toàn bộ", "Chạy lần lượt mọi mục bên dưới",
-+              "Sửa tất cả", G_CALLBACK (on_fix_all_clicked));
-+  add_repair (self, group, "packages", "Sửa gói phần mềm", "Hoàn tất các gói cài dở");
-+  add_repair (self, group, "network", "Khôi phục mạng", "Khởi động lại Wi-Fi và phân giải tên miền");
-+  add_repair (self, group, "cleanup", "Dọn dẹp hệ thống", "Xoá bộ nhớ đệm và nhật ký cũ");
-+  add_action (self, group, "Dịch vụ Typhon", "Khởi động lại Dynamic Island, Share ByHand và quản lý pin",
++  group = add_group (page, "Tự chẩn đoán & sửa lỗi toàn máy (an toàn, không xoá dữ liệu cá nhân)", NULL);
++  fix_all_btn = add_cli_repair (self, group, "--auto",
++                                "Tự động quét & sửa toàn bộ lỗi (1 chạm)",
++                                "Kiểm tra và sửa ổ đĩa đầy, khóa apt/dpkg, quyền hệ thống, giao diện, mạng và GRUB",
++                                "Sửa toàn máy", TRUE);
++  gtk_widget_add_css_class (fix_all_btn, "suggested-action");
++  add_cli_repair (self, group, "--desktop",
++                  "Sửa giao diện & màn hình đen",
++                  "Khôi phục GDM3, GNOME Shell, dconf, schemas tiện ích và Dynamic Island",
++                  "Sửa", TRUE);
++  add_cli_repair (self, group, "--packages",
++                  "Sửa gói phần mềm & ổ đĩa",
++                  "Gỡ khóa apt/dpkg bị kẹt, hoàn tất gói cài dở và dọn bộ đệm hệ thống",
++                  "Sửa", FALSE);
++  add_cli_repair (self, group, "--network",
++                  "Sửa mạng & DNS",
++                  "Khôi phục NetworkManager, Wi-Fi, /etc/resolv.conf và xoá bộ nhớ đệm DNS",
++                  "Sửa", FALSE);
++  add_cli_repair (self, group, "--boot",
++                  "Khôi phục GRUB & khởi động",
++                  "Kiểm tra /etc/fstab, tạo lại initramfs nếu thiếu và cập nhật menu GRUB",
++                  "Sửa", FALSE);
++  add_action (self, group, "Dịch vụ Typhon",
++              "Khởi động lại nhanh Dynamic Island, Share ByHand và quản lý pin",
 +              "Khởi động lại", G_CALLBACK (on_restart_clicked));
++  add_action (self, group, "Bảng điều khiển dòng lệnh (typhon-help)",
++              "Mở menu sửa lỗi tiếng Việt trực quan trong cửa sổ dòng lệnh",
++              "Mở Terminal", G_CALLBACK (on_open_terminal_clicked));
 +
-+  group = add_group (page, "Khi máy không vào được màn hình đăng nhập",
-+                     "Bật máy, ở menu GRUB chọn \"Typhon: tự sửa lỗi (một chạm)\". Máy tự tìm và sửa ổ đầy, gói hỏng, "
-+                     "fstab, sudoers, quyền thư mục nhà, tiện ích Typhon hỏng và menu khởi động rồi vào máy. Mọi file bị đổi "
-+                     "đều được lưu ở /var/backups. Mục \"Typhon: hoàn tác thay đổi gần nhất\" đặt lại những gì lần cài "
-+                     "Typhon gần nhất đã sao lưu.");
-+  self->last_repair = add_row (group, "Lần tự sửa gần nhất", last);
-+  add_action (self, group, "Sửa ở lần khởi động tới", "Không cần chọn trong menu GRUB: máy tự vào chế độ sửa lỗi",
-+              "Đặt", G_CALLBACK (on_schedule_clicked));
++  group = add_group (page, "Cứu hộ 1 chạm từ menu GRUB & dòng lệnh (khi máy hỏng giao diện)",
++                     "Nếu máy lỗi không vào được màn hình đăng nhập: bật máy, ở menu GRUB chỉ cần bấm chọn "
++                     "\"Typhon Help — Tự chẩn đoán & Sửa lỗi toàn máy (1 chạm)\" (hoặc ở bất kỳ cửa sổ dòng lệnh nào gõ "
++                     "lệnh \"typhon-help\"). Máy tự động tìm và sửa lỗi toàn diện rồi tự khởi động lại gọn gàng. Mọi tệp "
++                     "cấu hình thay đổi đều được sao lưu tại /var/backups và không bao giờ đụng tới dữ liệu cá nhân /home.");
++  self->last_repair = add_row (group, "Lần kiểm tra / tự sửa gần nhất", last);
++  add_action (self, group, "Xem báo cáo sửa lỗi",
++              "Đọc chi tiết nhật ký /var/log/typhon-repair.log",
++              "Xem nhật ký", G_CALLBACK (on_view_log_clicked));
++  add_action (self, group, "Sửa ở lần khởi động tới",
++              "Không cần bấm ở menu GRUB: lần khởi động kế tiếp máy tự vào chế độ sửa lỗi 1 chạm",
++              "Đặt lịch", G_CALLBACK (on_schedule_clicked));
 +
 +  group = add_group (page, "Báo lỗi", NULL);
 +  self->telemetry = ADW_SWITCH_ROW (adw_switch_row_new ());
@@ -705,7 +791,7 @@ diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x d
 +}
 diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x debhelper-build-stamp -x .debhelper -x tmp -x '*.log' -x 'yelp-doc*' -x yelp.1 -x yelp.pot orig/yelp-49.0/src/yelp-typhon-panel.h yelp-49.0/src/yelp-typhon-panel.h
 --- orig/yelp-49.0/src/yelp-typhon-panel.h	1970-01-01 08:00:00.000000000 +0800
-+++ yelp-49.0/src/yelp-typhon-panel.h	2026-12-18 22:35:55.391345415 +0700
++++ yelp-49.0/src/yelp-typhon-panel.h	2026-12-20 17:44:33.197397044 +0700
 @@ -0,0 +1,22 @@
 +/* Typhon page of Help: health report, one-click repairs and the boot-menu repair.
 + * All privileged work is done by the tyhelpd system service (io.typhon.Help1) or by
@@ -731,7 +817,7 @@ diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x d
 +#endif
 diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x debhelper-build-stamp -x .debhelper -x tmp -x '*.log' -x 'yelp-doc*' -x yelp.1 -x yelp.pot orig/yelp-49.0/src/yelp-window.c yelp-49.0/src/yelp-window.c
 --- orig/yelp-49.0/src/yelp-window.c	2025-09-14 02:38:45.000000000 +0700
-+++ yelp-49.0/src/yelp-window.c	2026-12-18 22:40:45.328920187 +0700
++++ yelp-49.0/src/yelp-window.c	2026-12-20 17:44:33.197605308 +0700
 @@ -21,6 +21,7 @@
  #include "pango/pango-layout.h"
  #ifdef HAVE_CONFIG_H
@@ -834,7 +920,7 @@ diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x d
  
 diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x debhelper-build-stamp -x .debhelper -x tmp -x '*.log' -x 'yelp-doc*' -x yelp.1 -x yelp.pot orig/yelp-49.0/src/yelp-window.h yelp-49.0/src/yelp-window.h
 --- orig/yelp-49.0/src/yelp-window.h	2025-09-14 02:38:45.000000000 +0700
-+++ yelp-49.0/src/yelp-window.h	2026-12-18 22:36:37.818467853 +0700
++++ yelp-49.0/src/yelp-window.h	2026-12-20 17:44:33.197862620 +0700
 @@ -47,6 +47,7 @@
  
  GType             yelp_window_get_type     (void);
@@ -845,7 +931,7 @@ diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x d
  YelpUri *         yelp_window_get_uri      (YelpWindow      *window);
 diff -ruN -x 'obj-*' -x .pc -x yelp -x 'libyelp*' -x files -x '*.substvars' -x debhelper-build-stamp -x .debhelper -x tmp -x '*.log' -x 'yelp-doc*' -x yelp.1 -x yelp.pot orig/yelp-49.0/src/yelp-window.ui yelp-49.0/src/yelp-window.ui
 --- orig/yelp-49.0/src/yelp-window.ui	2025-09-14 02:38:45.000000000 +0700
-+++ yelp-49.0/src/yelp-window.ui	2026-12-18 22:36:37.816767440 +0700
++++ yelp-49.0/src/yelp-window.ui	2026-12-20 17:44:33.197988062 +0700
 @@ -98,6 +98,15 @@
                </object>
              </child>
