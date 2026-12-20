@@ -47,15 +47,15 @@ The ISO is too big for a GitHub release asset (2 GiB cap), so it lives on Cloudf
 
 ```
 file    typhon-1.1.1-lite-amd64.iso
-size    1,887,987,712 bytes (1.76 GiB)
-sha256  818479b063f6a076199e5d1dabe6d844b5c0adf7173317f63967d9de65e8d714
+size    1,886,976,000 bytes (1.76 GiB)
+sha256  7e617b20fb58642aeca83806d6611bc9fe29b351db6575d4e8813c57700fd1ca
 ```
 
 Download and check it before you boot:
 
 ```bash
 curl -fL -C - -o typhon-1.1.1-lite-amd64.iso https://typhon-linux.typhon-linux-1.workers.dev/iso
-echo "818479b063f6a076199e5d1dabe6d844b5c0adf7173317f63967d9de65e8d714  typhon-1.1.1-lite-amd64.iso" | sha256sum -c
+echo "7e617b20fb58642aeca83806d6611bc9fe29b351db6575d4e8813c57700fd1ca  typhon-1.1.1-lite-amd64.iso" | sha256sum -c
 ```
 
 1.1.1 is not GPG-signed; the 1.0.0 release still is.

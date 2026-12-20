@@ -7,7 +7,7 @@ $ErrorActionPreference = "Stop"
 $Repo           = "Love-or-tire/Typhon-Linux"
 $Tag            = "v1.1.1"
 $IsoUrl         = "https://typhon-linux.typhon-linux-1.workers.dev/iso"   # one file on Cloudflare R2
-$ExpectedSha256 = "818479b063f6a076199e5d1dabe6d844b5c0adf7173317f63967d9de65e8d714"
+$ExpectedSha256 = "7e617b20fb58642aeca83806d6611bc9fe29b351db6575d4e8813c57700fd1ca"
 $Work           = Join-Path $env:USERPROFILE "Downloads\Typhon-Linux-1.1.1"
 $Persist        = Join-Path $env:LOCALAPPDATA "Typhon"
 
