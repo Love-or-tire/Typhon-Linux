@@ -69,7 +69,7 @@ curl -fsSL typhon-linux.typhon-linux-1.workers.dev/i | sudo bash
 curl -fsSL typhon-linux.typhon-linux-1.workers.dev/a | sudo bash
 ```
 
-The first sets up the desktop, Dynamic Island, fingerprint and passkeys. The second pulls Zalo, Antigravity and the Dynamic Island daemon, then every apt tool, Ghidra, jadx, Claude Code, asar, nuclei and the Typhon Office apps (Word, Excel, PowerPoint: the source is fetched and `npm install` builds the Electron app, so it looks and behaves exactly as on the original machine). Details of each part follow.
+The first sets up the desktop, Dynamic Island, fingerprint and passkeys. The second pulls Zalo, Zoom, Antigravity and the Dynamic Island daemon, then every apt tool, Ghidra, jadx, Claude Code, asar, nuclei and the Typhon Office apps (Word, Excel, PowerPoint: the source is fetched and `npm install` builds the Electron app, so it looks and behaves exactly as on the original machine). Details of each part follow.
 
 On Ubuntu 26.04 / 26.10 with GNOME, or right after installing the Typhon ISO, run:
 
@@ -94,13 +94,13 @@ curl -fsSL typhon-linux.typhon-linux-1.workers.dev/x | sudo bash
 
 Pass names to pick some (`... | sudo bash -s -- jadx tools`; the names are `tools`, `ghidra`, `jadx`, `claude`, `asar`, `nuclei`, `office`); `--undo` removes them.
 
-**Everything else in one command**: Zalo, Antigravity and the Dynamic Island daemon (program files only, SHA-256 checked, from this repository's `apps-v1` release), then the apt tools, Ghidra, jadx, Claude Code, asar, nuclei and Typhon Office:
+**Everything else in one command**: Zalo, Zoom, Antigravity and the Dynamic Island daemon (program files only, SHA-256 checked, from this repository's `apps-v1` release), then the apt tools, Ghidra, jadx, Claude Code, asar, nuclei and Typhon Office:
 
 ```bash
 curl -fsSL typhon-linux.typhon-linux-1.workers.dev/a | sudo bash
 ```
 
-Pick some with `... | sudo bash -s -- zalo antigravity isle extras`; `--undo` removes them and leaves your accounts and settings alone.
+Pick some with `... | sudo bash -s -- zalo zoom antigravity isle extras`; `--undo` removes them and leaves your accounts and settings alone.
 
 Options (add after `bash`, for example `| sudo bash -s -- --no-apps`):
 
