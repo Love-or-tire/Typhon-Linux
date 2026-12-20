@@ -1,8 +1,8 @@
 #!/bin/bash
-# Typhon Linux, everything else in one command: Zalo, Antigravity, the Dynamic Island daemon (release "apps-v1"),
+# Typhon Linux, everything else in one command: Zalo, Zoom, Antigravity, the Dynamic Island daemon (release "apps-v1"),
 # then the apt tools and the other apps (Ghidra, jadx, Claude Code, asar, nuclei, Typhon Office) via typhon-install-extras.sh.
 #   curl -fsSL typhon-linux.typhon-linux-1.workers.dev/a | sudo bash            (everything)
-#   ... | sudo bash -s -- zalo antigravity isle extras                              (pick some)
+#   ... | sudo bash -s -- zalo zoom antigravity isle extras                              (pick some)
 #   sudo bash typhon-install-apps.sh --undo
 # Every download is checked against SHA256SUMS before anything is unpacked. Nothing of yours is uploaded.
 set -euo pipefail
@@ -12,6 +12,7 @@ BASE="https://github.com/$REPO/releases/download/$TAG"
 say() { printf '\n\033[1;36m== %s\033[0m\n' "$*"; }
 
 if [[ ${1:-} == --undo ]]; then
+    apt-get remove -y zoom >/dev/null 2>&1 || true
     rm -rf /opt/zalo /opt/antigravity
     rm -f /usr/local/bin/zalo /usr/local/bin/zalo-2 /usr/local/bin/antigravity \
           /usr/share/applications/{zalo,zalo-2,antigravity}.desktop \
@@ -20,7 +21,7 @@ if [[ ${1:-} == --undo ]]; then
     echo "removed (your Zalo and Antigravity data in ~/.config is untouched)"; exit 0
 fi
 
-want=("$@"); (( ${#want[@]} )) || want=(zalo antigravity isle extras)
+want=("$@"); (( ${#want[@]} )) || want=(zalo zoom antigravity isle extras)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; cd "$W"
 command -v zstd >/dev/null || apt-get install -y zstd >/dev/null
 curl -fsSL "$BASE/SHA256SUMS" -o SHA256SUMS
@@ -55,6 +56,10 @@ EOF
             IFS=: read -r id nm cls <<<"$p"
             printf '[Desktop Entry]\nName=%s\nExec=/usr/local/bin/%s %%U\nIcon=zalo\nTerminal=false\nType=Application\nCategories=Network;\nStartupWMClass=%s\n' "$nm" "$id" "$cls" > "/usr/share/applications/$id.desktop"
         done ;;
+    zoom)
+        say "Zoom (the official, unmodified .deb; apt pulls its libraries)"
+        fetch zoom_amd64.deb
+        apt-get install -y ./zoom_amd64.deb ;;
     antigravity)
         say "Antigravity"
         fetch antigravity-linux-x64.tar.zst
@@ -80,7 +85,7 @@ EOF
     extras)
         say "apt tools and the other apps"
         curl -fsSL "https://github.com/$REPO/releases/latest/download/typhon-install-extras.sh" | bash ;;
-    *) echo "unknown app: $app (zalo, antigravity, isle, extras)" >&2; exit 1 ;;
+    *) echo "unknown app: $app (zalo, zoom, antigravity, isle, extras)" >&2; exit 1 ;;
     esac
 done
 echo; echo "ALL DONE"
