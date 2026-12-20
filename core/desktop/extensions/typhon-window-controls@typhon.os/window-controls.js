@@ -3218,7 +3218,10 @@ export class MacOSWindowControls {
         this._cancelHoverHold(entry);
         this._cancelGroupLeave(entry);
         this._stopAltPoll(entry);
-        for (const id of entry.wsigs) {
+        // The last id is the running "unmanaging" handler: disconnecting a
+        // closure from inside its own emission trips g_closure_unref asserts
+        // (27/10min) and the window is going away anyway, so leave it.
+        for (const id of entry.wsigs.slice(0, -1)) {
             try { w.disconnect(id); } catch (_e) {}
         }
         entry.wsigs = [];
