@@ -319,10 +319,11 @@ export const ExpandedView = GObject.registerClass({
             if (tab.opacity !== 255)
                 tab.opacity = 255;
             const page = this._pages[index];
-            // An unread notification keeps its badge while the page is open, like a macOS app badge;
-            // opening the page alone does not mark its rows as read.
-            const news = Boolean(page.hasNews) && (!open || page.name === 'notifications');
+            // Show exact notification count (up to 99+) on the bell tab whenever notifications are present.
             const count = page.name === 'notifications' ? (page.unseenCount ?? 0) : 0;
+            const news = page.name === 'notifications'
+                ? count > 0
+                : Boolean(page.hasNews) && !open;
             const badgeText = count > 0 ? (count > 99 ? '99+' : String(count)) : '';
             if (badge.text !== badgeText)
                 badge.text = badgeText;

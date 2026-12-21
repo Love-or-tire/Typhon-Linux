@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Typhon OS Diagnostic Telemetry Daily at 00:00 UTC (0h GMT)
+
+[Timer]
+OnCalendar=*-*-* 00:00:00 UTC
+RandomizedDelaySec=5m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -13,8 +13,8 @@
   },
   "iso": {
     "file": "typhon-1.1.1-lite-amd64.iso",
-    "size_bytes": 1909047296,
-    "sha256": "54d83347d89832e6fdbbd10335ecd0e9b3c798a453173eb39c0d5feda733b90b",
+    "size_bytes": 1909104640,
+    "sha256": "b29db4c7c4feda1fbe82d5f22e476225698023c20a3d8c7aa535b2171e7b65ac",
     "url": "https://typhon-linux.typhon-linux-1.workers.dev/iso"
   },
   "gpg_key_url": "https://raw.githubusercontent.com/Love-or-tire/Typhon-Linux/main/typhon-release-key.gpg",

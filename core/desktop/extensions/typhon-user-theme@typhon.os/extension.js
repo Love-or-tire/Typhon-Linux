@@ -5,12 +5,14 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {ControlsState} from 'resource:///org/gnome/shell/ui/overviewControls.js';
 import {getThemeDirs, getModeThemeDirs} from './util.js';
 
 const SETTINGS_KEY = 'name';
@@ -25,6 +27,7 @@ export default class ThemeManager extends Extension {
         this._enabled = true;
         this._initCursorFix();
         this._initRoundedCorners();
+        this._initFourFingerAppGrid();
         import(`${this.dir.get_child('macos_unifier.js').get_uri()}?t=${Date.now()}`)
             .then(mod => {
                 if (!this._enabled)
@@ -37,6 +40,7 @@ export default class ThemeManager extends Extension {
 
     disable() {
         this._enabled = false;
+        this._destroyFourFingerAppGrid();
         this._destroyRoundedCorners();
         this._destroyCursorFix();
         this._macosUnifier?.disable();
@@ -214,6 +218,58 @@ export default class ThemeManager extends Extension {
             for (const c of this._corners)
                 c.destroy();
             this._corners = [];
+        }
+    }
+
+    /** Vuốt 4 ngón lên: bỏ qua Overview nhảy thẳng vào Menu (App Grid); vuốt 3 ngón lên: chỉ mở Overview (Window Picker). Giữ nguyên mọi cử chỉ khác (vuốt 3 ngón ngang chuyển thẻ). */
+    _initFourFingerAppGrid() {
+        this._lastSwipeFingers = 3;
+        this._swipeCaptureId = global.stage.connect('captured-event::touchpad', (_actor, event) => {
+            if (event.type() === Clutter.EventType.TOUCHPAD_SWIPE) {
+                const n = event.get_touchpad_gesture_finger_count();
+                if (n >= 3)
+                    this._lastSwipeFingers = n;
+            }
+            return Clutter.EVENT_PROPAGATE;
+        });
+
+        const controls = Main.overview?._overview?.controls;
+        if (!controls || typeof controls.gestureBegin !== 'function')
+            return;
+        this._origGestureBegin = controls.gestureBegin;
+        const self = this;
+        controls.gestureBegin = function (tracker) {
+            const fingers = self._lastSwipeFingers || 3;
+            const baseDistance = global.screen_height;
+            const progress = this._stateAdjustment.value;
+            let points;
+            if (fingers >= 4) {
+                points = [ControlsState.HIDDEN, ControlsState.APP_GRID];
+            } else if (progress > ControlsState.WINDOW_PICKER + 0.05) {
+                points = [ControlsState.HIDDEN, ControlsState.WINDOW_PICKER, ControlsState.APP_GRID];
+            } else {
+                points = [ControlsState.HIDDEN, ControlsState.WINDOW_PICKER];
+            }
+            const transition = this._stateAdjustment.get_transition('value');
+            const cancelProgress = transition
+                ? transition.get_interval().peek_final_value()
+                : Math.round(progress);
+            this._stateAdjustment.remove_transition('value');
+            tracker.confirmSwipe(baseDistance, points, progress, cancelProgress);
+            this.prepareToEnterOverview();
+            this._stateAdjustment.gestureInProgress = true;
+        };
+    }
+
+    _destroyFourFingerAppGrid() {
+        if (this._swipeCaptureId) {
+            global.stage.disconnect(this._swipeCaptureId);
+            this._swipeCaptureId = 0;
+        }
+        const controls = Main.overview?._overview?.controls;
+        if (controls && this._origGestureBegin) {
+            controls.gestureBegin = this._origGestureBegin;
+            this._origGestureBegin = null;
         }
     }
 }

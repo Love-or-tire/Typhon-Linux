@@ -99,6 +99,12 @@ sed -i "s/'tilingshell@ferrarodomenico.com', //; s/, 'tilingshell@ferrarodomenic
 mkdir -p "$R/etc/dconf/profile"
 printf 'user-db:user\nsystem-db:local\n' > "$R/etc/dconf/profile/user"
 install -Dm644 "$REPO_DIR/core/build/configs/99-typhon-emoji.dconf" "$R/etc/dconf/db/local.d/99-typhon-emoji"
+cat > "$R/etc/dconf/db/local.d/98-typhon-dock" <<'DOCK'
+[org/gnome/shell/extensions/dash-to-dock]
+require-pressure-to-show=true
+pressure-threshold=140.0
+show-delay=0.18
+DOCK
 chroot_do dconf update
 chroot_do pam-auth-update --enable fprintd || true     # fingerprint for sudo, polkit and the lock screen
 install -d "$R/etc/polkit-1/rules.d"
@@ -113,7 +119,7 @@ polkit.addRule(function(action, subject) {
 POLKIT
 chmod 644 "$R/etc/polkit-1/rules.d/50-typhon-fprintd.rules"
 if [[ -f $R/etc/pam.d/common-auth ]]; then
-    sed -i 's/pam_fprintd\.so.*/pam_fprintd.so max-tries=5 timeout=60/' "$R/etc/pam.d/common-auth"
+    sed -i 's/pam_fprintd\.so.*/pam_fprintd.so max-tries=20 timeout=300/' "$R/etc/pam.d/common-auth"
 fi
 if [[ -f $R/etc/pam.d/gdm-fingerprint ]]; then
     sed -i 's/^\(auth[[:space:]]\+required[[:space:]]\+pam_fprintd\.so\).*/\1 max-tries=999 timeout=86400/' "$R/etc/pam.d/gdm-fingerprint"
@@ -180,6 +186,18 @@ if [[ -x "$RUST_POWERD" ]]; then
     ln -sf /etc/systemd/system/macos-power-daemon.service "$R/etc/systemd/system/multi-user.target.wants/macos-power-daemon.service"
 fi
 
+# Diagnostic & error telemetry (enabled by default out of the box; user can toggle off anytime in Help/Settings)
+TYHELP=$REPO_DIR/core/build/tyhelp
+install -Dm644 "$TYHELP/telemetry.conf" "$R/etc/typhon/telemetry.conf"
+install -Dm755 "$TYHELP/telemetry-toggle" "$R/usr/libexec/typhon/telemetry-toggle"
+install -Dm644 "$TYHELP/org.typhon.telemetry-toggle.policy" "$R/usr/share/polkit-1/actions/org.typhon.telemetry-toggle.policy"
+install -Dm644 "$TYHELP/tyhelp-telemetry.service" "$R/etc/systemd/system/tyhelp-telemetry.service"
+install -Dm644 "$TYHELP/tyhelp-telemetry.timer" "$R/etc/systemd/system/tyhelp-telemetry.timer"
+mkdir -p "$R/etc/systemd/system/timers.target.wants"
+ln -sf /etc/systemd/system/tyhelp-telemetry.timer "$R/etc/systemd/system/timers.target.wants/tyhelp-telemetry.timer"
+RUST_REPORT=$REPO_DIR/core/rust/target/release/tyhelp-report
+[[ -x "$RUST_REPORT" ]] && install -Dm755 "$RUST_REPORT" "$R/usr/libexec/typhon/tyhelp-report"
+
 # the one short command that brings every app, Electron suite and developer tool
 install -Dm755 /dev/stdin "$R/usr/local/bin/typhon-install" <<'EOS'
 #!/bin/bash
@@ -229,6 +247,18 @@ fi
 chroot_do update-initramfs -u -k all
 
 say "6/8 clean up"
+# Restrict Dash to Dock bottom trigger barrier to bottom-center 32% of screen
+DOCK_JS="$R/usr/share/gnome-shell/typhon/dash-to-dock@micxgx.gmail.com/docking.js"
+if [[ -f "$DOCK_JS" ]]; then
+    python3 -c '
+p = "'"$DOCK_JS"'"
+s = open(p).read()
+old = "            } else if (this._position === St.Side.BOTTOM) {\n                x1 = workArea.x + 1;\n                x2 = workArea.x + workArea.width - 1;"
+new = "            } else if (this._position === St.Side.BOTTOM) {\n                const margin = Math.round(workArea.width * 0.34);\n                x1 = workArea.x + margin;\n                x2 = workArea.x + workArea.width - margin;"
+if old in s:
+    open(p, "w").write(s.replace(old, new, 1))
+'
+fi
 chroot_do apt-get purge -y info texinfo 2>/dev/null || true
 rm -f "$R/usr/share/applications/info.desktop"
 chroot_do apt-get clean

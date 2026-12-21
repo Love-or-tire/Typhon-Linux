@@ -1,0 +1,8 @@
+[Unit]
+Description=Typhon OS Periodic Diagnostic & Error Log Reporter (0h GMT)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/typhon/tyhelp-report send

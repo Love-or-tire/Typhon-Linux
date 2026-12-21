@@ -83,7 +83,11 @@ class NotificationsPage extends Page {
     }
 
     get hasNews() {
-        return this._center.hasUnseen;
+        return this._center.hasUnseen || (this._center.notifications?.length ?? 0) > 0;
+    }
+
+    get unseenCount() {
+        return this._center.notifications?.length ?? 0;
     }
 
     _buildBar() {

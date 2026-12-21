@@ -49,7 +49,7 @@ chmod 644 /etc/polkit-1/rules.d/50-typhon-fprintd.rules
 # touch even while the user is watching YouTube in another tab/window.
 pam-auth-update --enable fprintd
 grep -n pam_fprintd /etc/pam.d/common-auth || { echo "fprintd did not get into common-auth" >&2; exit 1; }
-sed -i 's/pam_fprintd\.so.*/pam_fprintd.so max-tries=5 timeout=60/' /etc/pam.d/common-auth
+sed -i 's/pam_fprintd\.so.*/pam_fprintd.so max-tries=20 timeout=300/' /etc/pam.d/common-auth
 if [[ -f /etc/pam.d/gdm-fingerprint ]]; then
     sed -i 's/^\(auth[[:space:]]\+required[[:space:]]\+pam_fprintd\.so\).*/\1 max-tries=999 timeout=86400/' /etc/pam.d/gdm-fingerprint
 fi

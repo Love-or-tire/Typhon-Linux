@@ -66,7 +66,7 @@ mod tests {
         let log =
             "sshd for alice from 192.168.1.7:22 (aa:bb:cc:dd:ee:ff) fe80::1 a.b@c.vn /home/alice/x\n";
         assert_eq!(
-            redact(log, &["phuc"]),
+            redact(log, &["alice"]),
             "sshd for <private> from <ip>:22 (<mac>) <ip> <email> /home/<private>/x\n"
         );
     }
