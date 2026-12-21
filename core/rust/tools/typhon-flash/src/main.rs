@@ -5,7 +5,7 @@ use std::process::{Command, Stdio};
 
 const ISO_URL: &str = "https://typhon-linux.typhon-linux-1.workers.dev/iso";
 const MANIFEST_URL: &str = "https://typhon-linux.typhon-linux-1.workers.dev/manifest.json";
-const EXPECTED_SHA256: &str = "b29db4c7c4feda1fbe82d5f22e476225698023c20a3d8c7aa535b2171e7b65ac";
+const EXPECTED_SHA256: &str = "4295b25159bea5e008478ece7f6303c79ff1ba75093af6a928dd62faa8f8bc30";
 const DEFAULT_ISO_PATH: &str = "/tmp/typhon-linux.iso";
 
 #[derive(Debug, Clone, PartialEq, Eq)]

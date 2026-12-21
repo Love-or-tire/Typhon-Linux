@@ -21,9 +21,9 @@ cat > "$T/etc/skel/.config/chrome-flags.conf" <<'EOF'
 --enable-gpu-rasterization
 --enable-zero-copy
 --ignore-gpu-blocklist
---enable-features=VaapiVideoDecoder,VaapiIgnoreDriverChecks,ParallelDownloading,BackForwardCache
+--enable-features=VaapiVideoDecoder,VaapiIgnoreDriverChecks,ParallelDownloading,BackForwardCache,HighEfficiencyModeAvailable,BatterySaverModeAvailable
 --disable-features=InterestFeedContentSuggestions
---renderer-process-limit=12
+--renderer-process-limit=8
 --disk-cache-size=1073741824
 EOF
 cat > "$T/etc/skel/.config/electron-flags.conf" <<'EOF'

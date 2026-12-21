@@ -2108,6 +2108,10 @@ export class MacOSWindowControls {
             const f = w.get_frame_rect();
             if (f.width < 160 || f.height < 100)
                 return false;
+            // Floating always-on-top Picture-in-Picture / mini call windows (e.g. Meet PiP, YouTube PiP)
+            // have their own compact header controls and must not be covered by macOS traffic lights.
+            if (w.is_above?.() && f.width < 600)
+                return false;
             // fixed-size small popups (pickers, mini players, login boxes)
             if (w.allows_resize && !w.allows_resize() && f.width < 560 && f.height < 560)
                 return false;

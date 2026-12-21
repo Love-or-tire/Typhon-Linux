@@ -73,7 +73,7 @@ chroot_do apt-get install -y --no-install-recommends \
     gdm3 gnome-shell gnome-session gnome-control-center gnome-shell-extension-prefs nautilus \
     gnome-text-editor gnome-disk-utility gnome-system-monitor gnome-keyring yaru-theme-gtk yaru-theme-icon \
     yaru-theme-sound xdg-desktop-portal-gnome xdg-user-dirs-gtk gvfs gvfs-backends dconf-cli dconf-gsettings-backend \
-    pipewire-audio pipewire-pulse wireplumber bluez ibus ibus-gtk4 ibus-unikey \
+    pipewire-audio pipewire-pulse wireplumber bluez ibus ibus-gtk4 ibus-unikey thermald \
     fonts-noto-core fonts-noto-color-emoji fonts-liberation plymouth plymouth-theme-spinner \
     zstd git zsh python3 python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 yelp polkitd pkexec ptyxis \
     wl-clipboard shared-mime-info fprintd libpam-fprintd python3-cryptography \
@@ -173,16 +173,18 @@ mkdir -p "$R/etc/systemd/system/multi-user.target.wants" "$R/etc/systemd/system/
 ln -sf /etc/systemd/system/typhon-boot-repair.service "$R/etc/systemd/system/multi-user.target.wants/typhon-boot-repair.service"
 ln -sf /etc/systemd/system/typhon-boot-repair.service "$R/etc/systemd/system/typhon-boot-repair.target.wants/typhon-boot-repair.service"
 
-# macOS-grade kernel power saving & Rust macos-power-daemon
+# macOS-grade kernel power saving, PipeWire Studio Audio & Rust macos-power-daemon (user service)
 POWER=$REPO_DIR/core/system/power
 install -Dm644 "$POWER/99-typhon-powersave.conf" "$R/etc/sysctl.d/99-typhon-powersave.conf"
 install -Dm644 "$POWER/typhon-power.conf" "$R/etc/modprobe.d/typhon-power.conf"
 install -Dm644 "$POWER/80-typhon-power.rules" "$R/etc/udev/rules.d/80-typhon-power.rules"
+install -Dm644 "$REPO_DIR/core/system/audio/99-typhon-audio-enhance.conf" "$R/etc/pipewire/pipewire.conf.d/99-typhon-audio-enhance.conf"
 RUST_POWERD=$REPO_DIR/core/rust/target/release/macos-power-daemon
 if [[ -x "$RUST_POWERD" ]]; then
     install -Dm755 "$RUST_POWERD" "$R/usr/local/bin/macos-power-daemon"
-    install -Dm644 "$POWER/macos-power-daemon.service" "$R/etc/systemd/system/macos-power-daemon.service"
-    ln -sf /etc/systemd/system/macos-power-daemon.service "$R/etc/systemd/system/multi-user.target.wants/macos-power-daemon.service"
+    install -Dm644 "$POWER/macos-power-daemon.service" "$R/etc/systemd/user/macos-power-daemon.service"
+    mkdir -p "$R/etc/systemd/user/default.target.wants"
+    ln -sf ../macos-power-daemon.service "$R/etc/systemd/user/default.target.wants/macos-power-daemon.service"
 fi
 
 # Diagnostic & error telemetry (enabled by default out of the box; user can toggle off anytime in Help/Settings)

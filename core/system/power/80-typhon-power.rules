@@ -1,4 +1,7 @@
 # Typhon OS runtime PM for PCI/SATA/USB devices (excludes HID input & Goodix fingerprint 27c6)
+# Plus automatic Intel HWP EPP switching: balance_power on AC, power on battery (cool & quiet).
 ACTION=="add", SUBSYSTEM=="pci", ATTR{power/control}="auto"
 ACTION=="add", SUBSYSTEM=="scsi_host", KERNEL=="host*", ATTR{link_power_management_policy}="med_power_with_dipm"
 ACTION=="add", SUBSYSTEM=="usb", TEST=="power/control", ATTR{bInterfaceClass}!="03", ATTR{idVendor}!="27c6", ATTR{power/control}="auto"
+SUBSYSTEM=="power_supply", ATTR{online}=="0", RUN+="/bin/sh -c 'for f in /sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference; do [ -w \"$f\" ] && echo power > \"$f\"; done'"
+SUBSYSTEM=="power_supply", ATTR{online}=="1", RUN+="/bin/sh -c 'for f in /sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference; do [ -w \"$f\" ] && echo balance_power > \"$f\"; done'"
