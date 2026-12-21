@@ -178,7 +178,8 @@ POWER=$REPO_DIR/core/system/power
 install -Dm644 "$POWER/99-typhon-powersave.conf" "$R/etc/sysctl.d/99-typhon-powersave.conf"
 install -Dm644 "$POWER/typhon-power.conf" "$R/etc/modprobe.d/typhon-power.conf"
 install -Dm644 "$POWER/80-typhon-power.rules" "$R/etc/udev/rules.d/80-typhon-power.rules"
-install -Dm644 "$REPO_DIR/core/system/audio/99-typhon-audio-enhance.conf" "$R/etc/pipewire/pipewire.conf.d/99-typhon-audio-enhance.conf"
+install -Dm644 "$REPO_DIR/core/system/audio/51-typhon-speaker-boost.conf" "$R/etc/wireplumber/wireplumber.conf.d/51-typhon-speaker-boost.conf"
+install -Dm644 "$REPO_DIR/core/system/audio/99-typhon-smart-dsp.conf" "$R/etc/pipewire/pipewire.conf.d/99-typhon-smart-dsp.conf"
 RUST_POWERD=$REPO_DIR/core/rust/target/release/macos-power-daemon
 if [[ -x "$RUST_POWERD" ]]; then
     install -Dm755 "$RUST_POWERD" "$R/usr/local/bin/macos-power-daemon"
