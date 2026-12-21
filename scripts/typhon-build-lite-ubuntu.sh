@@ -246,18 +246,18 @@ fi
 chroot_do update-initramfs -u -k all
 
 say "6/8 clean up"
-# Restrict Dash to Dock bottom dwell & barrier trigger to bottom-center 36% of screen
+# Restrict Dash to Dock bottom dwell & barrier trigger strictly to the actual dock width centered at bottom
 DOCK_JS="$R/usr/share/gnome-shell/typhon/dash-to-dock@micxgx.gmail.com/docking.js"
 if [[ -f "$DOCK_JS" ]]; then
     python3 -c '
 p = "'"$DOCK_JS"'"
 s = open(p).read()
 old1 = "        } else if (this._position === St.Side.BOTTOM) {\n            shouldDwell = (y === this._monitor.y + this._monitor.height - 1) &&\n                (x > workArea.x) && (x < workArea.x + workArea.width);"
-new1 = "        } else if (this._position === St.Side.BOTTOM) {\n            const margin = Math.round(workArea.width * 0.32);\n            shouldDwell = (y >= this._monitor.y + this._monitor.height - 2) &&\n                (x >= workArea.x + margin) && (x <= workArea.x + workArea.width - margin);"
+new1 = "        } else if (this._position === St.Side.BOTTOM) {\n            const dockW = Math.max(120, Math.min(workArea.width - 40, Math.round(this._slider?.width || this.dash?.width || 240)));\n            const centerX = this._monitor.x + this._monitor.width / 2;\n            shouldDwell = (y >= this._monitor.y + this._monitor.height - 2) &&\n                (x >= centerX - dockW / 2) && (x <= centerX + dockW / 2);"
 if old1 in s:
     s = s.replace(old1, new1, 1)
 old2 = "            } else if (this._position === St.Side.BOTTOM) {\n                x1 = workArea.x + 1;\n                x2 = workArea.x + workArea.width - 1;"
-new2 = "            } else if (this._position === St.Side.BOTTOM) {\n                const margin = Math.round(workArea.width * 0.32);\n                x1 = workArea.x + margin;\n                x2 = workArea.x + workArea.width - margin;"
+new2 = "            } else if (this._position === St.Side.BOTTOM) {\n                const dockW = Math.max(120, Math.min(workArea.width - 40, Math.round(this._slider?.width || this.dash?.width || 240)));\n                const centerX = Math.round(this._monitor.x + this._monitor.width / 2);\n                x1 = Math.round(centerX - dockW / 2);\n                x2 = Math.round(centerX + dockW / 2);"
 if old2 in s:
     s = s.replace(old2, new2, 1)
 open(p, "w").write(s)
