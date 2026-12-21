@@ -101,9 +101,8 @@ printf 'user-db:user\nsystem-db:local\n' > "$R/etc/dconf/profile/user"
 install -Dm644 "$REPO_DIR/core/build/configs/99-typhon-emoji.dconf" "$R/etc/dconf/db/local.d/99-typhon-emoji"
 cat > "$R/etc/dconf/db/local.d/98-typhon-dock" <<'DOCK'
 [org/gnome/shell/extensions/dash-to-dock]
-require-pressure-to-show=true
-pressure-threshold=140.0
-show-delay=0.18
+require-pressure-to-show=false
+show-delay=0.22
 DOCK
 chroot_do dconf update
 chroot_do pam-auth-update --enable fprintd || true     # fingerprint for sudo, polkit and the lock screen
@@ -247,16 +246,21 @@ fi
 chroot_do update-initramfs -u -k all
 
 say "6/8 clean up"
-# Restrict Dash to Dock bottom trigger barrier to bottom-center 32% of screen
+# Restrict Dash to Dock bottom dwell & barrier trigger to bottom-center 36% of screen
 DOCK_JS="$R/usr/share/gnome-shell/typhon/dash-to-dock@micxgx.gmail.com/docking.js"
 if [[ -f "$DOCK_JS" ]]; then
     python3 -c '
 p = "'"$DOCK_JS"'"
 s = open(p).read()
-old = "            } else if (this._position === St.Side.BOTTOM) {\n                x1 = workArea.x + 1;\n                x2 = workArea.x + workArea.width - 1;"
-new = "            } else if (this._position === St.Side.BOTTOM) {\n                const margin = Math.round(workArea.width * 0.34);\n                x1 = workArea.x + margin;\n                x2 = workArea.x + workArea.width - margin;"
-if old in s:
-    open(p, "w").write(s.replace(old, new, 1))
+old1 = "        } else if (this._position === St.Side.BOTTOM) {\n            shouldDwell = (y === this._monitor.y + this._monitor.height - 1) &&\n                (x > workArea.x) && (x < workArea.x + workArea.width);"
+new1 = "        } else if (this._position === St.Side.BOTTOM) {\n            const margin = Math.round(workArea.width * 0.32);\n            shouldDwell = (y >= this._monitor.y + this._monitor.height - 2) &&\n                (x >= workArea.x + margin) && (x <= workArea.x + workArea.width - margin);"
+if old1 in s:
+    s = s.replace(old1, new1, 1)
+old2 = "            } else if (this._position === St.Side.BOTTOM) {\n                x1 = workArea.x + 1;\n                x2 = workArea.x + workArea.width - 1;"
+new2 = "            } else if (this._position === St.Side.BOTTOM) {\n                const margin = Math.round(workArea.width * 0.32);\n                x1 = workArea.x + margin;\n                x2 = workArea.x + workArea.width - margin;"
+if old2 in s:
+    s = s.replace(old2, new2, 1)
+open(p, "w").write(s)
 '
 fi
 chroot_do apt-get purge -y info texinfo 2>/dev/null || true
