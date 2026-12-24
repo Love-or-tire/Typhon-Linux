@@ -23,7 +23,6 @@ COMPONENTS=(
   sharebyhand@typhon.os
   typhon-window-controls@typhon.os
   typhon-user-theme@typhon.os
-  compiz-alike-magic-lamp-effect-typhon@local
   blur-my-shell@aunetx
   tilingshell@ferrarodomenico.com
   ubuntu-appindicators@ubuntu.com

@@ -180,7 +180,7 @@ if [[ $APPS_ONLY == 0 ]]; then
 say "Styling your account"
 as_user bash -s "$TARGET_HOME" <<'ACCOUNT'
 HOME_DIR=$1
-for f in chrome-flags.conf electron-flags.conf gtk-3.0/gtk.css gtk-3.0/settings.ini gtk-4.0/gtk.css gtk-4.0/gtk-dark.css gtk-4.0/settings.ini; do
+for f in chrome-flags.conf electron-flags.conf gtk-3.0/gtk.css gtk-3.0/settings.ini gtk-4.0/gtk.css gtk-4.0/gtk-dark.css gtk-4.0/settings.ini environment.d/60-typhon-qt.conf; do
     [[ -f /etc/skel/.config/$f ]] || continue
     dst=$HOME_DIR/.config/$f
     mkdir -p "$(dirname "$dst")"

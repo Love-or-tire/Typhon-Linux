@@ -36,6 +36,7 @@ export class EdgeTiling {
      * @param {Function} hooks.tile (window, layout, monitorIndex) puts it there
      * @param {Function} hooks.formerSize (window) the size before it was tiled, or null
      * @param {Function} hooks.retiled (window, size) back in its tile after a cancelled drag
+     * @param {Function} hooks.grabbed (window) the user has taken hold of it
      * @param {Function} hooks.untiled (window) it is no longer tiled
      */
     constructor(hooks) {
@@ -52,6 +53,7 @@ export class EdgeTiling {
         this._stop();
         if (!w)
             return;
+        this._hooks.grabbed(w);
         if (!MOVING.includes(op)) {
             // resized by hand: this is its own size now
             if (![Meta.GrabOp.NONE, Meta.GrabOp.KEYBOARD_MOVING].includes(op))
@@ -89,6 +91,11 @@ export class EdgeTiling {
         if (!this._preview) {
             this._preview = new TilePreview();
             this._preview.set_style('background-color: rgba(255, 255, 255, 0.2); border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 12px;');
+        }
+        // still fading out from a moment ago: it would stay away
+        if (!this._preview._showing) {
+            this._preview.remove_all_transitions();
+            this._preview._reset?.();
         }
         this._preview.open(drag.w, new Mtk.Rectangle(this._hooks.rectFor(drag.w, zone, drag.monitor)), drag.monitor);
     }

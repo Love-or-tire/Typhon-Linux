@@ -37,7 +37,8 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {getPointerWatcher} from 'resource:///org/gnome/shell/ui/pointerWatcher.js';
 
-import {EdgeTiling} from './edge-tiling.js';
+// with this module's own query, so that a reload takes the new copy of both (see extension.js)
+const {EdgeTiling} = await import(`./edge-tiling.js?${import.meta.url.split('?')[1] ?? ''}`);
 
 const WM_SCHEMA = 'org.gnome.desktop.wm.preferences';
 const UNIFIER_UUID = 'typhon-user-theme@typhon.os';
@@ -71,6 +72,7 @@ const FS_POINTER_MS = 60;     // how often the pointer is read while a window is
 const FS_KEEP_H = 44;         // the dots stay while the pointer is this near the top
 const FS_HIDE_MS = 350;
 const FS_PLATE_H = 28;        // the piece of title bar under the dots, over the app's content
+const GLIDE_MS = 250;         // a window on its way to its tile
 const TILE_GAP = 8;           // macOS: margins around tiled windows
 const REVEAL_STRIP_PX = 3;    // top-edge hover detection strip height in fullscreen
 const SLIDE_MS = 220;         // smooth slide duration (ease-out)
@@ -132,6 +134,10 @@ const PLACEMENT = {
     'chromium': {chrome: 'chromium'},
     'chromium-browser': {chrome: 'chromium'},
     'org.chromium.chromium': {chrome: 'chromium'},
+    'tor browser': {y: 16},
+    'firefox': {y: 16},
+    'firefox-esr': {y: 16},
+    'org.mozilla.firefox': {y: 16},
     // Typhon emoji picker (Super+.): an undecorated fixed-size popup, never gets dots.
     'os.typhon.emojipicker': {skip: true},
     'typhon-emoji-picker': {skip: true},
@@ -233,7 +239,7 @@ const CUSTOM_TITLEBAR_MASKS = {
     'com.anthropic.claude': {x: 0, y: 0, w: 108, h: 40, bg: '#222222', radiusTL: 16},  // fallback only: the real colour is sampled beside the mask
     // Chrome: no mask. It runs in its GTK theme, so its own buttons are drawn by the Typhon GTK
     // theme as clear slots and the dots sit straight on them (a mask showed as a mis-coloured box).
-    'antigravity': {x: 0, y: 0, w: 88, h: 36, bg: '#19191c', radiusTL: 16, rx: 108, ry: 0, rw: 108, rh: 38, rbg: '#19191c', radiusTR: 16},
+    'antigravity': {x: 0, y: 0, w: 113, h: 30, bg: '#19191c', radiusTL: 16},
     'snap-store': {x: 0, y: 0, w: 86, h: 36, bg: 'transparent', rx: 114, ry: 0, rw: 114, rh: 40, rbg: '#2b2b2b', radiusTR: 16},
     'firmware-updater': {x: 0, y: 0, w: 86, h: 36, bg: 'transparent', rx: 114, ry: 0, rw: 114, rh: 40, rbg: '#2b2b2b', radiusTR: 16},
     'desktop-security-center': {x: 0, y: 0, w: 86, h: 36, bg: 'transparent', rx: 114, ry: 0, rw: 114, rh: 40, rbg: '#2b2b2b', radiusTR: 16},
@@ -325,6 +331,8 @@ const hasServerFrame = w => {
         return false;
     }
 };
+const isFramedDialog = w => hasServerFrame(w) &&
+    [Meta.WindowType.DIALOG, Meta.WindowType.MODAL_DIALOG, Meta.WindowType.UTILITY].includes(w.get_window_type());
 let _ssdHintLogged = false;
 
 const appIdOf = w => {
@@ -1454,6 +1462,7 @@ export class MacOSWindowControls {
                 return Clutter.EVENT_PROPAGATE;
             })],
             [global.display, global.display.connect('in-fullscreen-changed', () => this._syncAll())],
+            [global.workspace_manager, global.workspace_manager.connect('active-workspace-changed', () => this._syncFullscreen())],
             // UI scale change: every dot is re-sized / re-positioned in _syncEntry.
             [themeCtx, themeCtx.connect('notify::scale-factor', () => this._syncAll())]
         );
@@ -1493,6 +1502,12 @@ export class MacOSWindowControls {
                 const entry = this._entries.get(w);
                 if (entry)
                     entry.tiled = false;
+            },
+            grabbed: w => {
+                const entry = this._entries.get(w);
+                if (entry)
+                    entry.request = (entry.request ?? 0) + 1;
+                entry?.glide?.stop();
             },
         });
         log('typhon-window-controls: enabled (absolute-positioned 12px dots + real tiling popover + fullscreen slide)');
@@ -1542,7 +1557,7 @@ export class MacOSWindowControls {
         if (!w || this._entries.has(w))
             return;
         this._logWindowOnce(w);
-        if (w.get_window_type() !== Meta.WindowType.NORMAL)
+        if (w.get_window_type() !== Meta.WindowType.NORMAL && !isFramedDialog(w))
             return;
         const actor = w.get_compositor_private();
         if (!actor || !alive(actor))
@@ -1714,6 +1729,9 @@ export class MacOSWindowControls {
      */
     _eligible(w) {
         try {
+            // Its title bar is drawn by the desktop, without buttons: always these, whatever its size.
+            if (hasServerFrame(w))
+                return true;
             if (w.get_window_type() !== Meta.WindowType.NORMAL)
                 return false;
             if (w.get_transient_for?.())
@@ -1728,7 +1746,8 @@ export class MacOSWindowControls {
             if (w.is_above?.() && f.width < 600)
                 return false;
             // fixed-size small popups (pickers, mini players, login boxes)
-            if (w.allows_resize && !w.allows_resize() && f.width < 560 && f.height < 560)
+            // (not GTK's: its title bar keeps the buttons' room, so it has them)
+            if (!w.get_gtk_application_id?.() && w.allows_resize && !w.allows_resize() && f.width < 560 && f.height < 560)
                 return false;
         } catch (_e) {
             return false;
@@ -1820,7 +1839,9 @@ export class MacOSWindowControls {
 
     /** The pointer is watched only while there is a fullscreen window to show dots on. */
     _syncFullscreen() {
-        const full = [...this._entries.values()].filter(e => e.w.fullscreen);
+        const full = [...this._entries.values()].filter(e =>
+            e.w.fullscreen && !e.w.minimized && e.w.showing_on_its_workspace() &&
+            e.w.located_on_workspace(global.workspace_manager.get_active_workspace()));
         if (full.length && !this._pointerWatch) {
             this._pointerWatch = getPointerWatcher().addWatch(FS_POINTER_MS, (x, y) => this._onFsPointer(x, y));
         } else if (!full.length && this._pointerWatch) {
@@ -1977,6 +1998,14 @@ export class MacOSWindowControls {
                 this._syncAll();
             }),
             w.connect('notify::fullscreen', () => {
+                if (!w.fullscreen && entry.display !== undefined) {
+                    const target = entry.display;
+                    entry.display = undefined;
+                    this._later(150, () => {
+                        if (this._entries.get(w) === entry && !w.fullscreen && w.get_monitor() !== target)
+                            w.move_to_monitor(target);
+                    });
+                }
                 entry.fsShown = false;
                 entry.menu?.close('fullscreen-changed');
                 this._syncEntry(entry);
@@ -1984,7 +2013,7 @@ export class MacOSWindowControls {
             w.connect('notify::maximized-horizontally', () => this._syncEntry(entry)),
             w.connect('notify::maximized-vertically', () => this._syncEntry(entry)),
             w.connect('notify::minimized', () => this._syncAll()),
-            w.connect('notify::appears-focused', () => this._refreshVisuals(entry)),
+            w.connect('notify::appears-focused', () => !w.minimized && this._refreshVisuals(entry)),
             w.connect('notify::wm-class', () => this._syncEntry(entry)),
             w.connect('workspace-changed', () => this._syncAll()),
             w.connect('unmanaging', () => this._untrack(w)),
@@ -2236,6 +2265,13 @@ export class MacOSWindowControls {
         if (!alive(actor) || !alive(box))
             return;
 
+        if (w.minimized) {
+            // Nothing changes on a window on its way to the Dock: its buttons go along as they were.
+            entry.menu?.close('minimized');
+            this._forgetPointer(entry);
+            this._syncFullscreen();
+            return;
+        }
         this._ensureCustomMasks(entry);
 
         const frame = w.get_frame_rect();
@@ -2256,7 +2292,7 @@ export class MacOSWindowControls {
         // Per-app placement (PLACEMENT table); null = app is not decorated at all.
         this._logWindowOnce(w);
         const place = this._placementFor(w);
-        let show = !w.minimized && !skipped && place !== null && this._eligible(w) &&
+        let show = !skipped && place !== null && this._eligible(w) &&
             !this._shadowed(entry) && this._isMainOfClass(entry);
 
         // Fullscreen: no title bar of the window's own, so the dots come with a piece of it, and only on demand.
@@ -2590,6 +2626,9 @@ export class MacOSWindowControls {
             const entry = this._entries.get(w);
             if (id.startsWith('display-')) {
                 const target = Number(id.slice('display-'.length));
+                // out of fullscreen, Mutter would put it back on the display it came from
+                if (entry && w.fullscreen)
+                    entry.display = target;
                 w.move_to_monitor(target);
                 this._later(300, () => this._logAction(id, this._entries.has(w) && w.get_monitor() === target));
                 return;
@@ -2629,7 +2668,13 @@ export class MacOSWindowControls {
             }
             const windows = [w, ...this._recentWindows(w)].slice(0, regions.length);
             windows.forEach((win, i) => {
-                this._entries.get(win).tiled = true;
+                const e = this._entries.get(win);
+                // maximized since it opened: no former size is known, so a common one
+                e.floating ??= {
+                    x: Math.round(wa.x + wa.width / 6), y: Math.round(wa.y + wa.height / 6),
+                    width: Math.round(wa.width * 2 / 3), height: Math.round(wa.height * 2 / 3),
+                };
+                e.tiled = true;
                 this._applyFrame(win, i ? `${id}/${i + 1}` : id, this._tileRect(wa, regions[i]), true);
                 if (i)
                     win.raise();
@@ -2644,7 +2689,7 @@ export class MacOSWindowControls {
     _recentWindows(w) {
         const monitor = w.get_monitor();
         return global.display.get_tab_list(Meta.TabList.NORMAL, w.get_workspace())
-            .filter(o => o !== w && !o.minimized && o.get_monitor() === monitor && this._canTile(o));
+            .filter(o => o !== w && !o.minimized && !o.fullscreen && o.get_monitor() === monitor && this._canTile(o));
     }
 
     _applyFrame(w, layout, rect, prepare, extraNote = '') {
@@ -2657,12 +2702,15 @@ export class MacOSWindowControls {
             width = cur.width;
             height = cur.height;
         }
+        const entry = this._entries.get(w);
+        const request = entry ? entry.request = (entry.request ?? 0) + 1 : 0;
         const apply = () => {
-            if (!this._entries.has(w))
+            // moved by hand or arranged again meanwhile
+            if (!entry || this._entries.get(w) !== entry || entry.request !== request)
                 return;
             w.move_resize_frame(true, x, y, width, height);
         };
-        apply();
+        this._glide(entry, apply);
         // Leaving fullscreen / maximized is async on Wayland: the client's ack of the
         // restore can land after our request and put the old size back. Re-apply once.
         if (changed)
@@ -2670,7 +2718,7 @@ export class MacOSWindowControls {
         // An app with a minimum size larger than the tile (Zalo, Calculator) refuses it and stays where it was:
         // put it at the tile's corner, pushed back inside the work area.
         this._later(320, () => {
-            if (!this._entries.has(w))
+            if (!entry || this._entries.get(w) !== entry || entry.request !== request)
                 return;
             const f = w.get_frame_rect();
             if (f.width <= width + 4 && f.height <= height + 4)
@@ -2681,6 +2729,81 @@ export class MacOSWindowControls {
         });
         const note = [extraNote, resizable ? '' : 'not-resizable(move-only)'].filter(Boolean).join(' ');
         this._verifyTile(w, layout, {x, y, width, height}, null, note);
+    }
+
+    /** `apply` gives the window another place and size: let it glide there, as GNOME Shell does for maximizing. */
+    _glide(entry, apply) {
+        const {w, actor} = entry;
+        const from = w.get_frame_rect();
+        if (!St.Settings.get().enable_animations || w.minimized || !w.showing_on_its_workspace() ||
+            actor.__animationInfo || !actor.visible || !from.width || !from.height) {
+            apply();
+            return;
+        }
+        entry.glide?.stop();
+        let content = null;
+        try {
+            content = actor.paint_to_content(from);
+        } catch (_e) {}
+        const old = content && new St.Widget({content, reactive: false});
+        if (old) {
+            old.set_offscreen_redirect(Clutter.OffscreenRedirect.ALWAYS);
+            old.set_position(from.x, from.y);
+            old.set_size(from.width, from.height);
+        }
+        const glide = {ids: [], timer: 0};
+        const stop = glide.stop = () => {
+            if (entry.glide !== glide)
+                return;
+            entry.glide = null;
+            glide.ids.splice(0).forEach(id => w.disconnect(id));
+            if (glide.timer)
+                GLib.source_remove(glide.timer);
+            old?.destroy();
+            if (alive(actor) && glide.moving) {
+                actor.remove_all_transitions();
+                actor.set_scale(1, 1);
+                actor.translation_x = 0;
+                actor.translation_y = 0;
+            }
+        };
+        const start = () => {
+            if (glide.moving || entry.glide !== glide)
+                return;
+            const to = w.get_frame_rect();
+            if (to.equal(from))
+                return;
+            // another animation (out of maximized) already does it
+            if (actor.__animationInfo || !alive(actor)) {
+                stop();
+                return;
+            }
+            glide.moving = true;
+            const buf = w.get_buffer_rect();
+            const sx = from.width / to.width;
+            const sy = from.height / to.height;
+            const how = {duration: GLIDE_MS, mode: Clutter.AnimationMode.EASE_OUT_CUBIC};
+            actor.set_pivot_point(0, 0);
+            actor.set_scale(sx, sy);
+            actor.translation_x = from.x - buf.x - sx * (to.x - buf.x);
+            actor.translation_y = from.y - buf.y - sy * (to.y - buf.y);
+            if (old) {
+                global.window_group.insert_child_above(old, actor);
+                old.ease({x: to.x, y: to.y, scale_x: 1 / sx, scale_y: 1 / sy, opacity: 0, ...how});
+            }
+            actor.ease({scale_x: 1, scale_y: 1, translation_x: 0, translation_y: 0, ...how, onStopped: stop});
+        };
+        entry.glide = glide;
+        // On Wayland the new frame comes once the app has drawn itself at the new size.
+        glide.ids = [w.connect('size-changed', start), w.connect('position-changed', start)];
+        glide.timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 600, () => {
+            glide.timer = 0;
+            if (!glide.moving)
+                stop();
+            return GLib.SOURCE_REMOVE;
+        });
+        apply();
+        start();
     }
 
     _verifyTile(w, layout, rect, check = null, note = '') {
@@ -2745,6 +2868,7 @@ export class MacOSWindowControls {
         const entry = this._entries.get(w);
         if (!entry)
             return;
+        entry.glide?.stop();
         this._entries.delete(w);
         this._cancelPressHold(entry);
         this._cancelHoverHold(entry);

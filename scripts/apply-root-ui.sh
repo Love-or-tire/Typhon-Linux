@@ -32,12 +32,12 @@ INSTALL=(
   dash-to-dock@micxgx.gmail.com
   sharebyhand@typhon.os
   typhon-window-controls@typhon.os
-  compiz-alike-magic-lamp-effect-typhon@local
   typhon-user-theme@typhon.os
 )
 RETIRE=(
   typhon-dock@typhon.os
   Vitals@CoreCoding.com
+  compiz-alike-magic-lamp-effect-typhon@local
   compiz-alike-magic-lamp-effect@hermes83.github.com
 )
 MODE_EXTENSIONS=(

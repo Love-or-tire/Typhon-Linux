@@ -32,6 +32,11 @@ cat > "$T/etc/skel/.config/electron-flags.conf" <<'EOF'
 --enable-zero-copy
 EOF
 
+# One set of window buttons in every app
+bash "$REPO/scripts/typhon-app-buttons.sh" "$T/etc/skel"
+rm -f "$T"/etc/skel/.config/gtk-[34].0/gtk.css.before-*
+rm -rf "$X"/compiz-alike-magic-lamp-effect*
+
 C=$T/usr/share/typhon/chrome
 rm -rf "$C"; mkdir -p "$C"
 cp -a "$REPO/core/desktop/chrome/sharebyhand-extension" "$C/"

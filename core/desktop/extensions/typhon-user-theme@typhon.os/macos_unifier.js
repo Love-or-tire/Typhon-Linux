@@ -32,8 +32,9 @@ const DOCK_GLASS_STYLE_OVERRIDES = new Set([
 ]);
 
 // A single deform mesh keeps the Genie shape without spawning clone actors.
-const DOCK_ZOOM_MINIMIZE_MS = 380;
-const DOCK_ZOOM_RESTORE_MS = 320;
+const DOCK_ZOOM_MINIMIZE_MS = 460;
+const DOCK_ZOOM_RESTORE_MS = 400;
+const GENIE_STRIP_PX = 2;
 const MAXIMIZE_ZOOM_REAL_MS = 200;
 
 const isAlive = obj => {
@@ -88,9 +89,6 @@ uniform float u_clip_x;
 uniform float u_clip_y;
 uniform float u_clip_w;
 uniform float u_clip_h;
-uniform float u_genie_enabled;
-uniform float u_genie_progress;
-uniform float u_genie_ratio;
 
 float macos_sd_round_box(vec2 p, vec2 b, float r) {
     vec2 q = abs(p) - b + vec2(r);
@@ -99,27 +97,14 @@ float macos_sd_round_box(vec2 p, vec2 b, float r) {
 
 void macos_round_frag() {
     vec2 uv = cogl_tex_coord_in[0].xy;
-    vec2 sample_uv = uv;
-    float genie_cov = 1.0;
-    if (u_genie_enabled > 0.5) {
-        float front_start = (1.0 - uv.y) * 0.58;
-        float front = smoothstep(front_start, front_start + 0.42, u_genie_progress);
-        float span = mix(1.0, clamp(u_genie_ratio, 0.015, 1.0), front);
-        float left = 0.5 - span * 0.5;
-        float right = 0.5 + span * 0.5;
-        float aa = max(fwidth(uv.x), 0.0006);
-        genie_cov = smoothstep(left - aa, left + aa, uv.x) *
-                    (1.0 - smoothstep(right - aa, right + aa, uv.x));
-        sample_uv.x = clamp((uv.x - left) / max(span, 0.001), 0.0, 1.0);
-    }
-    vec4 texel = texture2D(cogl_sampler0, sample_uv);
-    vec2 pos = sample_uv * vec2(max(1.0, u_width), max(1.0, u_height));
+    vec4 texel = texture2D(cogl_sampler0, uv);
+    vec2 pos = uv * vec2(max(1.0, u_width), max(1.0, u_height));
     vec2 local = pos - vec2(u_clip_x, u_clip_y);
     vec2 size = vec2(max(1.0, u_clip_w), max(1.0, u_clip_h));
     float r = min(u_radius, min(size.x, size.y) * 0.5);
     float d = macos_sd_round_box(local - size * 0.5, size * 0.5, r);
     float aa = max(fwidth(d), 0.75);
-    float cov = (1.0 - smoothstep(-aa * 0.5, aa * 0.5, d)) * genie_cov;
+    float cov = 1.0 - smoothstep(-aa * 0.5, aa * 0.5, d);
     cogl_color_out = texel * cov;
 }
 `;
@@ -166,18 +151,44 @@ class MacOSCornerEffect extends Clutter.Effect {
         this._enabledCorner = true;
         this._sourceValid = false;
         this._genieProgress = null;
-        this._genieRatio = 1.0;
+        this._genieGeometry = null;
     }
 
-    setGenieProgress(progress, ratio) {
-        this._genieProgress = clamp(progress, 0, 1);
-        this._genieRatio = clamp(ratio, 0.015, 1.0);
+    /**
+     * The macOS genie: how far the window is on its way to the Dock (0 = in place, 1 = gone), or null when it
+     * is over. `geometry` is in the window actor's coordinates: its size and the Dock icon's left, right and
+     * centre line. Drawn here and not by a Clutter.DeformEffect, which the corners would cut off at the
+     * window's edge, and which shows nothing on its own.
+     */
+    setGenie(progress, geometry = this._genieGeometry) {
+        this._genieGeometry = geometry;
+        this._genieProgress = progress === null ? null : clamp(progress, 0, 1);
         this.queue_repaint();
+        global.stage.queue_redraw(); // it leaves the window's own area
     }
 
-    clearGenie() {
-        this._genieProgress = null;
-        this.queue_repaint();
+    /** Thin strips, top to bottom: the sides bend towards the icon first, then all of it slides into it. */
+    _addGenieStrips(node, uMax, vMax) {
+        const {width: w, height: h, iconLeft, iconRight, iconY} = this._genieGeometry;
+        const p = this._genieProgress;
+        const bend = smooth01(clamp(p / 0.45, 0, 1));
+        const slide = smooth01(clamp((p - 0.25) / 0.75, 0, 1));
+        const length = lerp(h, iconY, bend);
+        const end = Math.max(iconY, length);
+        const count = Math.ceil(Math.max(h, iconY) / GENIE_STRIP_PX);
+        for (let i = 0; i < count; i++) {
+            const top = i / count * length + slide * iconY;
+            if (top >= end)
+                break; // already in the icon
+            const bottom = Math.min(end, (i + 1) / count * length + slide * iconY);
+            const along = smooth01(clamp((top + bottom) / 2 / Math.max(1, iconY), 0, 1)) * bend;
+            boxHelper.init(lerp(0, iconLeft, along), top, lerp(w, iconRight, along), bottom);
+            node.add_texture_rectangle(boxHelper, 0, i / count * vMax, uMax, (i + 1) / count * vMax);
+        }
+    }
+
+    vfunc_modify_paint_volume(_volume) {
+        return this._genieProgress === null;
     }
 
     setCornerEnabled(enabled) {
@@ -233,9 +244,6 @@ class MacOSCornerEffect extends Clutter.Effect {
             locCY: pipeline.get_uniform_location('u_clip_y'),
             locCW: pipeline.get_uniform_location('u_clip_w'),
             locCH: pipeline.get_uniform_location('u_clip_h'),
-            locGenie: pipeline.get_uniform_location('u_genie_enabled'),
-            locGenieProgress: pipeline.get_uniform_location('u_genie_progress'),
-            locGenieRatio: pipeline.get_uniform_location('u_genie_ratio'),
         };
         this._sourceValid = false;
     }
@@ -303,19 +311,20 @@ class MacOSCornerEffect extends Clutter.Effect {
         t.pipeline.set_uniform_1f(t.locCY, cy);
         t.pipeline.set_uniform_1f(t.locCW, cw);
         t.pipeline.set_uniform_1f(t.locCH, ch);
-        t.pipeline.set_uniform_1f(t.locGenie, genieActive ? 1.0 : 0.0);
-        t.pipeline.set_uniform_1f(t.locGenieProgress, genieActive ? this._genieProgress : 0.0);
-        t.pipeline.set_uniform_1f(t.locGenieRatio, genieActive ? this._genieRatio : 1.0);
 
         const op = actor.get_paint_opacity() / 255.0;
         colorHelper.init_from_4f(op, op, op, op);
         t.pipeline.set_color(colorHelper);
 
-        const out = new Clutter.PipelineNode(t.pipeline);
+        const out = new Clutter.PipelineNode(this._enabledCorner ? t.pipeline : t.layerPipeline);
         const uMax = t.uw / t.tw;
         const vMax = t.uh / t.th;
-        boxHelper.init(0, 0, aw, ah);
-        out.add_texture_rectangle(boxHelper, 0, 0, uMax, vMax);
+        if (genieActive) {
+            this._addGenieStrips(out, uMax, vMax);
+        } else {
+            boxHelper.init(0, 0, aw, ah);
+            out.add_texture_rectangle(boxHelper, 0, 0, uMax, vMax);
+        }
         node.add_child(out);
     }
 
@@ -815,65 +824,11 @@ class MacOSDockMagnifier {
 /* ============================================================================
  * 3. Dock-Centered Window Zoom (Yellow Traffic-Light Button Minimize/Restore)
  * ============================================================================ */
-const MacOSGenieDeformEffect = registerUniqueEffectClass('MacOSGenieDeformEffectV1',
-class MacOSGenieDeformEffect extends Clutter.DeformEffect {
-    _init(geometry) {
-        super._init();
-        this._geometry = geometry;
-        this._progress = 0;
-        // A single continuous mesh avoids the horizontal seams from stacked
-        // clipped images while keeping the deformation cost bounded.
-        this.set_n_tiles(12, 72);
-    }
-
-    setProgress(progress) {
-        this._progress = clamp(progress, 0, 1);
-        this.invalidate();
-    }
-
-    vfunc_deform_vertex(width, height, vertex) {
-        const g = this._geometry;
-        const p = this._progress;
-        if (g.width <= 0 || g.height <= 0)
-            return;
-        const sLead = smooth01(clamp(p / 0.58, 0, 1));
-        const sTrail = smooth01(clamp((p - 0.38) / 0.62, 0, 1));
-        const bLead = lerp(g.height, g.bEnd, sLead);
-        const bTrail = lerp(0, g.bEnd, sTrail);
-        const b = lerp(bTrail, bLead, clamp(vertex.ty, 0, 1));
-        const tau = clamp(b / Math.max(1, g.iconTop), 0, 1);
-        const inv = 1 - tau;
-        // Hold the window's body broad for longer, then gather it into the
-        // Dock with a softer S-curve instead of a straight-sided squeeze.
-        const curve = (3 * inv * inv * tau * 0.08 +
-            3 * inv * tau * tau * 0.42 + tau * tau * tau) * sLead;
-        const left = lerp(0, g.iconLeft, curve);
-        const right = lerp(g.width, g.iconRight, curve);
-        const x = lerp(left, right, clamp(vertex.tx, 0, 1));
-
-        vertex.x = x * width / g.width;
-        vertex.y = b * height / g.height;
-    }
-
-    vfunc_modify_paint_volume(volume) {
-        const g = this._geometry;
-        if (!g)
-            return false;
-        const minX = Math.min(0, g.iconLeft - 24);
-        const maxX = Math.max(g.width, g.iconRight + 24);
-        const minY = Math.min(0, g.iconTop - 24);
-        const maxY = Math.max(g.height, g.bEnd + 64);
-        volume.set_origin(new Graphene.Point3D({x: minX, y: minY, z: 0}));
-        volume.set_width(Math.max(1, maxX - minX));
-        volume.set_height(Math.max(1, maxY - minY));
-        return true;
-    }
-});
-
 class MacOSGenieWindowAnimator {
     constructor(dockMagnifier) {
         this._dockMagnifier = dockMagnifier;
         this._jobs = new Map();
+        this._cut = new WeakMap(); // window actor -> where its last animation was cut off
         this._signals = [];
     }
 
@@ -899,36 +854,12 @@ class MacOSGenieWindowAnimator {
         this._signals = [];
     }
 
+    /** Takes the animation over from GNOME Shell, which has just started its own. */
     _onTransition(shellwm, actor, minimize) {
         const meta = actor?.meta_window;
         const state = minimize ? Main.wm._minimizing : Main.wm._unminimizing;
-        if (!meta || !state.has(actor) || (minimize && !meta.can_minimize()))
+        if (!meta || !state.has(actor))
             return;
-
-        // SPEC A4: Reduce Motion -> fade instead of genie deform
-        if (!St.Settings.get().enable_animations ||
-            (St.ReducedMotion !== undefined && St.Settings.get().reducedMotion === St.ReducedMotion.REDUCE)) {
-            state.delete(actor);
-            actor.remove_all_transitions();
-            if (!St.Settings.get().enable_animations) {
-                shellwm[minimize ? "completed_minimize" : "completed_unminimize"](actor);
-                return;
-            }
-            if (!minimize) {
-                actor.opacity = 0;
-                actor.show();
-            }
-            actor.ease({
-                opacity: minimize ? 0 : 255,
-                duration: 180,
-                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-                onStopped: () => {
-                    if (isAlive(actor)) actor.opacity = 255;
-                    try { shellwm[minimize ? "completed_minimize" : "completed_unminimize"](actor); } catch (_) {}
-                },
-            });
-            return;
-        }
 
         this._finish(actor);
         state.delete(actor);
@@ -936,167 +867,95 @@ class MacOSGenieWindowAnimator {
         actor.set_scale(1, 1);
         actor.set_pivot_point(0, 0);
         actor.opacity = 255;
+        const complete = () => shellwm[minimize ? "completed_minimize" : "completed_unminimize"](actor);
 
-        if (!minimize) {
-            const rect = meta.get_buffer_rect();
-            actor.set_position(rect.x, rect.y);
+        const settings = St.Settings.get();
+        const monitor = Main.layoutManager.monitors[meta.get_monitor()] ?? Main.layoutManager.primaryMonitor;
+        if (!settings.enable_animations || !monitor || actor.width <= 0 || actor.height <= 0) {
             actor.show();
+            complete();
+            return;
+        }
+        // SPEC A4: Reduce Motion -> fade instead of the genie
+        if (St.ReducedMotion !== undefined && settings.reducedMotion === St.ReducedMotion.REDUCE) {
+            if (!minimize)
+                actor.opacity = 0;
+            actor.show();
+            actor.ease({
+                opacity: minimize ? 0 : 255,
+                duration: 180,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+                onStopped: () => {
+                    if (!isAlive(actor))
+                        return;
+                    complete();
+                    actor.opacity = 255;
+                },
+            });
+            return;
         }
 
-        // Match the macOS/Genie lifecycle: minimize animates one captured
-        // frame; restore uses live Clutter clones so its contents can repaint.
-        let content = null;
-        if (minimize) {
-            try { content = actor.paint_to_content(null); } catch (_) {}
-        }
-
+        const rect = meta.get_buffer_rect();
+        actor.set_position(rect.x, rect.y);
+        actor.show();
         const [winX, winY] = actor.get_transformed_position();
-        const winRect = {x: winX, y: winY, width: actor.width, height: actor.height};
-        const monitor = Main.layoutManager.monitors[meta.get_monitor()] ??
-            Main.layoutManager.primaryMonitor;
-        if (!monitor) {
-            if (minimize)
-                shellwm.completed_minimize(actor);
-            else
-                shellwm.completed_unminimize(actor);
-            return;
-        }
         const dock = this._resolveDockTarget(meta, monitor);
-        if (![dock.x, dock.y, dock.w, dock.h, winX, winY].every(Number.isFinite)) {
-            if (minimize)
-                shellwm.completed_minimize(actor);
-            else
-                shellwm.completed_unminimize(actor);
-            return;
+        let effect = actor.get_effects().find(e => e instanceof MacOSCornerEffect);
+        const own = !effect;
+        if (own) {
+            effect = new MacOSCornerEffect(meta);
+            effect.setCornerEnabled(false);
+            actor.add_effect_with_name('macos-genie', effect);
         }
-
-        const iconLeft = dock.x - dock.w * 0.5 - winX;
-        const iconRight = iconLeft + dock.w;
-        const iconTop = dock.y - dock.h * 0.5 - winY;
-        const bEnd = iconTop + 0.55 * dock.h;
-        const container = new Clutter.Actor({
-            name: "macos-genie-deform",
-            x: winX, y: winY, width: winRect.width, height: winRect.height,
-            clip_to_allocation: false,
-            reactive: false,
+        // Turned round half way (a second click on the Dock): go on from there.
+        const cut = this._cut.get(actor);
+        const from = cut && GLib.get_monotonic_time() - cut.at < 100000 ? cut.progress : minimize ? 0 : 1;
+        const to = minimize ? 1 : 0;
+        effect.setGenie(from, {
+            width: actor.width,
+            height: actor.height,
+            iconLeft: dock.x - dock.w * 0.4 - winX,
+            iconRight: dock.x + dock.w * 0.4 - winX,
+            iconY: dock.y - winY,
         });
-        if (content)
-            container.set_content(content);
-        Main.uiGroup.add_child(container);
 
-        if (!content) {
-            const clone = new Clutter.Clone({source: actor,
-                width: winRect.width, height: winRect.height});
-            container.add_child(clone);
-        }
-
-        // macOS dock suction icon: show the app's icon at the bottom dock target so the
-        // genie funnel visibly sucks into (or emerges from) the icon even when the dock is hidden.
-        let targetIcon = null;
-        try {
-            const app = Shell.WindowTracker.get_default().get_window_app(meta);
-            const iconSize = Math.max(32, Math.round(dock.h));
-            const iconActor = app?.create_icon_texture?.(iconSize);
-            if (isAlive(iconActor)) {
-                iconActor.reactive = false;
-                iconActor.set_pivot_point(0.5, 0.5);
-                iconActor.set_size(iconSize, iconSize);
-                iconActor.set_position(Math.round(dock.x - iconSize * 0.5), Math.round(dock.y - iconSize * 0.5));
-                iconActor.opacity = 0;
-                iconActor.set_scale(0.72, 0.72);
-                Main.uiGroup.add_child(iconActor);
-                iconActor.ease({
-                    opacity: 255,
-                    scale_x: 1.0,
-                    scale_y: 1.0,
-                    duration: 120,
-                    mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-                });
-                targetIcon = iconActor;
-            }
-        } catch (_) {}
-
-        const effect = new MacOSGenieDeformEffect({
-            width: winRect.width, height: winRect.height,
-            iconLeft, iconRight, iconTop, bEnd,
+        const full = minimize ? DOCK_ZOOM_MINIMIZE_MS : DOCK_ZOOM_RESTORE_MS;
+        const duration = Math.max(1, Math.round(full * Math.abs(to - from)));
+        const timeline = new Clutter.Timeline({actor, duration, progress_mode: Clutter.AnimationMode.LINEAR});
+        timeline.connect("new-frame", () => {
+            job.progress = lerp(from, to, timeline.get_progress());
+            effect.setGenie(job.progress);
         });
-        container.add_effect(effect);
-
-        const completeAtEnd = minimize && !content;
-        const job = {container, targetIcon, actor, effect, minimize, completeAtEnd, shellwm,
-            done: false, timeline: null, watchdog: 0};
-        this._jobs.set(actor, job);
-        if (!content)
-            actor.set_scale(1e-5, 1e-5);
-        if (!completeAtEnd)
-            shellwm[minimize ? "completed_minimize" : "completed_unminimize"](actor);
-
-        const layout = p => {
-            effect.setProgress(p);
-            // Fade only the final 8% as the last sliver is absorbed by the icon.
-            const tailFade = 0.08;
-            const fadeStart = 1 - tailFade;
-            const opacity = p <= fadeStart ? 1 : 1 - (p - fadeStart) / tailFade;
-            container.opacity = Math.round(255 * clamp(opacity, 0, 1));
-            if (isAlive(targetIcon)) {
-                // Subtle macOS icon suction pulse as the window enters/leaves the dock icon
-                const pulse = 1.0 + 0.16 * Math.sin(Math.PI * clamp((p - 0.55) / 0.45, 0, 1));
-                targetIcon.set_scale(pulse, pulse);
-            }
-        };
-
-        const duration = minimize ? DOCK_ZOOM_MINIMIZE_MS : DOCK_ZOOM_RESTORE_MS;
-        job.timeline = new Clutter.Timeline({actor: container, duration,
-            progress_mode: Clutter.AnimationMode.LINEAR});
-        layout(minimize ? 0 : 1);
-        job.timeline.connect("new-frame", timeline => {
-            const t = timeline.get_progress();
-            const eased = 1 - Math.pow(1 - t, 3);
-            layout(minimize ? eased : 1 - eased);
-        });
-        job.timeline.connect("completed", () => this._finish(actor));
+        timeline.connect("completed", () => this._finish(actor));
+        const job = {effect, own, timeline, complete, progress: from, watchdog: 0};
+        // The timeline stops with the window's stage (screen off): never leave Mutter waiting.
         job.watchdog = GLib.timeout_add(GLib.PRIORITY_DEFAULT, duration + 500, () => {
             job.watchdog = 0;
             this._finish(actor);
             return GLib.SOURCE_REMOVE;
         });
-        job.timeline.start();
+        this._jobs.set(actor, job);
+        timeline.start();
     }
 
     _finish(actor) {
         const job = this._jobs.get(actor);
-        if (!job || job.done)
+        if (!job)
             return;
-        job.done = true;
         this._jobs.delete(actor);
-        try { job.timeline?.stop(); } catch (_) {}
+        job.timeline.stop();
         if (job.watchdog)
             GLib.source_remove(job.watchdog);
-        if (isAlive(actor)) {
-            actor.set_scale(1, 1);
-            actor.set_pivot_point(0, 0);
-            actor.translation_x = 0;
-            actor.translation_y = 0;
-            actor.opacity = 255;
-        }
-        if (job.completeAtEnd && isAlive(actor)) {
-            try { job.shellwm.completed_minimize(actor); } catch (_) {}
-        }
-        if (isAlive(job.container))
-            job.container.destroy();
-        if (isAlive(job.targetIcon)) {
-            const ti = job.targetIcon;
-            ti.ease({
-                opacity: 0,
-                scale_x: 0.75,
-                scale_y: 0.75,
-                duration: 140,
-                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-                onComplete: () => { if (isAlive(ti)) ti.destroy(); },
-            });
-        }
+        const {progress} = job;
+        if (progress > 0 && progress < 1)
+            this._cut.set(actor, {progress, at: GLib.get_monotonic_time()});
+        if (!isAlive(actor))
+            return;
+        job.complete(); // hides a minimized window, so before the effect goes
+        job.effect.setGenie(null);
+        if (job.own)
+            actor.remove_effect(job.effect);
     }
-
 
     _onMap(shellwm, actor) {
         // SPEC A2 & A4: Mở cửa sổ phóng từ icon dock (~320 ms, ease-out); Reduce Motion -> fade
