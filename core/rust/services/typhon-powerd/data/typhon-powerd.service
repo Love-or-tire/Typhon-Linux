@@ -3,7 +3,7 @@ Description=Typhon power saving
 PartOf=graphical-session.target
 After=graphical-session.target
 # Replaces the older power daemons: only one may move processes around.
-Conflicts=mac-power-optimizer.service power-guard.service
+Conflicts=mac-power-optimizer.service power-guard.service macos-power-daemon.service
 
 [Service]
 ExecStart=/usr/libexec/typhon/typhon-powerd

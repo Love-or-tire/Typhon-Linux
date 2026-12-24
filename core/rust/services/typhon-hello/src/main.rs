@@ -8,6 +8,7 @@ mod cbor;
 mod ctap;
 mod fprint;
 mod hid;
+mod seal;
 mod store;
 mod uhid;
 
@@ -261,6 +262,32 @@ fn selftest_in_dir(tmp: &std::path::Path) -> Result<(), String> {
     let cnt2 = u32::from_be_bytes([got2_ad[33], got2_ad[34], got2_ad[35], got2_ad[36]]);
     if cnt2 <= cnt1 {
         return Err(format!("counter did not advance: {cnt1} -> {cnt2}"));
+    }
+
+    // 4b. A silent probe (up: false) is answered without the finger, and says so in its flags
+    let silent = Authenticator::new(Arc::clone(&store), Arc::new(|_, _| false));
+    let probe = call(
+        &silent,
+        0x02,
+        Some(Cbor::Map(vec![
+            (Cbor::Int(1), Cbor::Text("example.com".into())),
+            (Cbor::Int(2), Cbor::Bytes(cdh.to_vec())),
+            (
+                Cbor::Int(3),
+                Cbor::Array(vec![Cbor::Map(vec![
+                    (Cbor::Text("id".into()), Cbor::Bytes(cred_id.clone())),
+                    (Cbor::Text("type".into()), Cbor::Text("public-key".into())),
+                ])]),
+            ),
+            (
+                Cbor::Int(5),
+                Cbor::Map(vec![(Cbor::Text("up".into()), Cbor::Bool(false))]),
+            ),
+        ])),
+    )?
+    .ok_or("empty silent getAssertion")?;
+    if probe.get_int(2).and_then(|v| v.as_bytes()).map(|ad| ad[32]) != Some(0) {
+        return Err("a silent probe must not claim user presence".into());
     }
 
     // 5. Cross-origin isolation, credential exclusion, unsupported algorithm, PIN probe, cancel
@@ -546,7 +573,7 @@ fn main() {
         return;
     }
 
-    let store = match Store::open(data_dir()) {
+    let store = match Store::open_with(data_dir(), |dir| seal::load_master(dir, &seal::SystemdCreds)) {
         Ok(s) => Arc::new(s),
         Err(e) => {
             log(&format!("failed to open store: {e}"));

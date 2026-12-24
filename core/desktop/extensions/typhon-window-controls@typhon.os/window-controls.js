@@ -14,13 +14,10 @@
 //   * Fullscreen mode: yellow button is disabled/grayed-out (#4D4D52, unclickable, shows NO symbol);
 //     hovering the button group displays BOTH active symbols simultaneously (red × and green inward diagonal arrows).
 // - Green-Button Window Tiling Popover (macOS Sequoia/Sonoma frosted glass):
-//   * When Tiling Shell is active the popover shows its REAL layouts (layouts-json): grey rounded tiles,
-//     hover lights a tile, click tiles the window via Tiling Shell's own TilingManager.onTileFromWindowMenu
-//     (window title underneath). Otherwise (fallback) the built-in picture popover below is used.
-//   * Hover-holding (>= 700ms) or press-holding (>= 500ms) the green button opens a compact frosted-glass
-//     popover of PICTURE thumbnails (cairo-drawn, no text list): full screen, fill, center, left/right/top/bottom
-//     halves, four quarters, plus a grid icon for the TilingShell layout editor when that extension is enabled.
-//     One short caption names the hovered thumbnail. Escape / click outside closes it.
+//   * Hover-holding or press-holding the green button opens the same menu as macOS:
+//     "Move & Resize" (left / right / top / bottom half), "Fill & Arrange" (fill, left & right,
+//     left & quarters, quarters: the other tiles take the most recently used windows), Full Screen,
+//     and "Move to <display>" while another display is connected. Escape / click outside closes it.
 // - Per-app placement table (PLACEMENT) incl. Chrome/Chromium; the dot container is non-reactive and
 //   exactly 52x12, only the dots take clicks.
 // - Fullscreen Top Bar & Dynamic Island behavior:
@@ -189,41 +186,27 @@ function rgbOf(hex) {
     return [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
 }
 
-// Tiling popover options: [id, short caption, [x, y, w, h] as fractions of the screen].
-// 'fullscreen' also covers the menu-bar strip in its thumbnail; everything else sits under it.
-// macOS Sequoia green-button popover: three groups separated by hairlines,
-//   1. Enter Full Screen   2. Tile Window to Left / Right of Screen   3. Move & Resize
-// Each group is a list of rows; each row a list of thumbnails.
-const TILE_GROUPS = [
-    [
-        [['fullscreen', 'Lấp đầy màn hình', [0, 0, 1, 1]]],
-    ],
-    [
-        [
-            ['left', 'Xếp cửa sổ sang trái màn hình', [0, 0, 0.5, 1]],
-            ['right', 'Xếp cửa sổ sang phải màn hình', [0.5, 0, 0.5, 1]],
-        ],
-    ],
-    [
-        [
-            ['fill', 'Lấp đầy', [0, 0, 1, 1]],
-            ['center', 'Giữa', [0.17, 0.14, 0.66, 0.72]],
-            ['top', 'Nửa trên', [0, 0, 1, 0.5]],
-            ['bottom', 'Nửa dưới', [0, 0.5, 1, 0.5]],
-        ],
-        [
-            ['top-left', 'Góc trên trái', [0, 0, 0.5, 0.5]],
-            ['top-right', 'Góc trên phải', [0.5, 0, 0.5, 0.5]],
-            ['bottom-left', 'Góc dưới trái', [0, 0.5, 0.5, 0.5]],
-            ['bottom-right', 'Góc dưới phải', [0.5, 0.5, 0.5, 0.5]],
-        ],
-    ],
+// Green-button menu, as on macOS. Each thumbnail is [id, caption, regions]: regions are
+// [x, y, w, h] fractions of the work area, the first one is this window's own tile.
+const TILE_SECTIONS = [
+    ['Di chuyển & đổi cỡ', [
+        ['left', 'Nửa trái', [[0, 0, 0.5, 1]]],
+        ['right', 'Nửa phải', [[0.5, 0, 0.5, 1]]],
+        ['top', 'Nửa trên', [[0, 0, 1, 0.5]]],
+        ['bottom', 'Nửa dưới', [[0, 0.5, 1, 0.5]]],
+    ]],
+    ['Lấp đầy & sắp xếp', [
+        ['fill', 'Lấp đầy', [[0, 0, 1, 1]]],
+        ['left-right', 'Trái và phải', [[0, 0, 0.5, 1], [0.5, 0, 0.5, 1]]],
+        ['left-quarters', 'Trái và hai góc', [[0, 0, 0.5, 1], [0.5, 0, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]]],
+        ['quarters', 'Bốn góc', [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]]],
+    ]],
 ];
+const TILE_REGIONS = new Map(TILE_SECTIONS.flatMap(([, items]) => items.map(([id, , regions]) => [id, regions])));
 const THUMB_W = 44;
 const THUMB_H = 30;
 const ACCENT = '#0A84FF';
 const ACCENT_PRESSED = '#0064D2';
-const TILINGSHELL_UUID = 'tilingshell@ferrarodomenico.com';
 
 // Custom-titlebar apps (Electron/Flutter) whose native right/left drawn buttons need a clean background mask
 // underneath our 12px pixel-accurate macOS traffic lights.
@@ -465,112 +448,33 @@ const roundedRect = (cr, x, y, w, h, r) => {
     cr.closePath();
 };
 
-// Faint "other tiles" shown next to the blue target so halves/quarters read as a split screen.
-const THUMB_GHOSTS = {
-    left: [[0.5, 0, 0.5, 1]],
-    right: [[0, 0, 0.5, 1]],
-    top: [[0, 0.5, 1, 0.5]],
-    bottom: [[0, 0, 1, 0.5]],
-    'top-left': [[0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]],
-    'top-right': [[0, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]],
-    'bottom-left': [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]],
-    'bottom-right': [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5]],
-};
-
-/**
- * Layout glyph, THUMB_W x THUMB_H logical units: a rounded "screen" outline with a menu-bar
- * strip; the target region is filled with ACCENT, the other tiles of the split are faint.
- * Every option has its own unmistakable picture:
- *   fullscreen : whole screen incl. menu bar in blue + white outward arrows
- *   fill       : everything under the menu bar in blue (menu bar stays)
- *   center     : a centred blue window with empty margins all round
- *   halves / quarters : the blue tile + faint remaining tiles
- */
-const drawThumb = (cr, id, region, st) => {
+/** Layout glyph: a rounded screen, this window's tile in the accent colour, the other windows' tiles paler. */
+const drawThumb = (cr, regions, st) => {
     const W = THUMB_W, H = THUMB_H;
     const fg = st.dark ? [1, 1, 1] : [0, 0, 0];
+    const lit = st.hover || st.pressed;
     cr.setOperator(0);
     cr.paint();
     cr.setOperator(2);
 
-    // Screen
     roundedRect(cr, 1, 1, W - 2, H - 2, 5);
     cr.setSourceRGBA(...fg, st.dark ? 0.08 : 0.05);
     cr.fillPreserve();
     cr.setLineWidth(1.2);
-    cr.setSourceRGBA(...fg, st.hover || st.pressed ? 0.9 : 0.5);
+    cr.setSourceRGBA(...fg, lit ? 0.9 : 0.5);
     cr.stroke();
 
-    const ix = 3.5, iw = W - 7;
-    const barY = 3.5, barH = 2.5;
-    const full = id === 'fullscreen';
-    if (!full) {
-        // menu bar strip
-        roundedRect(cr, ix, barY, iw, barH, 1);
-        cr.setSourceRGBA(...fg, 0.28);
-        cr.fill();
-    }
-    const iy = full ? barY : barY + barH + 1.5;
-    const ih = H - 3.5 - iy;
+    const ix = 3.5, iy = 3.5, iw = W - 7, ih = H - 7;
     const g = 0.9; // gap between tiles
-
-    const tile = ([fx, fy, fw, fh]) => {
+    regions.forEach(([fx, fy, fw, fh], i) => {
         const x = ix + fx * iw + (fx > 0 ? g : 0);
         const y = iy + fy * ih + (fy > 0 ? g : 0);
         const w = fw * iw - (fx > 0 ? g : 0) - (fx + fw < 1 ? g : 0);
         const h = fh * ih - (fy > 0 ? g : 0) - (fy + fh < 1 ? g : 0);
         roundedRect(cr, x, y, w, h, 2);
-    };
-
-    for (const ghost of THUMB_GHOSTS[id] ?? []) {
-        tile(ghost);
-        cr.setSourceRGBA(...fg, st.dark ? 0.16 : 0.12);
+        cr.setSourceRGBA(...hexRgba(st.pressed ? ACCENT_PRESSED : ACCENT, i > 0 ? 0.45 : lit ? 1 : 0.88));
         cr.fill();
-    }
-
-    tile(region);
-    const blue = hexRgba(st.pressed ? ACCENT_PRESSED : ACCENT, st.hover || st.pressed ? 1 : 0.88);
-    cr.setSourceRGBA(...blue);
-    cr.fill();
-
-    if (full) {
-        // outward arrows = "enter full screen" (exit: inward)
-        cr.setSourceRGBA(1, 1, 1, 0.95);
-        cr.setLineWidth(1.3);
-        cr.setLineCap(1);
-        cr.setLineJoin(1);
-        const cx = W / 2, cy = H / 2;
-        if (st.inward) {
-            arrow(cr, cx - 9, cy - 7, cx - 3, cy - 2);
-            arrow(cr, cx + 9, cy + 7, cx + 3, cy + 2);
-        } else {
-            arrow(cr, cx - 3, cy - 2, cx - 9, cy - 7);
-            arrow(cr, cx + 3, cy + 2, cx + 9, cy + 7);
-        }
-        cr.stroke();
-    }
-};
-
-/** Grid icon for the TilingShell layout editor (same cell size as the thumbnails). */
-const drawEditorThumb = (cr, st) => {
-    const W = THUMB_W, H = THUMB_H;
-    const fg = st.dark ? [1, 1, 1] : [0, 0, 0];
-    cr.setOperator(0);
-    cr.paint();
-    cr.setOperator(2);
-    roundedRect(cr, 1, 1, W - 2, H - 2, 5);
-    cr.setSourceRGBA(...fg, st.dark ? 0.08 : 0.05);
-    cr.fillPreserve();
-    cr.setLineWidth(1.2);
-    cr.setSourceRGBA(...fg, st.hover || st.pressed ? 0.9 : 0.5);
-    cr.stroke();
-    const s = 6, gap = 2.5;
-    const x0 = W / 2 - s - gap / 2, y0 = H / 2 - s - gap / 2;
-    for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-        roundedRect(cr, x0 + dx * (s + gap), y0 + dy * (s + gap), s, s, 1.5);
-        cr.setSourceRGBA(...fg, st.hover || st.pressed ? 0.95 : 0.7);
-        cr.fill();
-    }
+    });
 };
 
 /**
@@ -602,7 +506,7 @@ const actorContains = (actor, sx, sy, margin = 0) => {
  * press/release before any child) and hit-tested against the tiles by stage coordinates.
  * The green dot forwards its own release to releaseAt() for the implicit-grab case.
  * Hover highlight still comes from track_hover (crossing events are left untouched).
- * Shared by TilePopover and TilingShellPopover; cells = [{btn, name, setPressed}].
+ * cells = [{btn, name, setPressed}].
  */
 const installPopoverInput = pop => {
     pop._pressCell = null;
@@ -639,7 +543,7 @@ const installPopoverInput = pop => {
         } catch (_e) {}
         pop.close(onAnchor ? 'anchor-press' : 'outside-press');
         if (onAnchor && button === 1)
-            (alt && pop._onAnchorAltClick ? pop._onAnchorAltClick : pop._onAnchorClick)?.();
+            pop._onAnchorClick?.();
         return Clutter.EVENT_STOP;
     });
 };
@@ -665,13 +569,12 @@ const popoverReleaseAt = (pop, sx, sy, src) => {
 };
 
 class TilePopover {
-    constructor({anchor, w, openedBy, showEditor, onPick, onEditor, onAnchorClick, onClosed}) {
+    constructor({anchor, w, openedBy, displays, onPick, onAnchorClick, onClosed}) {
         this._anchor = anchor;
         this._openedBy = openedBy;
         this._onClosed = onClosed;
         this._onAnchorClick = onAnchorClick;
         this._onPick = onPick;
-        this._onEditor = onEditor;
         this._leaveId = 0;
         this._grab = null;
         this._closed = false;
@@ -693,15 +596,6 @@ class TilePopover {
         });
         this._catcher.add_child(this._panel);
 
-        this._defaultCaption = w.fullscreen ? 'Thoát toàn màn hình hoặc chọn bố cục' : 'Chọn bố cục cửa sổ';
-        this._caption = new St.Label({
-            text: this._defaultCaption,
-            x_align: Clutter.ActorAlign.CENTER,
-            style: `font-size: 11px; color: rgba(${fg}, 0.72); padding-top: 2px;`,
-        });
-        this._caption.clutter_text.set_ellipsize(3); // PANGO_ELLIPSIZE_END
-        this._caption.clutter_text.set_line_wrap(false);
-
         const cellStyle = st =>
             'padding: 3px; margin: 0; border-radius: 8px; ' +
             (st.pressed
@@ -711,8 +605,8 @@ class TilePopover {
                     : 'background-color: transparent;');
 
         const makeCell = (id, text, paint) => {
-            const st = {hover: false, pressed: false, dark, inward: Boolean(w.fullscreen) || (GREEN_MAXIMIZES && isMaximized(w))};
-            const btn = new St.Button({reactive: true, track_hover: true, can_focus: false, style: cellStyle(st)});
+            const st = {hover: false, pressed: false, dark};
+            const btn = new St.Button({reactive: true, track_hover: true, can_focus: false, accessible_name: text, style: cellStyle(st)});
             const area = new St.DrawingArea({x_expand: false, y_expand: false});
             area.set_size(THUMB_W * sf, THUMB_H * sf);
             area.connect('repaint', a => {
@@ -736,10 +630,6 @@ class TilePopover {
                 if (!st.hover)
                     st.pressed = false;
                 refresh();
-                if (st.hover)
-                    plog(`popover enter tile ${id}`);
-                if (alive(this._caption))
-                    this._caption.text = st.hover ? text : this._defaultCaption;
             });
             // Presses / releases are handled by installPopoverInput (capture phase + hit-test).
             const setPressed = on => {
@@ -750,33 +640,55 @@ class TilePopover {
             return btn;
         };
 
-        // macOS Sequoia: Full Screen | Tile Left/Right | Move & Resize, hairline between groups.
-        TILE_GROUPS.forEach((group, gi) => {
-            if (gi > 0) {
-                this._panel.add_child(new St.Widget({
-                    height: 1,
-                    x_expand: true,
-                    style: `background-color: rgba(${fg}, ${dark ? 0.14 : 0.10}); margin: 3px 2px;`,
-                }));
-            }
-            group.forEach((row, ri) => {
-                const line = new St.BoxLayout({style: 'spacing: 6px;', x_align: Clutter.ActorAlign.CENTER});
-                for (const [id, caption, region] of row) {
-                    const text = id === 'fullscreen' && (w.fullscreen || (GREEN_MAXIMIZES && isMaximized(w))) ? 'Thu nhỏ lại' : caption;
-                    line.add_child(makeCell(id, text, (cr, st) => drawThumb(cr, id, region, st)));
-                }
-                if (gi === 0 && ri === 0 && showEditor)
-                    line.add_child(makeCell('editor', 'Sửa bố cục (Tiling Shell)', (cr, st) => drawEditorThumb(cr, st)));
-                this._panel.add_child(line);
-            });
+        const heading = text => new St.Label({
+            text,
+            x_align: Clutter.ActorAlign.START,
+            style: `font-size: 11px; font-weight: 600; color: rgba(${fg}, 0.55); padding: 2px 4px 0 4px;`,
         });
-        this._caption.visible = false; // no text: the Typhon logo instead
-        this._panel.add_child(this._caption);
-        this._panel.add_child(new St.Label({
-            text: 'Typhon Linux',
-            x_align: Clutter.ActorAlign.CENTER,
-            style: `font-size: 12px; font-weight: 600; color: rgba(${fg}, 0.88);`,
+        // One text line of the menu ("Full Screen", "Move to <display>"): highlighted like a macOS menu item.
+        const makeRow = (id, text) => {
+            const st = {hover: false, pressed: false};
+            const style = () => {
+                const on = st.hover || st.pressed;
+                return 'padding: 4px 8px; margin: 0; border-radius: 6px; font-size: 13px; text-align: left; ' +
+                    `color: ${on ? '#ffffff' : `rgba(${fg}, 0.92)`}; ` +
+                    `background-color: ${st.pressed ? ACCENT_PRESSED : st.hover ? ACCENT : 'transparent'};`;
+            };
+            const label = new St.Label({text, x_expand: true, x_align: Clutter.ActorAlign.START});
+            const btn = new St.Button({reactive: true, track_hover: true, can_focus: false, x_expand: true, child: label, style: style()});
+            const refresh = () => {
+                if (alive(btn))
+                    btn.set_style(style());
+            };
+            btn.connect('notify::hover', () => {
+                st.hover = btn.hover;
+                if (!st.hover)
+                    st.pressed = false;
+                refresh();
+            });
+            const setPressed = on => {
+                st.pressed = on;
+                refresh();
+            };
+            this._cells.push({id, btn, name: id, setPressed});
+            return btn;
+        };
+
+        for (const [title, items] of TILE_SECTIONS) {
+            this._panel.add_child(heading(title));
+            const line = new St.BoxLayout({style: 'spacing: 6px;', x_align: Clutter.ActorAlign.CENTER});
+            for (const [id, caption, regions] of items)
+                line.add_child(makeCell(id, caption, (cr, st) => drawThumb(cr, regions, st)));
+            this._panel.add_child(line);
+        }
+        this._panel.add_child(new St.Widget({
+            height: 1,
+            x_expand: true,
+            style: `background-color: rgba(${fg}, ${dark ? 0.14 : 0.10}); margin: 3px 4px;`,
         }));
+        this._panel.add_child(makeRow('fullscreen', w.fullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'));
+        for (const {index, name} of displays)
+            this._panel.add_child(makeRow(`display-${index}`, `Chuyển sang ${name}`));
 
         // Every press / release: capture phase on the catcher + hit-test (see installPopoverInput).
         installPopoverInput(this);
@@ -816,7 +728,7 @@ class TilePopover {
             this._grab = null;
         }
         this._catcher.grab_key_focus();
-        plog(`popover open kind=builtin by=${openedBy} cells=${this._cells.length} grab=${Boolean(this._grab)} ` +
+        plog(`popover open by=${openedBy} cells=${this._cells.length} grab=${Boolean(this._grab)} ` +
             `panel=${this._panel.x},${this._panel.y}`);
 
         this._panel.opacity = 0;
@@ -828,10 +740,7 @@ class TilePopover {
         if (this._closed)
             return;
         this.close(`pick=${id}`);
-        if (id === 'editor')
-            this._onEditor?.();
-        else
-            this._onPick?.(id);
+        this._onPick?.(id);
     }
 
     _activateCell(cell) {
@@ -905,353 +814,6 @@ class TilePopover {
         this._cells = [];
         this._pressCell = null;
         this._onClosed?.();
-    }
-
-    destroy() {
-        this._onClosed = null;
-        this.close('destroy');
-    }
-}
-
-// --- Tiling Shell integration (real layouts, real tiling) ------------------------------------------
-// Data: the live Tiling Shell extension instance (Main.extensionManager.lookup(UUID).stateObj),
-// its own GSettings ('layouts-json', 'inner-gaps', 'outer-gaps'). Action: the per-monitor
-// TilingManager.onTileFromWindowMenu(tile, window) - the very call Tiling Shell's own window
-// menu uses - so the window is eased into the tile AND marked as tiled (window.assignedTile).
-// Fallback when that is not possible: move_resize_frame to the same rect (work area + gaps).
-const TS_THUMB_W = 64;        // one layout thumbnail, logical px (inside its 8px-rounded cell)
-const TS_THUMB_H = 40;
-const TS_TILE_GAP = 3;        // gap between the grey tiles of one thumbnail
-const TS_PER_ROW = 5;
-
-const tilingShellExt = () => {
-    try {
-        const ext = Main.extensionManager?.lookup(TILINGSHELL_UUID);
-        return ext && ext.state === 1 && ext.stateObj ? ext : null;
-    } catch (_e) {
-        return null;
-    }
-};
-
-const tilingShellSettings = ext => {
-    try {
-        if (typeof ext.stateObj.getSettings === 'function')
-            return ext.stateObj.getSettings();
-    } catch (_e) {}
-    try {
-        const dir = ext.dir?.get_child('schemas')?.get_path();
-        const src = Gio.SettingsSchemaSource.new_from_directory(dir, Gio.SettingsSchemaSource.get_default(), false);
-        const schema = src.lookup(ext.metadata?.['settings-schema'] || 'org.gnome.shell.extensions.tilingshell', true);
-        if (schema)
-            return new Gio.Settings({settings_schema: schema});
-    } catch (_e) {}
-    return null;
-};
-
-const validTsTile = t => t && [t.x, t.y, t.width, t.height].every(v => Number.isFinite(v)) &&
-    t.width > 0 && t.height > 0;
-
-/** Real Tiling Shell layouts + gaps, or null when Tiling Shell is off / unreadable / empty. */
-const readTilingShell = () => {
-    const ext = tilingShellExt();
-    if (!ext)
-        return null;
-    const settings = tilingShellSettings(ext);
-    if (!settings)
-        return null;
-    let layouts = [];
-    try {
-        layouts = JSON.parse(settings.get_string('layouts-json') || '[]');
-    } catch (_e) {
-        layouts = [];
-    }
-    layouts = (Array.isArray(layouts) ? layouts : [])
-        .filter(l => Array.isArray(l?.tiles) && l.tiles.length > 0 && l.tiles.every(validTsTile));
-    if (!layouts.length)
-        return null;
-    const uint = key => {
-        try {
-            return settings.get_uint(key);
-        } catch (_e) {
-            return 0;
-        }
-    };
-    return {layouts, innerGaps: uint('inner-gaps'), outerGaps: uint('outer-gaps')};
-};
-
-/** Same maths as Tiling Shell's _easeWindowRectFromTile (TileUtils.apply_props + buildTileGaps). */
-const tilingShellRect = (tile, wa, inner, outer) => {
-    const x = Math.round(wa.width * tile.x + wa.x);
-    const y = Math.round(wa.height * tile.y + wa.y);
-    let width = Math.round(wa.width * tile.width);
-    let height = Math.round(wa.height * tile.height);
-    if (x + width > wa.x + wa.width)
-        width -= x + width - wa.x - wa.width;
-    if (y + height > wa.y + wa.height)
-        height -= y + height - wa.y - wa.height;
-    const near = (a, b) => Math.abs(a - b) <= 1;
-    const l = near(x, wa.x) ? outer : inner / 2;
-    const t = near(y, wa.y) ? outer : inner / 2;
-    const r = near(x + width, wa.x + wa.width) ? outer : inner / 2;
-    const b = near(y + height, wa.y + wa.height) ? outer : inner / 2;
-    return {
-        x: Math.round(x + l),
-        y: Math.round(y + t),
-        width: Math.round(width - l - r),
-        height: Math.round(height - t - b),
-    };
-};
-
-/**
- * Green-button popover built from the REAL Tiling Shell layouts: a frosted-glass bar of layout
- * thumbnails (grey rounded tiles, 8px-rounded cells); hovering a tile lights it up, clicking
- * (or releasing a press-and-hold over it) tiles the window into exactly that tile of that layout.
- * The window title sits underneath. Same modal catcher / Escape / click-outside / hover-leave
- * behaviour as TilePopover; a click on the green dot itself toggles full screen (Alt = zoom).
- */
-class TilingShellPopover {
-    constructor({anchor, w, openedBy, layouts, onPickTile, onEditor, onAnchorClick, onAnchorAltClick, onClosed}) {
-        this._anchor = anchor;
-        this._openedBy = openedBy;
-        this._onClosed = onClosed;
-        this._onAnchorClick = onAnchorClick;
-        this._onAnchorAltClick = onAnchorAltClick;
-        this._onPickTile = onPickTile;
-        this._onEditor = onEditor;
-        this._leaveId = 0;
-        this._grab = null;
-        this._closed = false;
-        this._cells = [];
-        this._armRelease = openedBy === 'press';
-
-        const dark = prefersDark();
-        const fg = dark ? '255, 255, 255' : '0, 0, 0';
-        const sf = uiScale();
-
-        const [stageW, stageH] = global.stage.get_size();
-        this._catcher = new St.Widget({reactive: true, x: 0, y: 0, width: stageW, height: stageH});
-        this._panel = new St.BoxLayout({
-            orientation: Clutter.Orientation.VERTICAL,
-            reactive: true,
-            style: `${popoverGlassStyle(dark)} spacing: 6px;`,
-        });
-        this._catcher.add_child(this._panel);
-
-        const tileStyle = st => {
-            let bg;
-            if (st.pressed)
-                bg = ACCENT_PRESSED;
-            else if (st.hover)
-                bg = dark ? 'rgba(255, 255, 255, 0.92)' : ACCENT;
-            else
-                bg = dark ? 'rgba(255, 255, 255, 0.26)' : 'rgba(0, 0, 0, 0.20)';
-            return `background-color: ${bg}; border-radius: 4px; padding: 0; margin: 0; border: none;`;
-        };
-        const cellStyle = hover =>
-            'padding: 5px; border-radius: 8px; ' +
-            `background-color: rgba(${fg}, ${hover ? (dark ? 0.16 : 0.10) : (dark ? 0.07 : 0.05)});`;
-
-        const W = TS_THUMB_W, H = TS_THUMB_H, g = TS_TILE_GAP / 2, eps = 0.002;
-        const makeLayoutCell = (layout, li) => {
-            const cell = new St.Bin({reactive: true, track_hover: true, style: cellStyle(false)});
-            const canvas = new St.Widget({x_expand: false, y_expand: false});
-            canvas.set_size(W * sf, H * sf);
-            cell.set_child(canvas);
-            cell.connect('notify::hover', () => {
-                if (alive(cell))
-                    cell.set_style(cellStyle(cell.hover));
-            });
-            layout.tiles.forEach((tile, ti) => {
-                const x0 = tile.x * W + (tile.x > eps ? g : 0);
-                const y0 = tile.y * H + (tile.y > eps ? g : 0);
-                const x1 = (tile.x + tile.width) * W - (tile.x + tile.width < 1 - eps ? g : 0);
-                const y1 = (tile.y + tile.height) * H - (tile.y + tile.height < 1 - eps ? g : 0);
-                const st = {hover: false, pressed: false};
-                const btn = new St.Button({reactive: true, track_hover: true, can_focus: false, style: tileStyle(st)});
-                btn.set_position(Math.round(x0 * sf), Math.round(y0 * sf));
-                btn.set_size(Math.max(2, Math.round((x1 - x0) * sf)), Math.max(2, Math.round((y1 - y0) * sf)));
-                const refresh = () => {
-                    if (alive(btn))
-                        btn.set_style(tileStyle(st));
-                };
-                const name = `${li + 1}/${ti + 1}`;
-                btn.connect('notify::hover', () => {
-                    st.hover = btn.hover;
-                    if (!st.hover)
-                        st.pressed = false;
-                    refresh();
-                    if (st.hover)
-                        plog(`popover enter tile ${name}`);
-                    if (alive(this._hint))
-                        this._hint.text = st.hover
-                            ? `Bố cục ${li + 1} · ô ${ti + 1}/${layout.tiles.length}`
-                            : this._defaultHint;
-                });
-                // Presses / releases: installPopoverInput (capture phase + hit-test), not 'clicked'.
-                const setPressed = on => {
-                    st.pressed = on;
-                    refresh();
-                };
-                canvas.add_child(btn);
-                this._cells.push({li, ti, btn, name, setPressed});
-            });
-            return cell;
-        };
-
-        const makeEditorCell = () => {
-            const st = {hover: false, pressed: false, dark};
-            const btn = new St.Button({reactive: true, track_hover: true, can_focus: false, style: cellStyle(false)});
-            const area = new St.DrawingArea({x_expand: false, y_expand: false});
-            area.set_size(THUMB_W * sf, H * sf);
-            area.connect('repaint', a => {
-                const cr = a.get_context();
-                try {
-                    fitContext(a, cr, THUMB_W, THUMB_H);
-                    drawEditorThumb(cr, st);
-                } finally {
-                    cr.$dispose();
-                }
-            });
-            btn.set_child(area);
-            btn.connect('notify::hover', () => {
-                st.hover = btn.hover;
-                if (!alive(btn))
-                    return;
-                btn.set_style(cellStyle(st.hover));
-                area.queue_repaint();
-                if (st.hover)
-                    plog('popover enter tile editor');
-                if (alive(this._hint))
-                    this._hint.text = st.hover ? 'Sửa bố cục (Tiling Shell)' : this._defaultHint;
-            });
-            const setPressed = on => {
-                st.pressed = on;
-                if (alive(area))
-                    area.queue_repaint();
-            };
-            this._cells.push({editor: true, btn, name: 'editor', setPressed});
-            return btn;
-        };
-
-        let row = null;
-        const items = layouts.map((lay, li) => () => makeLayoutCell(lay, li));
-        if (onEditor)
-            items.push(makeEditorCell);
-        items.forEach((make, i) => {
-            if (i % TS_PER_ROW === 0) {
-                row = new St.BoxLayout({style: 'spacing: 8px;', x_align: Clutter.ActorAlign.CENTER});
-                this._panel.add_child(row);
-            }
-            row.add_child(make());
-        });
-
-        // Under the layouts: only the Typhon logo (no window title, no hint text).
-        this._panel.add_child(new St.Widget({
-            height: 1,
-            x_expand: true,
-            style: `background-color: rgba(${fg}, ${dark ? 0.14 : 0.10}); margin: 2px 2px 0 2px;`,
-        }));
-        this._panel.add_child(new St.Label({
-            text: 'Typhon Linux',
-            x_align: Clutter.ActorAlign.CENTER,
-            style: `font-size: 12px; font-weight: 600; color: rgba(${fg}, 0.88);`,
-        }));
-        this._defaultHint = '';
-        this._hint = new St.Label({text: '', visible: false});
-        this._panel.add_child(this._hint);
-
-        // Every press / release: capture phase on the catcher + hit-test (see installPopoverInput).
-        installPopoverInput(this);
-        this._catcher.connect('key-press-event', (_a, event) => {
-            if (event.get_key_symbol() === Clutter.KEY_Escape) {
-                this.close('escape');
-                return Clutter.EVENT_STOP;
-            }
-            return Clutter.EVENT_PROPAGATE;
-        });
-        this._catcher.connect('motion-event', () => {
-            if (this._openedBy !== 'hover')
-                return Clutter.EVENT_PROPAGATE;
-            const near = this._pointerIn(this._panel, 18) || this._pointerIn(this._anchor, 8) ||
-                this._pointerInGap();
-            if (near) {
-                this._cancelLeave();
-            } else if (!this._leaveId) {
-                this._leaveId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 320, () => {
-                    this._leaveId = 0;
-                    this.close('hover-leave');
-                    return GLib.SOURCE_REMOVE;
-                });
-            }
-            return Clutter.EVENT_PROPAGATE;
-        });
-
-        Main.layoutManager.uiGroup.add_child(this._catcher);
-        Main.layoutManager.uiGroup.set_child_above_sibling(this._catcher, null);
-        // keep the title from widening the bar beyond the layouts row
-        try {
-            const [, rowW] = this._panel.get_first_child()?.get_preferred_width(-1) ?? [0, 0];
-            if (rowW > 0) {
-                title.set_style(`${title.get_style()} max-width: ${Math.round(rowW / sf)}px;`);
-                this._hint.set_style(`${this._hint.get_style()} max-width: ${Math.round(rowW / sf)}px;`);
-            }
-        } catch (_e) {}
-        try {
-            TilePopover.prototype._place.call(this, w);
-        } catch (e) {
-            // never leave a full-stage reactive catcher behind: it would eat every click
-            this._onClosed = null;
-            this.close('place-failed');
-            throw e;
-        }
-
-        try {
-            this._grab = Main.pushModal(this._catcher, {actionMode: Shell.ActionMode.POPUP});
-        } catch (e) {
-            console.warn(`typhon-window-controls tilingshell popover grab: ${e.message}`);
-            this._grab = null;
-        }
-        this._catcher.grab_key_focus();
-        plog(`popover open kind=tilingshell by=${openedBy} layouts=${layouts.length} cells=${this._cells.length} ` +
-            `grab=${Boolean(this._grab)} panel=${this._panel.x},${this._panel.y}`);
-
-        this._panel.opacity = 0;
-        this._panel.translation_y = -4;
-        this._panel.ease({opacity: 255, translation_y: 0, duration: 140, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
-    }
-
-    _activate(pick) {
-        if (this._closed)
-            return;
-        this.close(pick.editor ? 'pick=editor' : `pick=${pick.li + 1}/${pick.ti + 1}`);
-        if (pick.editor)
-            this._onEditor?.();
-        else
-            this._onPickTile?.(pick.li, pick.ti);
-    }
-
-    _activateCell(cell) {
-        this._activate(cell);
-    }
-
-    releaseAt(sx, sy, src = 'external') {
-        return popoverReleaseAt(this, sx, sy, src);
-    }
-
-    _pointerInGap() {
-        return TilePopover.prototype._pointerInGap.call(this);
-    }
-
-    _pointerIn(actor, margin) {
-        return TilePopover.prototype._pointerIn.call(this, actor, margin);
-    }
-
-    _cancelLeave() {
-        TilePopover.prototype._cancelLeave.call(this);
-    }
-
-    close(reason = 'api') {
-        TilePopover.prototype.close.call(this, reason);
     }
 
     destroy() {
@@ -2939,87 +2501,81 @@ export class MacOSWindowControls {
         return global.display.get_monitor_geometry(mi);
     }
 
-    /**
-     * Every popover option ends up here (except 'fullscreen' -> _toggleFullscreen).
-     * Uses Meta.Window.move_resize_frame(true, x, y, w, h) inside the monitor work area.
-     */
-    _tile(w, layout) {
+    /** Displays the window can be sent to, by the name shown in the menu. */
+    _otherDisplays(w) {
+        const here = w.get_monitor();
+        const others = Main.layoutManager.monitors.filter(m => m.index !== here);
+        return others.map(({index}) => ({
+            index,
+            name: others.length > 1 ? `màn hình ${index + 1}`
+                : index === Main.layoutManager.primaryIndex ? 'màn hình chính' : 'màn hình ngoài',
+        }));
+    }
+
+    /** Menu option `id` for window `w`. Tiles are fractions of the work area (screen minus the top bar and dock). */
+    _tile(w, id) {
         try {
-            if (layout === 'fill') {
+            if (id.startsWith('display-')) {
+                const target = Number(id.slice('display-'.length));
+                w.move_to_monitor(target);
+                this._later(300, () => this._logAction(id, this._entries.has(w) && w.get_monitor() === target));
+                return;
+            }
+            const wa = this._workArea(w);
+            if (id === 'fill') {
                 if (w.fullscreen)
                     w.unmake_fullscreen();
-                const wa = this._workArea(w);
                 if (w.can_maximize?.() !== false) {
                     callMaxFn(w, 'maximize');
-                    this._verifyTile(w, layout, wa, () => isMaximized(w));
+                    this._verifyTile(w, id, wa, () => isMaximized(w));
                 } else {
-                    this._applyFrame(w, layout, wa, false);
+                    this._applyFrame(w, id, wa, false);
                 }
                 return;
             }
-
-            const wa = this._workArea(w);
-            const cur = w.get_frame_rect();
-            const wasState = Boolean(w.fullscreen) || isPartlyMaximized(w);
-            const halfW = Math.floor(wa.width / 2);
-            const halfH = Math.floor(wa.height / 2);
-            let x = wa.x, y = wa.y, width = wa.width, height = wa.height;
-            switch (layout) {
-            case 'left':
-                width = halfW;
-                break;
-            case 'right':
-                x = wa.x + halfW;
-                width = wa.width - halfW;
-                break;
-            case 'top':
-                height = halfH;
-                break;
-            case 'bottom':
-                y = wa.y + halfH;
-                height = wa.height - halfH;
-                break;
-            case 'top-left':
-                width = halfW;
-                height = halfH;
-                break;
-            case 'top-right':
-                x = wa.x + halfW;
-                width = wa.width - halfW;
-                height = halfH;
-                break;
-            case 'bottom-left':
-                y = wa.y + halfH;
-                width = halfW;
-                height = wa.height - halfH;
-                break;
-            case 'bottom-right':
-                x = wa.x + halfW;
-                y = wa.y + halfH;
-                width = wa.width - halfW;
-                height = wa.height - halfH;
-                break;
-            case 'center':
-                // macOS "Center": keep the size (shrunk to fit); from fullscreen/maximized
-                // use a comfortable 72% x 78% window.
-                if (wasState || !w.allows_resize?.()) {
-                    width = wasState ? Math.round(wa.width * 0.72) : Math.min(cur.width, wa.width);
-                    height = wasState ? Math.round(wa.height * 0.78) : Math.min(cur.height, wa.height);
-                } else {
-                    width = Math.min(cur.width, wa.width);
-                    height = Math.min(cur.height, wa.height);
-                }
-                x = wa.x + Math.round((wa.width - width) / 2);
-                y = wa.y + Math.round((wa.height - height) / 2);
-                break;
-            default:
-                this._logAction(layout, false, 'err=unknown-layout');
+            const regions = TILE_REGIONS.get(id);
+            if (!regions) {
+                this._logAction(id, false, 'err=unknown-layout');
                 return;
             }
-            this._applyFrame(w, layout, {x, y, width, height}, true);
+            const windows = [w, ...this._recentWindows(w)].slice(0, regions.length);
+            windows.forEach((win, i) => {
+                const [fx, fy, fw, fh] = regions[i];
+                const x = wa.x + Math.floor(wa.width * fx);
+                const y = wa.y + Math.floor(wa.height * fy);
+                const rect = {
+                    x, y,
+                    width: wa.x + Math.floor(wa.width * (fx + fw)) - x,
+                    height: wa.y + Math.floor(wa.height * (fy + fh)) - y,
+                };
+                this._applyFrame(win, i ? `${id}/${i + 1}` : id, rect, true);
+                if (i)
+                    win.raise();
+            });
+            w.raise();
         } catch (e) {
-            this._logAction(layout, false, `err=${e.message}`);
+            this._logAction(id, false, `err=${e.message}`);
         }
+    }
+
+    /** Other windows on the same display and workspace that can be tiled, most recently used first. */
+    _recentWindows(w) {
+        const monitor = w.get_monitor();
+        return global.display.get_tab_list(Meta.TabList.NORMAL, w.get_workspace())
+            .filter(o => o !== w && !o.minimized && o.get_monitor() === monitor &&
+                o.allows_resize?.() !== false && this._entries.has(o));
+    }
+
+    /** The menu's Full Screen: the real thing, bar hidden (the green button itself only fills the screen). */
+    _setFullscreen(w, on) {
+        if (on)
+            w.make_fullscreen();
+        else
+            w.unmake_fullscreen();
+        this._later(400, () => {
+            if (this._entries.has(w))
+                this._logAction('fullscreen', Boolean(w.fullscreen) === on);
+        });
     }
 
     _applyFrame(w, layout, rect, prepare, extraNote = '') {
@@ -3042,6 +2598,18 @@ export class MacOSWindowControls {
         // restore can land after our request and put the old size back. Re-apply once.
         if (changed)
             this._later(140, apply);
+        // An app with a minimum size larger than the tile (Zalo, Calculator) refuses it and stays where it was:
+        // put it at the tile's corner, pushed back inside the work area.
+        this._later(320, () => {
+            if (!this._entries.has(w))
+                return;
+            const f = w.get_frame_rect();
+            if (f.width <= width + 4 && f.height <= height + 4)
+                return;
+            const wa = this._workArea(w);
+            w.move_frame(true, Math.max(wa.x, Math.min(x, wa.x + wa.width - f.width)),
+                Math.max(wa.y, Math.min(y, wa.y + wa.height - f.height)));
+        });
         const note = [extraNote, resizable ? '' : 'not-resizable(move-only)'].filter(Boolean).join(' ');
         this._verifyTile(w, layout, {x, y, width, height}, null, note);
     }
@@ -3060,94 +2628,6 @@ export class MacOSWindowControls {
             this._logAction(layout, Boolean(ok),
                 `want=${rect.x},${rect.y} ${rect.width}x${rect.height} got=${f.x},${f.y} ${f.width}x${f.height}${note ? ` ${note}` : ''}`);
         });
-    }
-
-    /**
-     * Put `w` into tile `ti` of the real Tiling Shell layout `li`.
-     * 1) leave full screen (Tiling Shell itself only handles maximized windows),
-     * 2) TilingManager.onTileFromWindowMenu(tile, w) of the window's monitor: eases the window and
-     *    marks it tiled (w.assignedTile) - exactly what Tiling Shell's own window menu does,
-     * 3) if Tiling Shell did not take it (no manager / no tiling layout for this workspace):
-     *    move_resize_frame to the identical rect (work area + inner/outer gaps).
-     * Logs: typhon-window-controls: tile action=<layout>/<tile> ok=<bool> ...
-     */
-    _tileTilingShell(w, ts, li, ti) {
-        const layout = ts?.layouts?.[li];
-        const src = layout?.tiles?.[ti];
-        const name = `${layout?.id ?? `layout${li}`}/${ti}`;
-        if (!src) {
-            this._logAction(name, false, 'err=no-such-tile');
-            return;
-        }
-        const tile = {x: src.x, y: src.y, width: src.width, height: src.height, groups: src.groups ?? []};
-        log(`typhon-window-controls: tile request action=${name} pick=${li + 1}/${ti + 1} ` +
-            `tile=${tile.x},${tile.y},${tile.width}x${tile.height} fullscreen=${Boolean(w.fullscreen)}`);
-        let wasFull = false;
-        try {
-            wasFull = Boolean(w.fullscreen);
-            if (wasFull)
-                w.unmake_fullscreen();
-        } catch (e) {
-            this._logAction(name, false, `err=${e.message}`);
-            return;
-        }
-        const run = () => {
-            if (!this._entries.has(w)) {
-                this._logAction(name, false, 'err=window-untracked');
-                return;
-            }
-            try {
-                const want = tilingShellRect(tile, this._workArea(w), ts.innerGaps, ts.outerGaps);
-                let handled = false;
-                let why = '';
-                try {
-                    const mgr = tilingShellExt()?.stateObj?._tilingManagers?.[w.get_monitor()];
-                    if (mgr && typeof mgr.onTileFromWindowMenu === 'function') {
-                        const before = w.assignedTile;
-                        mgr.onTileFromWindowMenu(tile, w);
-                        handled = Boolean(w.assignedTile) && w.assignedTile !== before;
-                        if (!handled)
-                            why = 'tilingshell-ignored';
-                    } else {
-                        why = 'no-tiling-manager';
-                    }
-                } catch (e) {
-                    why = `tilingshell-err=${e.message}`;
-                }
-                if (handled)
-                    this._verifyTile(w, name, want, null, 'via=tilingshell');
-                else
-                    this._applyFrame(w, name, want, true, `via=fallback(${why})`);
-            } catch (e) {
-                this._logAction(name, false, `err=${e.message}`);
-            }
-        };
-        if (wasFull)
-            this._later(160, run); // leaving full screen is async on Wayland
-        else
-            run();
-    }
-
-    _openTilingLayoutEditor() {
-        try {
-            Gio.DBus.session.call(
-                'org.gnome.Shell',
-                '/org/gnome/Shell/Extensions/TilingShell',
-                'org.gnome.Shell.Extensions.TilingShell',
-                'openLayoutEditor',
-                null, null, Gio.DBusCallFlags.NONE, -1, null,
-                (conn, res) => {
-                    try {
-                        conn.call_finish(res);
-                        this._logAction('editor', true);
-                    } catch (e) {
-                        this._logAction('editor', false, `err=${e.message}`);
-                    }
-                }
-            );
-        } catch (e) {
-            this._logAction('editor', false, `err=${e.message}`);
-        }
     }
 
     _openMenu(entry, openedBy = 'press') {
@@ -3172,50 +2652,20 @@ export class MacOSWindowControls {
             this._refreshVisuals(entry);
         };
 
-        // Preferred: the REAL Tiling Shell layouts. Fallback: the built-in picture popover.
-        let ts = null;
-        try {
-            ts = readTilingShell();
-        } catch (e) {
-            console.warn(`typhon-window-controls tilingshell read: ${e.message}`);
-            ts = null;
-        }
-        if (ts) {
-            try {
-                pop = new TilingShellPopover({
-                    anchor: lights.maximize.btn,
-                    w,
-                    openedBy,
-                    layouts: ts.layouts,
-                    onPickTile: (li, ti) => this._tileTilingShell(w, ts, li, ti),
-                    onEditor: () => this._openTilingLayoutEditor(),
-                    onAnchorClick: () => this._toggleFullscreen(w),
-                    onAnchorAltClick: () => this._toggleMaximize(w),
-                    onClosed,
-                });
-            } catch (e) {
-                console.warn(`typhon-window-controls tilingshell popover: ${e.message}`);
-                try { pop?.destroy(); } catch (_e) {}
-                pop = null;
-            }
-        }
-        if (!pop) {
-            pop = new TilePopover({
-                anchor: lights.maximize.btn,
-                w,
-                openedBy,
-                showEditor: Boolean(tilingShellExt()),
-                onPick: id => {
-                    if (id === 'fullscreen')
-                        this._toggleFullscreen(w, 'fullscreen');
-                    else
-                        this._tile(w, id);
-                },
-                onEditor: () => this._openTilingLayoutEditor(),
-                onAnchorClick: () => this._toggleFullscreen(w),
-                onClosed,
-            });
-        }
+        pop = new TilePopover({
+            anchor: lights.maximize.btn,
+            w,
+            openedBy,
+            displays: this._otherDisplays(w),
+            onPick: id => {
+                if (id === 'fullscreen')
+                    this._setFullscreen(w, !w.fullscreen);
+                else
+                    this._tile(w, id);
+            },
+            onAnchorClick: () => this._toggleFullscreen(w),
+            onClosed,
+        });
         entry.menu = pop;
         this._refreshVisuals(entry);
     }

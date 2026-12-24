@@ -11,7 +11,8 @@ const STATE: &str = "/run/typhon-powerd/saved";
 
 /// Knobs with one fixed file each. A file the kernel does not have is skipped.
 const KNOBS: [(&str, &str); 3] = [
-    ("sys/module/pcie_aspm/parameters/policy", "powersave"),
+    // powersupersave adds the L1 substates (L1.1/L1.2): plain "powersave" stops at L1.
+    ("sys/module/pcie_aspm/parameters/policy", "powersupersave"),
     ("proc/sys/kernel/nmi_watchdog", "0"),
     ("proc/sys/vm/dirty_writeback_centisecs", "1500"),
 ];
@@ -175,7 +176,7 @@ mod tests {
             fs::write(path, text).unwrap();
         }
         apply(&root, &state);
-        assert_eq!(fs::read_to_string(&aspm).unwrap(), "powersave");
+        assert_eq!(fs::read_to_string(&aspm).unwrap(), "powersupersave");
         assert_eq!(fs::read_to_string(&pci).unwrap(), "auto");
         apply(&root, &state); // a second battery signal must keep the first saved values
         restore(&state);

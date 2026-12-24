@@ -31,6 +31,16 @@ const EXT_TO_APP = {
   '.rtf': 'word',
   '.odt': 'word',
   '.txt': 'word',
+  '.docm': 'word',
+  '.dotx': 'word',
+  '.dotm': 'word',
+  '.xlsm': 'excel',
+  '.xltx': 'excel',
+  '.xltm': 'excel',
+  '.pptm': 'powerpoint',
+  '.ppsx': 'powerpoint',
+  '.ppsm': 'powerpoint',
+  '.potx': 'powerpoint',
   '.xls': 'excel',
   '.xlsx': 'excel',
   '.csv': 'excel',
@@ -67,7 +77,7 @@ function getAppKeyFromArgv(argv = process.argv, fallback = 'word') {
 function getFileArgsFromArgv(argv = process.argv, cwd = process.cwd()) {
   const out = [];
   for (const a of argv.slice(1)) {
-    if (!a || a.startsWith('-') || a.endsWith('.js') || a.includes('=')) continue;
+    if (!a || a.startsWith('-') || a === __dirname || path.basename(a) === 'main.js') continue;
     let p = a;
     try {
       if (a.startsWith('file://')) p = fileURLToPath(a);
@@ -291,9 +301,10 @@ if (!gotSingleInstanceLock) {
       }
     });
 
-    win.on('closed', () => {
-      windowStates.delete(win.webContents.id);
-    });
+    // webContents is already destroyed in 'closed': reading its id there threw
+    // "Object has been destroyed" and showed an Error dialog on every close.
+    const wcId = win.webContents.id;
+    win.on('closed', () => windowStates.delete(wcId));
 
     return win;
   }
@@ -326,7 +337,7 @@ if (!gotSingleInstanceLock) {
       title: 'Mở tệp Office cục bộ',
       properties: ['openFile', 'multiSelections'],
       filters: [
-        { name: 'Tài liệu Office', extensions: ['docx', 'doc', 'xlsx', 'xls', 'csv', 'tsv', 'pptx', 'ppt', 'odt', 'ods', 'odp', 'rtf', 'txt'] },
+        { name: 'Tài liệu Office', extensions: Object.keys(EXT_TO_APP).map(e => e.slice(1)) },
         { name: 'Tất cả tệp', extensions: ['*'] },
       ],
     });
@@ -362,7 +373,7 @@ if (!gotSingleInstanceLock) {
       title: 'Mở tệp Office cục bộ',
       properties: ['openFile', 'multiSelections'],
       filters: [
-        { name: 'Tài liệu Office', extensions: ['docx', 'doc', 'xlsx', 'xls', 'csv', 'tsv', 'pptx', 'ppt', 'odt', 'ods', 'odp', 'rtf', 'txt'] },
+        { name: 'Tài liệu Office', extensions: Object.keys(EXT_TO_APP).map(e => e.slice(1)) },
         { name: 'Tất cả tệp', extensions: ['*'] },
       ],
     });

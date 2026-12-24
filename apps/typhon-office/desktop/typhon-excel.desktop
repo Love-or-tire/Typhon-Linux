@@ -7,5 +7,5 @@ Terminal=false
 StartupNotify=false
 Type=Application
 Categories=Office;Spreadsheet;
-MimeType=application/vnd.ms-excel;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;text/csv;application/csv;text/tab-separated-values;application/vnd.oasis.opendocument.spreadsheet;
+MimeType=application/vnd.ms-excel;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;text/csv;application/csv;text/tab-separated-values;application/vnd.oasis.opendocument.spreadsheet;application/vnd.openxmlformats-officedocument.spreadsheetml.template;application/vnd.ms-excel.sheet.macroEnabled.12;application/vnd.ms-excel.template.macroEnabled.12;
 StartupWMClass=typhon-excel

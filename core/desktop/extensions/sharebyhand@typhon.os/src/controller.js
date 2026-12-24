@@ -16,6 +16,7 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 
 import {namesProject} from './actionRules.js';
 import * as Alerts from './alerts.js';
+import {ExternalDisplays} from './displays.js';
 import {FingerprintMonitor, lockSuccessAlert, readRecentAuthEvent} from './fingerprint.js';
 import {AppUsage} from './appUsage.js';
 import {paletteFor} from './bot.js';
@@ -421,6 +422,11 @@ export class Controller {
         this._syncUsage();
         this._syncEventAlerts();
         this._syncPages();
+        this._displays = new ExternalDisplays();
+        this._displays.connect('alert', (_displays, alert) => {
+            if (!this._destroying)
+                this._post(alert);
+        });
         this._fingerprint = new FingerprintMonitor();
         this._fingerprint.connect('alert', (_fp, alert) => {
             if (!this._destroying)
@@ -3600,6 +3606,7 @@ export class Controller {
         this._setWorkspaceSwipeBlocked(false);
         Main.layoutManager.disconnect(this._monitorsChanged);
         this._releaseScanout();
+        this._displays?.destroy();
         this._fingerprint?.destroy();
         this._osd.destroy();
         this._keyboard.destroy();

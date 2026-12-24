@@ -674,13 +674,16 @@ def parse_file(path):
         "sizeBytes": stat.st_size,
     }
     try:
-        if ext == ".docx":
+        if ext in (".docx", ".docm", ".dotx", ".dotm"):
             res = parse_docx(path)
-        elif ext == ".xlsx":
+        elif ext in (".xlsx", ".xlsm", ".xltx", ".xltm"):
             res = parse_xlsx(path)
+            # Saving writes a plain .xlsx: it would drop the macros or turn a template into a workbook.
+            if ext != ".xlsx" and isinstance(res, dict):
+                res["editable"] = False
         elif ext in (".csv", ".tsv"):
             res = parse_csv(path)
-        elif ext == ".pptx":
+        elif ext in (".pptx", ".pptm", ".ppsx", ".ppsm", ".potx"):
             res = parse_pptx(path)
         elif ext in (".odt", ".ods", ".odp"):
             res = parse_odf(path, ext)

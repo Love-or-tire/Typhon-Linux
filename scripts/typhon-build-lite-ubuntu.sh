@@ -173,19 +173,15 @@ mkdir -p "$R/etc/systemd/system/multi-user.target.wants" "$R/etc/systemd/system/
 ln -sf /etc/systemd/system/typhon-boot-repair.service "$R/etc/systemd/system/multi-user.target.wants/typhon-boot-repair.service"
 ln -sf /etc/systemd/system/typhon-boot-repair.service "$R/etc/systemd/system/typhon-boot-repair.target.wants/typhon-boot-repair.service"
 
-# macOS-grade kernel power saving, PipeWire Studio Audio & Rust macos-power-daemon (user service)
+# macOS-grade kernel power saving, PipeWire Studio Audio
 POWER=$REPO_DIR/core/system/power
 install -Dm644 "$POWER/99-typhon-powersave.conf" "$R/etc/sysctl.d/99-typhon-powersave.conf"
 install -Dm644 "$POWER/typhon-power.conf" "$R/etc/modprobe.d/typhon-power.conf"
 install -Dm644 "$POWER/80-typhon-power.rules" "$R/etc/udev/rules.d/80-typhon-power.rules"
 install -Dm644 "$REPO_DIR/core/system/audio/51-typhon-speaker-boost.conf" "$R/etc/wireplumber/wireplumber.conf.d/51-typhon-speaker-boost.conf"
-RUST_POWERD=$REPO_DIR/core/rust/target/release/macos-power-daemon
-if [[ -x "$RUST_POWERD" ]]; then
-    install -Dm755 "$RUST_POWERD" "$R/usr/local/bin/macos-power-daemon"
-    install -Dm644 "$POWER/macos-power-daemon.service" "$R/etc/systemd/user/macos-power-daemon.service"
-    mkdir -p "$R/etc/systemd/user/default.target.wants"
-    ln -sf ../macos-power-daemon.service "$R/etc/systemd/user/default.target.wants/macos-power-daemon.service"
-fi
+# typhon-powerd (in the desktop tarball) is the only power daemon: macos-power-daemon is its older copy and
+# the two undid each other's process placement.
+rm -f "$R/etc/systemd/user/default.target.wants/macos-power-daemon.service"
 
 # Diagnostic & error telemetry (enabled by default out of the box; user can toggle off anytime in Help/Settings)
 TYHELP=$REPO_DIR/core/build/tyhelp

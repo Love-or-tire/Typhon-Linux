@@ -124,6 +124,7 @@ Icon=/opt/typhon-office/icons/$id.svg
 Terminal=false
 Type=Application
 Categories=Office;
+$(grep '^MimeType=' "/opt/typhon-office/desktop/typhon-$id.desktop")
 StartupWMClass=typhon-$id
 EOF
         done

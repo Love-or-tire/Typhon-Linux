@@ -7,5 +7,5 @@ Terminal=false
 StartupNotify=false
 Type=Application
 Categories=Office;WordProcessor;
-MimeType=application/msword;application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/rtf;text/rtf;application/vnd.oasis.opendocument.text;
+MimeType=application/msword;application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/rtf;text/rtf;application/vnd.oasis.opendocument.text;application/vnd.openxmlformats-officedocument.wordprocessingml.template;application/vnd.ms-word.document.macroEnabled.12;application/vnd.ms-word.template.macroEnabled.12;
 StartupWMClass=typhon-word

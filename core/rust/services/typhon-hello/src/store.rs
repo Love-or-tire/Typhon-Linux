@@ -43,8 +43,30 @@ pub struct Store {
     data: Mutex<StoreData>,
 }
 
+/// The key in a private file: for the self-test, which must not depend on a TPM.
+pub fn file_master(dir: &Path) -> Result<[u8; 32], String> {
+    let path = dir.join("master.key");
+    if !path.exists() {
+        let mut key = [0u8; 32];
+        OsRng.fill_bytes(&mut key);
+        atomic_write_0600(&path, &key)?;
+    }
+    fs::read(&path)
+        .map_err(|e| format!("read {}: {e}", path.display()))?
+        .try_into()
+        .map_err(|_| format!("invalid master.key length in {}", path.display()))
+}
+
 impl Store {
     pub fn open(dir: impl AsRef<Path>) -> Result<Self, String> {
+        Self::open_with(dir, file_master)
+    }
+
+    /// `load_master` gives the key that wraps every credential, from the (already private) directory.
+    pub fn open_with(
+        dir: impl AsRef<Path>,
+        load_master: impl FnOnce(&Path) -> Result<[u8; 32], String>,
+    ) -> Result<Self, String> {
         let dir = dir.as_ref();
         if !dir.exists() {
             fs::DirBuilder::new()
@@ -55,17 +77,7 @@ impl Store {
         }
         let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700));
 
-        let key_path = dir.join("master.key");
-        if !key_path.exists() {
-            let mut key = [0u8; 32];
-            OsRng.fill_bytes(&mut key);
-            atomic_write_0600(&key_path, &key)?;
-        }
-        let raw_key =
-            fs::read(&key_path).map_err(|e| format!("read {}: {e}", key_path.display()))?;
-        let master: [u8; 32] = raw_key
-            .try_into()
-            .map_err(|_| format!("invalid master.key length in {}", key_path.display()))?;
+        let master = load_master(dir)?;
 
         let store_path = dir.join("store.json");
         let legacy_keys_path = dir.join("keys.json");

@@ -25,6 +25,9 @@ pub const ERR_USER_ACTION_TIMEOUT: u8 = 0x2F;
 pub const ERR_NOT_ALLOWED: u8 = 0x30;
 pub const ERR_PIN_NOT_SET: u8 = 0x35;
 
+const FLAG_UP: u8 = 0x01;
+const FLAG_UV: u8 = 0x04;
+
 pub type VerifyFn = dyn Fn(&AtomicBool, &dyn Fn()) -> bool + Send + Sync;
 
 #[derive(Debug, Clone)]
@@ -41,6 +44,7 @@ struct PendingState {
     creds: VecDeque<ResolvedCred>,
     rp_hash: [u8; 32],
     client_hash: Vec<u8>,
+    flags: u8,
 }
 
 pub fn aaguid() -> [u8; 16] {
@@ -313,6 +317,7 @@ impl Authenticator {
         client_hash: &[u8],
         rp_hash: &[u8; 32],
         with_user: bool,
+        flags: u8,
         count: Option<usize>,
     ) -> Result<Cbor, u8> {
         let signing_key =
@@ -321,7 +326,7 @@ impl Authenticator {
 
         let mut auth_data = Vec::with_capacity(37);
         auth_data.extend_from_slice(rp_hash);
-        auth_data.push(0x01 | 0x04); // UP | UV
+        auth_data.push(flags);
         auth_data.extend_from_slice(&counter.to_be_bytes());
 
         let mut signed_payload = Vec::with_capacity(auth_data.len() + client_hash.len());
@@ -434,7 +439,20 @@ impl Authenticator {
             return Err(ERR_NO_CREDENTIALS);
         }
 
-        self.require_user(cancel, keepalive)?;
+        // up: false is the browser asking silently whether this key knows the site: no finger, and the flags say so.
+        // A request that also wants user verification still gets the full check.
+        let option = |name: &str| {
+            req.get_int(5)
+                .and_then(|opts| opts.get_str(name))
+                .and_then(|v| v.as_bool())
+        };
+        let silent = option("up") == Some(false) && option("uv") != Some(true);
+        let flags = if silent {
+            0
+        } else {
+            self.require_user(cancel, keepalive)?;
+            FLAG_UP | FLAG_UV
+        };
 
         let total = found.len();
         let mut iter = found.into_iter();
@@ -446,19 +464,20 @@ impl Authenticator {
             pending.creds = rest;
             pending.rp_hash = rp_hash;
             pending.client_hash = client_hash.to_vec();
+            pending.flags = flags;
         }
 
         let count = if total > 1 { Some(total) } else { None };
-        self.build_assertion(&first, client_hash, &rp_hash, !has_allow_list, count)
+        self.build_assertion(&first, client_hash, &rp_hash, !has_allow_list && !silent, flags, count)
     }
 
     fn get_next_assertion(&self) -> Result<Cbor, u8> {
-        let (cred, rp_hash, client_hash) = {
+        let (cred, rp_hash, client_hash, flags) = {
             let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
             let cred = pending.creds.pop_front().ok_or(ERR_NOT_ALLOWED)?;
-            (cred, pending.rp_hash, pending.client_hash.clone())
+            (cred, pending.rp_hash, pending.client_hash.clone(), pending.flags)
         };
-        self.build_assertion(&cred, &client_hash, &rp_hash, true, None)
+        self.build_assertion(&cred, &client_hash, &rp_hash, flags != 0, flags, None)
     }
 }
 
