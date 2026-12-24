@@ -7,6 +7,7 @@ Conflicts=mac-power-optimizer.service power-guard.service macos-power-daemon.ser
 
 [Service]
 ExecStart=/usr/libexec/typhon/typhon-powerd
+ExecStopPost=/usr/libexec/typhon/typhon-powerd --restore
 Restart=on-failure
 
 [Install]

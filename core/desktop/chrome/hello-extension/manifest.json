@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Typhon Hello",
+  "version": "1.0.0",
+  "description": "Lets sites that only accept a passkey built into the computer use the fingerprint sensor through Typhon Hello.",
+  "minimum_chrome_version": "111",
+  "content_scripts": [
+    {
+      "matches": ["https://*/*", "http://localhost/*", "http://*.localhost/*"],
+      "js": ["platform.js"],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true,
+      "match_origin_as_fallback": true
+    }
+  ]
+}

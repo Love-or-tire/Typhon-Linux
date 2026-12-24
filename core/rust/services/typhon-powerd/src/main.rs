@@ -6,7 +6,6 @@ use async_io::Timer;
 use config::Config;
 use futures_lite::future::race;
 use futures_lite::StreamExt;
-use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::os::unix::fs::MetadataExt;
@@ -18,28 +17,12 @@ use zbus::{Connection, MatchRule, MessageStream};
 
 const DEFAULT_SLACK_NS: &[u8] = b"50000";
 const AGENT_SLACK_NS: &[u8] = b"2000000";
-const APP_NAP_SLACK_NS: &[u8] = b"5000000";
 const ULTRA_SLACK_NS: &[u8] = b"10000000";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum PinTag {
     Agent,
     AgentUltra,
-    UltraFg,
-    UltraBg,
-    App,
-    AppBat,
-    AppAc,
-}
-
-#[derive(Deserialize)]
-struct WindowInfo {
-    #[serde(default)]
-    focused: bool,
-    #[serde(default)]
-    pid: i32,
-    #[serde(default)]
-    wm_class: Option<String>,
 }
 
 fn set_power_profile(profile: &str) {
@@ -124,34 +107,86 @@ fn detect_e_cores() -> Vec<usize> {
         .unwrap_or_default()
 }
 
-fn gsettings_get(schema: &str, key: &str) -> Option<String> {
-    let out = Command::new("gsettings")
-        .args(["get", schema, key])
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
+/// "balanced" already leans to saving on battery (power-profiles-daemon asks the CPU for
+/// balance_power there), so the slow profile is only for a nearly empty battery or an idle user.
+fn target_profile(low_battery: bool, idle: bool) -> &'static str {
+    if low_battery || idle {
+        "power-saver"
+    } else {
+        "balanced"
     }
-    Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
-fn set_nice_if_lower(pid: i32, target_nice: i32) {
+fn affinity(tid: i32) -> Vec<usize> {
     unsafe {
-        *libc::__errno_location() = 0;
-        let cur = libc::getpriority(libc::PRIO_PROCESS, pid as libc::id_t);
-        if *libc::__errno_location() == 0 && cur < target_nice {
-            libc::setpriority(libc::PRIO_PROCESS, pid as libc::id_t, target_nice);
+        let mut set: libc::cpu_set_t = std::mem::zeroed();
+        if libc::sched_getaffinity(tid, std::mem::size_of::<libc::cpu_set_t>(), &mut set) != 0 {
+            return Vec::new();
+        }
+        (0..libc::CPU_SETSIZE as usize)
+            .filter(|&cpu| libc::CPU_ISSET(cpu, &set))
+            .collect()
+    }
+}
+
+/// Gives every thread of a process all CPUs back if it is held on exactly the E-cores.
+/// Threads and child processes inherit the affinity, so an app started by a pinned worker, or
+/// held by an older version of this daemon, stays slow until each of its threads is released.
+fn release_threads(pid: i32, e_cores: &[usize], all: &[usize]) -> usize {
+    let Ok(tasks) = fs::read_dir(format!("/proc/{pid}/task")) else {
+        return 0;
+    };
+    let mut released = 0;
+    for tid in tasks
+        .flatten()
+        .filter_map(|t| t.file_name().to_str()?.parse::<i32>().ok())
+    {
+        if affinity(tid) == e_cores && set_affinity(tid, all) {
+            write_timerslack(tid, DEFAULT_SLACK_NS);
+            released += 1;
         }
     }
+    released
 }
 
-fn cmdline_is_utility(pid: i32) -> bool {
-    let Ok(bytes) = fs::read(format!("/proc/{pid}/cmdline")) else {
-        return false;
+/// The kernel's online list: available_parallelism() follows this daemon's own
+/// affinity/cgroup, and CPU ids need not be contiguous.
+fn all_cpus() -> Vec<usize> {
+    fs::read_to_string("/sys/devices/system/cpu/online")
+        .map(|t| parse_cpu_list(&t))
+        .unwrap_or_default()
+}
+
+/// Pid and name of every process of this user.
+fn own_processes(uid: u32) -> Vec<(i32, String)> {
+    let Ok(entries) = fs::read_dir("/proc") else {
+        return Vec::new();
     };
-    let needle = b"--type=utility";
-    bytes.windows(needle.len()).any(|w| w == needle)
+    entries
+        .flatten()
+        .filter_map(|e| {
+            let pid = e.file_name().to_str()?.parse::<i32>().ok()?;
+            if e.metadata().ok()?.uid() != uid {
+                return None;
+            }
+            let comm = fs::read_to_string(format!("/proc/{pid}/comm")).ok()?;
+            Some((pid, comm.trim().to_string()))
+        })
+        .collect()
+}
+
+/// Run when the service stops: nothing this daemon did outlives it.
+fn restore_session() {
+    let (e_cores, all) = (detect_e_cores(), all_cpus());
+    if !e_cores.is_empty() && !all.is_empty() {
+        for (pid, _) in own_processes(unsafe { libc::geteuid() }) {
+            release_threads(pid, &e_cores, &all);
+        }
+    }
+    let current = Command::new("powerprofilesctl").arg("get").output();
+    if current.is_ok_and(|o| o.stdout.starts_with(b"power-saver")) {
+        set_power_profile("balanced");
+    }
 }
 
 struct PowerEngine {
@@ -159,12 +194,8 @@ struct PowerEngine {
     ses_bus: Connection,
     schema_vitals: String,
     config: Config,
-    total_threads: usize,
     e_cores: Vec<usize>,
     my_uid: u32,
-    // True only while the daemon itself turned animations off (low battery), so it never
-    // turns them back on for a user who disabled them in Settings.
-    animations_forced_off: bool,
 
     on_battery: bool,
     pct: f64,
@@ -177,6 +208,8 @@ struct PowerEngine {
     qos_interval_sec: u64,
     saved_kbd_brightness: Option<i32>,
     pinned_pids: HashMap<i32, PinTag>,
+    /// Other processes already checked for an inherited E-core pin.
+    checked: HashSet<i32>,
 }
 
 impl PowerEngine {
@@ -200,9 +233,6 @@ impl PowerEngine {
         .to_string_lossy()
         .into_owned();
 
-        let total_threads = std::thread::available_parallelism()
-            .map(|n| n.get())
-            .unwrap_or(12);
         let e_cores = detect_e_cores();
         let my_uid = unsafe { libc::geteuid() };
 
@@ -211,10 +241,8 @@ impl PowerEngine {
             ses_bus,
             schema_vitals,
             config: Config::load(),
-            total_threads,
             e_cores,
             my_uid,
-            animations_forced_off: false,
             on_battery: false,
             pct: 100.0,
             ultra_saver: false,
@@ -223,9 +251,10 @@ impl PowerEngine {
             idle_watch_id: 0,
             kbd_watch_id: 0,
             active_watch_id: 0,
-            qos_interval_sec: 6,
+            qos_interval_sec: 10,
             saved_kbd_brightness: None,
             pinned_pids: HashMap::new(),
+            checked: HashSet::new(),
         };
 
         engine.register_idle_watches().await;
@@ -240,36 +269,6 @@ impl PowerEngine {
             return true;
         }
         set_affinity(pid, &self.e_cores)
-    }
-
-    fn unpin(&self, pid: i32) {
-        if !self.e_cores.is_empty() {
-            // Use the kernel's online list: available_parallelism() follows this daemon's own
-            // affinity/cgroup and CPU ids need not be contiguous.
-            let mut all = fs::read_to_string("/sys/devices/system/cpu/online")
-                .map(|t| parse_cpu_list(&t))
-                .unwrap_or_default();
-            if all.is_empty() {
-                all = (0..self.total_threads).collect();
-            }
-            set_affinity(pid, &all);
-        }
-    }
-
-    fn force_animations_off(&mut self) {
-        if gsettings_get("org.gnome.desktop.interface", "enable-animations").as_deref()
-            == Some("true")
-        {
-            gsettings_set("org.gnome.desktop.interface", "enable-animations", "false");
-            self.animations_forced_off = true;
-        }
-    }
-
-    fn restore_animations(&mut self) {
-        if self.animations_forced_off {
-            gsettings_set("org.gnome.desktop.interface", "enable-animations", "true");
-            self.animations_forced_off = false;
-        }
     }
 
     async fn register_idle_watches(&mut self) {
@@ -354,34 +353,6 @@ impl PowerEngine {
             .unwrap_or(0)
     }
 
-    async fn get_focused_window_info(&self) -> (i32, String) {
-        let Ok(reply) = self
-            .ses_bus
-            .call_method(
-                Some("dev.avifenesh.ComputerUseLinux.WindowControl"),
-                "/dev/avifenesh/ComputerUseLinux/WindowControl",
-                Some("dev.avifenesh.ComputerUseLinux.WindowControl"),
-                "ListWindows",
-                &(),
-            )
-            .await
-        else {
-            return (-1, String::new());
-        };
-        let Ok(json_str) = reply.body().deserialize::<String>() else {
-            return (-1, String::new());
-        };
-        let Ok(wins) = serde_json::from_str::<Vec<WindowInfo>>(&json_str) else {
-            return (-1, String::new());
-        };
-        for w in wins {
-            if w.focused {
-                return (w.pid, w.wm_class.unwrap_or_default().to_ascii_lowercase());
-            }
-        }
-        (-1, String::new())
-    }
-
     async fn set_screen_dimming(&self, enable: bool) {
         let _ = self
             .ses_bus
@@ -395,141 +366,47 @@ impl PowerEngine {
             .await;
     }
 
-    async fn sync_qos_routing(&mut self, on_battery: bool) {
+    /// Background workers go to the E-cores; everything else is kept off that list. Apps are never
+    /// slowed: a browser draws from many threads and processes, and holding any of them back shows
+    /// as dropped frames. Priority (nice) is left alone, as a user service cannot lower it again.
+    fn sync_qos_routing(&mut self, on_battery: bool) {
         let ultra = on_battery && (self.pct <= self.config.low_battery_percent);
-        let (focused_pid, focused_cls) = self.get_focused_window_info().await;
-
-        let mut focused_comm_hint: Option<String> = None;
-        if focused_pid > 0 {
-            if let Ok(s) = fs::read_to_string(format!("/proc/{focused_pid}/comm")) {
-                let t = s.trim();
-                if !t.is_empty() {
-                    focused_comm_hint = Some(t.to_string());
-                }
-            }
-        }
-        if focused_comm_hint.is_none() && !focused_cls.is_empty() {
-            if focused_cls.contains("chrome") {
-                focused_comm_hint = Some("chrome".to_string());
-            } else if focused_cls.contains("antigravity") {
-                focused_comm_hint = Some("antigravity".to_string());
-            } else if focused_cls.contains("claude") {
-                focused_comm_hint = Some("claude-desktop".to_string());
-            } else if focused_cls.contains("zalo") {
-                focused_comm_hint = Some("zalo".to_string());
-            }
-        }
-
-        // The focused window comes from an optional helper service. Without it the daemon
-        // cannot tell the foreground app apart, so it must not slow any GUI app down
-        // (before, every GUI app, the one in use included, was moved to the E-cores).
-        let focus_known = focused_pid > 0 || !focused_cls.is_empty();
-
-        let mut alive_pids = HashSet::with_capacity(256);
-        let Ok(entries) = fs::read_dir("/proc") else {
-            return;
+        let (target_tag, slack) = if ultra {
+            (PinTag::AgentUltra, ULTRA_SLACK_NS)
+        } else {
+            (PinTag::Agent, AGENT_SLACK_NS)
         };
-
-        for entry in entries.flatten() {
-            let fname = entry.file_name();
-            let Some(name_str) = fname.to_str() else {
-                continue;
-            };
-            let Ok(pid) = name_str.parse::<i32>() else {
-                continue;
-            };
+        let all_cpus = all_cpus();
+        let can_release = !self.e_cores.is_empty() && !all_cpus.is_empty();
+        let mut alive_pids = HashSet::with_capacity(256);
+        for (pid, comm) in own_processes(self.my_uid) {
             alive_pids.insert(pid);
-
-            let Ok(meta) = entry.metadata() else {
-                continue;
-            };
-            if meta.uid() != self.my_uid {
-                continue;
-            }
-            let Ok(comm_raw) = fs::read_to_string(format!("/proc/{pid}/comm")) else {
-                continue;
-            };
-            let comm = comm_raw.trim();
-
-            if self.config.is_worker(comm) || (comm == "agy" && pid != focused_pid) {
-                let target_tag = if ultra {
-                    PinTag::AgentUltra
-                } else {
-                    PinTag::Agent
-                };
+            // The name is read every time: a worker can turn into an app by exec.
+            if self.config.is_worker(&comm) {
+                self.checked.remove(&pid);
                 if self.pinned_pids.get(&pid) != Some(&target_tag) && self.pin_to_e_cores(pid) {
-                    write_timerslack(
-                        pid,
-                        if ultra {
-                            ULTRA_SLACK_NS
-                        } else {
-                            AGENT_SLACK_NS
-                        },
-                    );
-                    set_nice_if_lower(pid, if ultra { 10 } else { 5 });
+                    write_timerslack(pid, slack);
                     self.pinned_pids.insert(pid, target_tag);
                 }
                 continue;
             }
-
-            if !self.config.is_gui_app(comm) {
-                continue;
-            }
-
-            if !focus_known {
-                if self.pinned_pids.remove(&pid).is_some() {
-                    self.unpin(pid);
-                    write_timerslack(pid, DEFAULT_SLACK_NS);
-                }
-                continue;
-            }
-
-            let is_focused_app = (pid == focused_pid) || focused_comm_hint.as_deref() == Some(comm);
-
-            if ultra {
-                let (slack, tag) = if is_focused_app && !self.user_idle {
-                    (AGENT_SLACK_NS, PinTag::UltraFg)
+            self.pinned_pids.remove(&pid);
+            if can_release && (!self.checked.contains(&pid) || affinity(pid) == self.e_cores) {
+                // Checked only after a pass that found nothing: a held thread may have started
+                // another one while this pass was running.
+                if release_threads(pid, &self.e_cores, &all_cpus) == 0 {
+                    self.checked.insert(pid);
                 } else {
-                    (ULTRA_SLACK_NS, PinTag::UltraBg)
-                };
-                if self.pinned_pids.get(&pid) != Some(&tag) && self.pin_to_e_cores(pid) {
-                    write_timerslack(pid, slack);
-                    self.pinned_pids.insert(pid, tag);
-                }
-            } else if is_focused_app && !self.user_idle {
-                if cmdline_is_utility(pid) {
-                    if self.pinned_pids.get(&pid) != Some(&PinTag::App) && self.pin_to_e_cores(pid)
-                    {
-                        write_timerslack(pid, APP_NAP_SLACK_NS);
-                        self.pinned_pids.insert(pid, PinTag::App);
-                    }
-                } else if self.pinned_pids.contains_key(&pid) {
-                    self.unpin(pid);
-                    write_timerslack(pid, DEFAULT_SLACK_NS);
-                    self.pinned_pids.remove(&pid);
-                }
-            } else {
-                let (slack, tag) = if on_battery {
-                    (APP_NAP_SLACK_NS, PinTag::AppBat)
-                } else {
-                    (AGENT_SLACK_NS, PinTag::AppAc)
-                };
-                if self.pinned_pids.get(&pid) != Some(&tag) && self.pin_to_e_cores(pid) {
-                    write_timerslack(pid, slack);
-                    self.pinned_pids.insert(pid, tag);
+                    self.checked.remove(&pid);
                 }
             }
         }
-
         self.pinned_pids.retain(|pid, _| alive_pids.contains(pid));
+        self.checked.retain(|pid| alive_pids.contains(pid));
     }
 
     fn apply_target_profile(&mut self) {
-        let wanted = if self.on_battery || self.user_idle {
-            "power-saver"
-        } else {
-            "balanced"
-        };
+        let wanted = target_profile(self.ultra_saver, self.user_idle);
         if self.current_profile != Some(wanted) {
             set_power_profile(wanted);
             self.current_profile = Some(wanted);
@@ -541,7 +418,7 @@ impl PowerEngine {
             self.user_idle = true;
             self.arm_user_active_watch().await;
             self.apply_target_profile();
-            self.sync_qos_routing(self.on_battery).await;
+            self.sync_qos_routing(self.on_battery);
         } else if wid == self.kbd_watch_id {
             self.arm_user_active_watch().await;
             if self.on_battery {
@@ -550,7 +427,7 @@ impl PowerEngine {
                     self.saved_kbd_brightness = Some(cur_kbd);
                     self.set_kbd_backlight(0).await;
                 }
-                self.sync_qos_routing(true).await;
+                self.sync_qos_routing(true);
             }
         } else if wid == self.active_watch_id {
             self.active_watch_id = 0;
@@ -561,7 +438,7 @@ impl PowerEngine {
                     self.set_kbd_backlight(saved).await;
                 }
             }
-            self.sync_qos_routing(self.on_battery).await;
+            self.sync_qos_routing(self.on_battery);
         }
     }
 
@@ -616,7 +493,6 @@ impl PowerEngine {
         if changed_mode {
             if !on_bat {
                 set_vitals_interval(&self.schema_vitals, 3);
-                self.restore_animations();
                 self.set_screen_dimming(false).await;
                 if let Some(saved) = self.saved_kbd_brightness.take() {
                     self.set_kbd_backlight(saved).await;
@@ -632,11 +508,10 @@ impl PowerEngine {
                     "sleep-inactive-ac-type",
                     "'nothing'",
                 );
-                self.sync_qos_routing(false).await;
-                self.qos_interval_sec = 6;
+                self.sync_qos_routing(false);
+                self.qos_interval_sec = 10;
             } else if pct > self.config.low_battery_percent {
                 set_vitals_interval(&self.schema_vitals, 6);
-                self.restore_animations();
                 self.set_screen_dimming(false).await;
                 if let Some(saved) = self.saved_kbd_brightness.take() {
                     self.set_kbd_backlight(saved).await;
@@ -662,11 +537,10 @@ impl PowerEngine {
                     "sleep-inactive-battery-type",
                     "'nothing'",
                 );
-                self.sync_qos_routing(true).await;
-                self.qos_interval_sec = 5;
+                self.sync_qos_routing(true);
+                self.qos_interval_sec = 10;
             } else {
                 set_vitals_interval(&self.schema_vitals, 10);
-                self.force_animations_off();
                 self.set_screen_dimming(true).await;
                 let cur_kbd = self.get_kbd_backlight().await;
                 if cur_kbd > 0 {
@@ -694,8 +568,8 @@ impl PowerEngine {
                     "sleep-inactive-battery-type",
                     "'suspend'",
                 );
-                self.sync_qos_routing(true).await;
-                self.qos_interval_sec = 5;
+                self.sync_qos_routing(true);
+                self.qos_interval_sec = 10;
             }
         }
 
@@ -716,6 +590,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some("--system") => return async_io::block_on(system::run()),
         Some("--system-restore") => {
             system::restore_saved();
+            return Ok(());
+        }
+        Some("--restore") => {
+            restore_session();
             return Ok(());
         }
         Some("--measure") => {
@@ -814,7 +692,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     engine.on_watch_fired(wid).await;
                 }
                 Event::QosTick => {
-                    engine.sync_qos_routing(engine.on_battery).await;
+                    engine.sync_qos_routing(engine.on_battery);
                 }
                 Event::BusClosed => {
                     return Err("D-Bus connection closed".into());
@@ -822,4 +700,60 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_low_battery_or_an_idle_user_gets_the_slow_profile() {
+        assert_eq!(target_profile(false, false), "balanced");
+        assert_eq!(target_profile(true, false), "power-saver");
+        assert_eq!(target_profile(false, true), "power-saver");
+    }
+
+    /// A process whose threads were all pinned (as the old daemon did to browsers) gets every CPU
+    /// back, and one with a different affinity of its own is left alone.
+    #[test]
+    fn inherited_pins_are_released_on_every_thread() {
+        let all = affinity(0);
+        if all.len() < 3 {
+            return;
+        }
+        let (fake_e, own) = (vec![all[0], all[1]], vec![all[2]]);
+        let mut child = Command::new("python3")
+            .args([
+                "-c",
+                "import threading,time;[threading.Thread(target=time.sleep,args=(9,)).start() for _ in range(3)]",
+            ])
+            .spawn()
+            .unwrap();
+        let pid = child.id() as i32;
+        let tasks = || {
+            fs::read_dir(format!("/proc/{pid}/task"))
+                .unwrap()
+                .flatten()
+                .map(|t| t.file_name().to_str().unwrap().parse::<i32>().unwrap())
+                .collect::<Vec<_>>()
+        };
+        for _ in 0..200 {
+            if tasks().len() == 4 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let tids = tasks();
+        for &tid in &tids {
+            assert!(set_affinity(tid, &fake_e));
+        }
+        set_affinity(tids[3], &own);
+        let released = release_threads(pid, &fake_e, &all);
+        let after: Vec<_> = tids.iter().map(|&t| affinity(t)).collect();
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert_eq!(released, 3);
+        assert!(after[..3].iter().all(|a| *a == all));
+        assert_eq!(after[3], own);
+    }
 }

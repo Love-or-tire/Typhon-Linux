@@ -1,7 +1,7 @@
 use std::env;
 use std::process::{self, Command, Stdio};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 const DEFAULT_DELAY_MS: u64 = 1000;
 
@@ -147,10 +147,21 @@ fn execute(cfg: &Config) {
 
     if !cfg.no_dpms {
         if cfg.delay_ms > 0 {
-            thread::sleep(Duration::from_millis(cfg.delay_ms));
+            // Closing the lid now freezes this process, and it carries on when the lid opens: turning
+            // the screen off then would leave it black in front of the user.
+            let (delay, before) = (Duration::from_millis(cfg.delay_ms), SystemTime::now());
+            thread::sleep(delay);
+            if slept_through(before.elapsed().ok(), delay) {
+                return;
+            }
         }
         let _ = run_quiet(dpms_cmd.0, dpms_cmd.1);
     }
+}
+
+/// True when much more time went by than was asked for, or the clock went back.
+fn slept_through(elapsed: Option<Duration>, delay: Duration) -> bool {
+    elapsed.is_none_or(|e| e > delay + Duration::from_secs(1))
 }
 
 fn main() {
@@ -238,5 +249,13 @@ mod tests {
         assert!(parse_args(args(&["typhon-lock", "--delay", "-10"])).is_err());
         assert!(parse_args(args(&["typhon-lock", "--bogus"])).is_err());
         assert!(parse_args(args(&["typhon-lock", "extra"])).is_err());
+    }
+
+    #[test]
+    fn a_suspend_during_the_delay_is_noticed() {
+        let delay = Duration::from_secs(1);
+        assert!(!slept_through(Some(Duration::from_millis(1050)), delay));
+        assert!(slept_through(Some(Duration::from_secs(900)), delay));
+        assert!(slept_through(None, delay));
     }
 }

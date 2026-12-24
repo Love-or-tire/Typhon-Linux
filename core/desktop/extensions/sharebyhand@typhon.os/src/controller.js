@@ -54,6 +54,7 @@ import {ReminderWatcher} from './reminders.js';
 import * as Theme from './theme.js';
 import {GREETING, InstalledApps, UNDO_MS, VoiceView, stopUnit, actionTypes, aiSettings, openSetUp, openSignIn, runActions, signInHint, stopPending, voiceContext} from './voice.js';
 import {autoHide, revealBand} from './visibilityRules.js';
+import {WakeUp} from './wake.js';
 import {TextWriter} from './writer.js';
 
 /** While the pointer rests before the island opens (Settings: hover-delay), it moves at most this far (CSS px). */
@@ -422,6 +423,7 @@ export class Controller {
         this._syncUsage();
         this._syncEventAlerts();
         this._syncPages();
+        this._wakeUp = new WakeUp();
         this._displays = new ExternalDisplays();
         this._displays.connect('alert', (_displays, alert) => {
             if (!this._destroying)
@@ -3606,6 +3608,7 @@ export class Controller {
         this._setWorkspaceSwipeBlocked(false);
         Main.layoutManager.disconnect(this._monitorsChanged);
         this._releaseScanout();
+        this._wakeUp?.destroy();
         this._displays?.destroy();
         this._fingerprint?.destroy();
         this._osd.destroy();

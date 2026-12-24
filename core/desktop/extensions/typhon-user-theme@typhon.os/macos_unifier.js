@@ -1091,14 +1091,9 @@ class MacOSGenieWindowAnimator {
 const PANEL_URANIUM = '#8cff2e';
 const PANEL_YELLOW = '#ffd60a';
 const PANEL_RED = '#ff453a';
-const PROFILES_BUS = 'org.freedesktop.UPower.PowerProfiles';
-const PROFILES_PATH = '/org/freedesktop/UPower/PowerProfiles';
 
 class TyphonPanel {
     enable() {
-        this._cancel = new Gio.Cancellable();
-        this._wasOnBattery = null;
-        this._previousProfile = null;
         this._sigs = [];
         const proxy = (path, iface) => Gio.DBusProxy.new_for_bus_sync(Gio.BusType.SYSTEM,
             Gio.DBusProxyFlags.NONE, null, 'org.freedesktop.UPower', path, iface, null);
@@ -1167,12 +1162,6 @@ class TyphonPanel {
         if (onBattery === undefined || percent === undefined)
             return;
 
-        if (onBattery !== this._wasOnBattery) {
-            this._wasOnBattery = onBattery;
-            this._switchProfile(onBattery).catch(e =>
-                console.warn(`Typhon panel: power profile: ${e.message}`));
-        }
-
         const colour = !onBattery ? PANEL_URANIUM : percent < 20 ? PANEL_RED : PANEL_YELLOW;
         const system = Main.panel.statusArea.quickSettings?._system;
         if (!system) {
@@ -1183,38 +1172,8 @@ class TyphonPanel {
             actor?.set_style(`color: ${colour};`);
     }
 
-    _call(method, args) {
-        return new Promise((resolve, reject) => {
-            Gio.DBus.system.call(PROFILES_BUS, PROFILES_PATH, 'org.freedesktop.DBus.Properties',
-                method, args, null, Gio.DBusCallFlags.NONE, -1, this._cancel, (bus, res) => {
-                    try {
-                        resolve(bus.call_finish(res).recursiveUnpack());
-                    } catch (e) {
-                        reject(e);
-                    }
-                });
-        });
-    }
-
-    async _switchProfile(onBattery) {
-        const [current] = await this._call('Get',
-            new GLib.Variant('(ss)', [PROFILES_BUS, 'ActiveProfile']));
-        let wanted = null;
-        if (onBattery && current !== 'power-saver') {
-            this._previousProfile = current;
-            wanted = 'power-saver';
-        } else if (!onBattery && current === 'power-saver') {
-            wanted = this._previousProfile ?? 'balanced';
-        }
-        if (wanted) {
-            await this._call('Set', new GLib.Variant('(ssv)',
-                [PROFILES_BUS, 'ActiveProfile', new GLib.Variant('s', wanted)]));
-        }
-    }
-
     disable() {
         this._restoreTopBar();
-        this._cancel.cancel();
         if (this._timer)
             GLib.source_remove(this._timer);
         this._timer = 0;

@@ -16,6 +16,7 @@ if [[ ${1:-} == --undo ]]; then
     systemctl --global disable typhon-hello.service 2>/dev/null || true
     rm -f /etc/systemd/user/typhon-hello.service /etc/udev/rules.d/70-typhon-hello.rules /usr/local/bin/typhon-hello \
         /etc/modules-load.d/typhon-hello.conf
+    python3 "$HERE/typhon-hello-chrome.py" --undo
     udevadm control --reload
     echo "removed (credentials kept in ~$U/.local/share/typhon-hello)"
     exit 0
@@ -23,6 +24,9 @@ fi
 
 command -v fprintd-verify >/dev/null || { echo "fprintd is not installed (apt install fprintd)" >&2; exit 1; }
 [[ -x $BIN ]] || { echo "build it first: (cd core/rust/services/typhon-hello && cargo build --release)" >&2; exit 1; }
+for f in typhon-hello.crx typhon-hello.xml; do
+    [[ -e $HERE/../core/desktop/chrome/dist/$f ]] || { echo "core/desktop/chrome/dist/$f is missing: run scripts/typhon-hello-pack.sh first" >&2; exit 1; }
+done
 as_user "$BIN" --selftest 2>/dev/null
 
 BK=/var/backups/typhon-hello-$(date +%Y%m%d-%H%M%S)
@@ -48,5 +52,9 @@ as_user systemctl --user daemon-reload
 as_user systemctl --user restart typhon-hello.service
 sleep 2
 as_user systemctl --user --no-pager status typhon-hello.service | head -8 || true
+cp -a /etc/opt/chrome/policies/managed "$BK/chrome-policies" 2>/dev/null || true
+install -d /etc/opt/chrome/policies/managed /usr/share/typhon/chrome
+install -m 644 "$HERE/../core/desktop/chrome/dist/typhon-hello.crx" "$HERE/../core/desktop/chrome/dist/typhon-hello.xml" /usr/share/typhon/chrome/
+python3 "$HERE/typhon-hello-chrome.py"
 echo "backup: $BK"
-echo "ALL DONE: on a site that offers passkeys, choose the security key and touch the fingerprint sensor"
+echo "ALL DONE: reload open pages in Chrome, then choose the passkey on a site and touch the fingerprint sensor"
