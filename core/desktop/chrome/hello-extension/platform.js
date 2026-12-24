@@ -1,9 +1,10 @@
-// Typhon Hello is a virtual FIDO2 key, so Chrome lists it as a security key. Sites that ask for a
-// "platform" passkey (Windows Hello, Touch ID) would never reach it. This script asks Chrome for a security
-// key instead in exactly those requests, and reports a built-in authenticator to the page.
+// Makes the page see a computer with a built-in fingerprint authenticator, like Windows Hello or Touch ID.
 //
-// It runs in the page's own world and only rewrites what the page asks for. It never sees or changes a
-// challenge, a key or a signature, sends nothing anywhere, and stores nothing.
+// Requests go to Chrome unchanged, and Chrome passes them to background.js. Three things need help here:
+//  - suggestions in the sign-in box (conditional mediation), which Chrome turns off while an extension answers;
+//  - a site's own offer to save a passkey after a sign-in, which would otherwise be refused silently;
+//  - requests for a phone or a USB key, repeated in Chrome's own dialog.
+// It runs in the page's own world: it learns no account names and stores nothing.
 (() => {
     'use strict';
     const Credential = globalThis.PublicKeyCredential;
@@ -12,9 +13,8 @@
         return;
 
     const {apply, defineProperty, getOwnPropertyDescriptor} = Reflect;
-    const weakHas = WeakSet.prototype.has, weakAdd = WeakSet.prototype.add;
-    // Credentials made or used in a request that asked for a platform authenticator.
-    const asPlatform = new WeakSet();
+    const {parse, stringify} = JSON;
+    const GO_NATIVE = 'typhon-hello:native';
 
     // Replaces a method and keeps its name, length, flags and native-looking text (some sites check).
     const nativeText = new WeakMap();
@@ -30,64 +30,121 @@
     wrap(Function.prototype, 'toString', (target, self, args) =>
         apply(target, nativeText.get(self) ?? self, args));
 
-    const mark = promise => promise.then(credential => {
-        if (credential)
-            apply(weakAdd, asPlatform, [credential]);
-        return credential;
+    // --- the extension's side (bridge.js) ----------------------------------------------------------------------
+    const {dispatchEvent, CustomEvent} = globalThis;
+    const answers = new Map();
+    const prefix = `${Math.random()}:`;
+    let count = 0;
+    globalThis.addEventListener('typhon-hello:answer', e => {
+        const {id, value} = parse(e.detail);
+        answers.get(id)?.(value);
+        answers.delete(id);
     });
+    const tell = (id, what, fields) =>
+        apply(dispatchEvent, globalThis, [new CustomEvent('typhon-hello:ask', {detail: stringify({id, what, ...fields})})]);
+    const ask = (what, fields) => {
+        const id = prefix + ++count;
+        const promise = new Promise(resolve => answers.set(id, resolve));
+        tell(id, what, fields);
+        return {id, promise};
+    };
 
-    // Chrome skips a key for credentials saved with the transport "internal" only.
+    // --- Chrome's own dialog, where the virtual USB key stands in if the service cannot be reached --------------
     const onlyInternal = c => c?.transports?.length > 0 && Array.from(c.transports).every(t => t === 'internal');
     const reachable = list => Array.from(list, c => onlyInternal(c) ? {...c, transports: ['internal', 'usb']} : c);
+    function forKeys(options) {
+        const publicKey = {...options.publicKey};
+        const selection = publicKey.authenticatorSelection;
+        if (selection?.authenticatorAttachment === 'platform') {
+            publicKey.authenticatorSelection = {...selection, authenticatorAttachment: 'cross-platform'};
+            publicKey.hints = ['security-key'];
+        }
+        for (const list of ['allowCredentials', 'excludeCredentials']) {
+            if (publicKey[list])
+                publicKey[list] = reachable(publicKey[list]);
+        }
+        return {...options, publicKey};
+    }
+    async function request(target, self, args) {
+        try {
+            return await apply(target, self, args);
+        } catch (e) {
+            if (e?.message !== GO_NATIVE)
+                throw e;
+        }
+        const {id, promise} = ask('native');
+        const refused = () => new DOMException('The operation either timed out or was not allowed.', 'NotAllowedError');
+        if (!await promise)
+            throw refused();
+        try {
+            return await apply(target, self, [forKeys(args[0])]);
+        } finally {
+            tell(id, 'native-end');
+        }
+    }
+
+    // --- suggestions in the sign-in box ------------------------------------------------------------------------
+    const base64url = source => {
+        const bytes = ArrayBuffer.isView(source)
+            ? new Uint8Array(source.buffer, source.byteOffset, source.byteLength) : new Uint8Array(source);
+        return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    };
+    async function suggest(target, self, options) {
+        const {mediation: _, ...modal} = options;
+        const {signal, publicKey} = options;
+        const site = publicKey.rpId ?? location.hostname;
+        const allow = Array.from(publicKey.allowCredentials ?? [], c => ({id: base64url(c.id)}));
+        for (;;) {
+            signal?.throwIfAborted();
+            const {id, promise} = ask('suggest', {site, allow});
+            let stop;
+            const aborted = new Promise((_resolve, reject) => {
+                stop = () => reject(signal.reason);
+                signal?.addEventListener('abort', stop);
+            });
+            try {
+                await Promise.race([promise, aborted]);
+            } finally {
+                signal?.removeEventListener('abort', stop);
+                answers.delete(id);
+                tell(id, 'suggest-end');
+            }
+            try {
+                return await request(target, self, [modal]);
+            } catch (e) {
+                // Cancelled in the dialog: the suggestion stays available, as in Chrome.
+                if (e?.name !== 'NotAllowedError' || signal?.aborted)
+                    throw e;
+            }
+        }
+    }
+
+    wrap(container, 'get', (target, self, args) => {
+        const options = args[0];
+        if (!options?.publicKey)
+            return apply(target, self, args);
+        return options.mediation === 'conditional' && options.publicKey.challenge
+            ? suggest(target, self, options) : request(target, self, args);
+    });
 
     wrap(container, 'create', (target, self, args) => {
-        const options = args[0], pk = options?.publicKey, selection = pk?.authenticatorSelection;
-        if (selection?.authenticatorAttachment !== 'platform' || options.mediation === 'conditional')
+        const options = args[0];
+        if (!options?.publicKey)
             return apply(target, self, args);
-        return mark(apply(target, self, [{
-            ...options,
-            publicKey: {
-                ...pk,
-                authenticatorSelection: {...selection, authenticatorAttachment: 'cross-platform'},
-                hints: ['security-key'],
-                ...pk.excludeCredentials && {excludeCredentials: reachable(pk.excludeCredentials)},
-            },
-        }]));
-    });
-
-    // Also when the page hints at this device.
-    wrap(container, 'get', (target, self, args) => {
-        const options = args[0], pk = options?.publicKey;
-        if (!pk || options.mediation === 'conditional')
-            return apply(target, self, args);
-        const allow = pk.allowCredentials ? Array.from(pk.allowCredentials) : [];
-        const hints = pk.hints ? Array.from(pk.hints) : [];
-        const internal = allow.some(onlyInternal), here = hints[0] === 'client-device';
-        if (!internal && !here)
-            return apply(target, self, args);
-        const publicKey = {...pk};
-        if (internal)
-            publicKey.allowCredentials = reachable(allow);
-        if (here)
-            publicKey.hints = ['security-key', ...hints];
-        return mark(apply(target, self, [{...options, publicKey}]));
-    });
-
-    // The page asked for a platform authenticator: say so in the answer. The signed data is untouched.
-    wrap(Credential.prototype, 'authenticatorAttachment', (target, self, args) => {
-        const value = apply(target, self, args);
-        return apply(weakHas, asPlatform, [self]) ? 'platform' : value;
-    });
-    wrap(Credential.prototype, 'toJSON', (target, self, args) => {
-        const json = apply(target, self, args);
-        if (apply(weakHas, asPlatform, [self]))
-            json.authenticatorAttachment = 'platform';
-        return json;
+        if (options.mediation !== 'conditional')
+            return request(target, self, args);
+        return (async () => {
+            const {mediation: _, ...modal} = options;
+            if (!await ask('offer', {site: options.publicKey.rp?.id ?? location.hostname}).promise)
+                throw new DOMException('The operation either timed out or was not allowed.', 'NotAllowedError');
+            return request(target, self, [modal]);
+        })();
     });
 
     wrap(Credential, 'isUserVerifyingPlatformAuthenticatorAvailable', () => Promise.resolve(true));
+    wrap(Credential, 'isConditionalMediationAvailable', () => Promise.resolve(true));
     wrap(Credential, 'getClientCapabilities', (target, self, args) =>
         apply(target, self, args).then(found => ({
-            ...found, userVerifyingPlatformAuthenticator: true, passkeyPlatformAuthenticator: true,
+            ...found, conditionalGet: true, userVerifyingPlatformAuthenticator: true, passkeyPlatformAuthenticator: true,
         })));
 })();

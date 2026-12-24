@@ -2,8 +2,10 @@
 //! Typhon Hello: passkeys in Chrome (and any WebAuthn browser) unlocked with the laptop's fingerprint.
 //!
 //!     typhon-hello              run the authenticator (a user service)
+//!     typhon-hello --browser   relay Chrome's native messaging to the running service (Chrome starts it)
 //!     typhon-hello --selftest   exercise CTAP2 end to end without a sensor or a device (no root needed)
 
+mod browser;
 mod cbor;
 mod ctap;
 mod fprint;
@@ -574,6 +576,15 @@ fn main() {
         return;
     }
 
+    // Chrome passes the address of the extension that asks.
+    if args.iter().any(|a| a == "--browser" || a.starts_with("chrome-extension://")) {
+        if let Err(e) = browser::relay() {
+            log(&format!("the service cannot be reached: {e}"));
+            std::process::exit(1);
+        }
+        std::process::exit(0); // the reader of stdin may still be waiting
+    }
+
     let store = match Store::open_with(data_dir(), |dir| seal::load_master(dir, &seal::SystemdCreds)) {
         Ok(s) => Arc::new(s),
         Err(e) => {
@@ -582,12 +593,15 @@ fn main() {
         }
     };
     let auth = Arc::new(Authenticator::new(
-        store,
+        Arc::clone(&store),
         #[cfg(not(feature = "test-approve"))]
         Arc::new(|cancel, keepalive| fprint::fprintd_verify(cancel, keepalive)),
         #[cfg(feature = "test-approve")]
         Arc::new(|_, _| true),
     ));
+    if let Err(e) = browser::listen(Arc::new(browser::Browser::new(Arc::clone(&auth), store))) {
+        log(&format!("no browser socket: {e}"));
+    }
     if let Err(e) = uhid::run_device(auth) {
         log(&format!("device stopped: {e}"));
         std::process::exit(1);

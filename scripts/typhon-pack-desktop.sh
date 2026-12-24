@@ -74,6 +74,15 @@ install -Dm644 "$H/typhon-hello.service" "$T/etc/systemd/user/typhon-hello.servi
 install -d "$T/etc/systemd/user/default.target.wants" "$T/etc/modules-load.d"
 ln -sf ../typhon-hello.service "$T/etc/systemd/user/default.target.wants/typhon-hello.service"
 echo uhid > "$T/etc/modules-load.d/typhon-hello.conf"
+# Its Chrome extension, and the way the extension reaches the service (the same files as typhon-hello-install.sh)
+HELLO_DIST=$REPO/core/desktop/chrome/dist
+install -m 644 "$HELLO_DIST/typhon-hello.crx" "$HELLO_DIST/typhon-hello.xml" "$C/"
+install -Dm644 "$H/os.typhon.hello.json" "$T/etc/opt/chrome/native-messaging-hosts/os.typhon.hello.json"
+HELLO_ID=$(grep -o "appid='[a-p]*'" "$HELLO_DIST/typhon-hello.xml" | cut -d"'" -f2)
+HELLO_VER=$(grep -o "<updatecheck .*version='[^']*'" "$HELLO_DIST/typhon-hello.xml" | sed "s/.*version='//; s/'//")
+cat > "$T/etc/opt/chrome/policies/managed/typhon-hello.json" <<JSON
+{"ExtensionSettings": {"$HELLO_ID": {"installation_mode": "force_installed", "update_url": "file:///usr/share/typhon/chrome/typhon-hello.xml?v=$HELLO_VER"}}}
+JSON
 
 if [[ -x "$RUST_SYSMOND" ]]; then
     install -Dm755 "$RUST_SYSMOND" "$T/usr/local/bin/typhon-sysmond"

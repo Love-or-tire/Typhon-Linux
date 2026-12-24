@@ -15,7 +15,7 @@ if [[ ${1:-} == --undo ]]; then
     as_user systemctl --user disable --now typhon-hello.service 2>/dev/null || true
     systemctl --global disable typhon-hello.service 2>/dev/null || true
     rm -f /etc/systemd/user/typhon-hello.service /etc/udev/rules.d/70-typhon-hello.rules /usr/local/bin/typhon-hello \
-        /etc/modules-load.d/typhon-hello.conf
+        /etc/modules-load.d/typhon-hello.conf /etc/opt/chrome/native-messaging-hosts/os.typhon.hello.json
     python3 "$HERE/typhon-hello-chrome.py" --undo
     udevadm control --reload
     echo "removed (credentials kept in ~$U/.local/share/typhon-hello)"
@@ -53,8 +53,9 @@ as_user systemctl --user restart typhon-hello.service
 sleep 2
 as_user systemctl --user --no-pager status typhon-hello.service | head -8 || true
 cp -a /etc/opt/chrome/policies/managed "$BK/chrome-policies" 2>/dev/null || true
-install -d /etc/opt/chrome/policies/managed /usr/share/typhon/chrome
+install -d /etc/opt/chrome/policies/managed /etc/opt/chrome/native-messaging-hosts /usr/share/typhon/chrome
+install -m 644 "$SRC/os.typhon.hello.json" /etc/opt/chrome/native-messaging-hosts/   # how the extension reaches the service
 install -m 644 "$HERE/../core/desktop/chrome/dist/typhon-hello.crx" "$HERE/../core/desktop/chrome/dist/typhon-hello.xml" /usr/share/typhon/chrome/
 python3 "$HERE/typhon-hello-chrome.py"
 echo "backup: $BK"
-echo "ALL DONE: reload open pages in Chrome, then choose the passkey on a site and touch the fingerprint sensor"
+echo "ALL DONE: reload open pages in Chrome, then add or choose a passkey on a site and touch the fingerprint sensor"

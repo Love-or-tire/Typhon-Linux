@@ -1,0 +1,7 @@
+{
+  "name": "os.typhon.hello",
+  "description": "Typhon Hello: passkeys unlocked with the fingerprint",
+  "path": "/usr/local/bin/typhon-hello",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://ofocebcnifcmchgpkemageofimaabmeg/"]
+}
