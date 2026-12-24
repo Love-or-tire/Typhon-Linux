@@ -251,6 +251,7 @@ export class Controller {
         /** With the island on every display, its copies on the others (see mirror.js), and what their closed
          * views are told as the island's is (see `_setCompact`). */
         this._mirrors = [];
+        this._below = new Map();
         this._compactState = {};
         /** The display the pointer took the island to from a copy, until it leaves the island; else null. Taken
          * there by a tap, which no pointer leaves, until it is closed again. */
@@ -935,6 +936,7 @@ export class Controller {
         this._topBar.clockShown = !this._onBar && !this._mirrors.some(mirror => this._isOnBar(mirror.monitor));
         for (const mirror of this._mirrors) {
             mirror.island.topInset = this._blendsInOn(this._isOnBar(mirror.monitor)) ? this._topBar.height : 0;
+            mirror.island.translation_y = this._belowOn(mirror.monitor);
             mirror.shown = mirror.monitor !== this._monitor;
         }
         this._render();
@@ -1102,7 +1104,24 @@ export class Controller {
         this._syncAutoHide();
     }
 
+    /** Over an app that keeps its title bar or tabs in fullscreen, window-controls has the island come down below
+     * them, leaving them free to use. `below`: how far from the top, by the index of each such display. Callers
+     * check that this method exists first. */
+    setBelow(below) {
+        if (below.size === this._below.size && [...below].every(([index, px]) => this._below.get(index) === px))
+            return;
+        this._below = below;
+        if (this._island && !this._destroying)
+            this._syncFullscreen();
+    }
+
+    _belowOn(monitor) {
+        return global.window_group.visible && monitor?.inFullscreen ? this._below.get(monitor.index) ?? 0 : 0;
+    }
+
     _syncFullscreen() {
+        for (const mirror of this._mirrors)
+            mirror.island.translation_y = this._belowOn(mirror.monitor);
         const covered = global.window_group.visible && Boolean(this._monitor?.inFullscreen);
         const overFullscreen = this._settings.get_boolean('alerts-over-fullscreen');
         if (covered && !overFullscreen && this._slide) {
@@ -1110,7 +1129,7 @@ export class Controller {
             this._island.translation_y = this._slide === 'parked' ? -(this._island.height + Math.ceil(24 * uiScale())) : 0;
             return;
         }
-        this._island.translation_y = 0;
+        this._island.translation_y = this._belowOn(this._monitor);
         if (this._island.visible !== (overFullscreen || !covered))
             log(`dynamic-island: visible -> ${overFullscreen || !covered} (covered=${covered} overFullscreen=${overFullscreen})`);
         this._island.visible = overFullscreen || !covered;

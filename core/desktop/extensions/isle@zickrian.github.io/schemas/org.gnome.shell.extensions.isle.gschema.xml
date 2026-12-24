@@ -129,7 +129,7 @@
       <summary>How long the closed island waits before hiding, in seconds</summary>
     </key>
     <key name="alerts-over-fullscreen" type="b">
-      <default>false</default>
+      <default>true</default>
       <summary>Alerts over full-screen apps</summary>
       <description>When on, alerts (notifications, calls, timers…) show over a full-screen app (a video, a game), the island hidden again between them. Off, they wait until the app leaves full screen, as GNOME's own.</description>
     </key>

@@ -22,11 +22,12 @@
 //   exactly 52x12, only the dots take clicks.
 // - Fullscreen Top Bar & Dynamic Island behavior:
 //   * Desktop/windowed: Top bar, Dynamic Island, and all indicators fully visible.
-//   * Fullscreen (the green button): the app covers the whole screen, bar and island are parked off-screen.
-//   * A title bar with the dots slides down over the whole width when the pointer rests at the top edge, and
-//     away again when it leaves the top; an app that keeps its title bar in fullscreen
-//     (FULLSCREEN_TITLEBAR_APPS) keeps its dots all the time instead.
-//   * An alert brings the island down on its own (`alerts-over-fullscreen`, else it waits), over the middle of that bar if it is out.
+//   * Fullscreen (the green button): the window covers the whole screen and keeps its title bar or tabs, with
+//     the dots in it, at the top edge; bar and island are away (covers.js).
+//   * An alert brings the island down on its own (`alerts-over-fullscreen`, else it waits), below that title bar.
+//   * An app's own fullscreen (F11, a video) has no title bar: one with the dots slides down over the whole width
+//     when the pointer rests at the top edge, and away again when it leaves the top; an app that keeps its title
+//     bar then (FULLSCREEN_TITLEBAR_APPS) keeps its dots all the time instead.
 // - Tiling by dragging to a screen edge: edge-tiling.js.
 
 import Clutter from 'gi://Clutter';
@@ -42,6 +43,7 @@ import {getPointerWatcher} from 'resource:///org/gnome/shell/ui/pointerWatcher.j
 
 // with this module's own query, so that a reload takes the new copy of both (see extension.js)
 const {EdgeTiling} = await import(`./edge-tiling.js?${import.meta.url.split('?')[1] ?? ''}`);
+const {Covers} = await import(`./covers.js?${import.meta.url.split('?')[1] ?? ''}`);
 
 const WM_SCHEMA = 'org.gnome.desktop.wm.preferences';
 const UNIFIER_UUID = 'typhon-user-theme@typhon.os';
@@ -77,6 +79,9 @@ const FS_HIDE_MS = 350;
 const FS_PLATE_H = 28;        // height of the title bar that slides down over a fullscreen app
 const FS_REST_MS = 120;       // how long the pointer rests at the top edge to bring it
 const GLIDE_MS = 250;         // a window on its way to its tile
+const COVER_BAR_H = 40;       // at least this much of the top is a title bar or tabs, for the island to stay below
+const COVER_GAP = 8;
+const COVER_TRIES = 4;        // put back this often in a row when something moves a window off the display it covers
 const TILE_GAP = 8;           // macOS: margins around tiled windows
 const REVEAL_STRIP_PX = 3;    // top-edge hover detection strip height in fullscreen
 const SLIDE_MS = 220;         // smooth slide duration (ease-out)
@@ -1044,8 +1049,12 @@ class FullscreenTopBar {
             console.warn(`typhon-window-controls setSlidAway guard: ${e.message}`);
         }
 
-        if (!alive(island) || parked === true)
+        if (!alive(island))
             return;
+        if (parked === true) {
+            ctrl._syncFullscreen?.();
+            return;
+        }
 
         island.remove_all_transitions();
         island.translation_y = 0;
@@ -1061,6 +1070,9 @@ class FullscreenTopBar {
             });
         } else {
             island.opacity = 255;
+            // over a covering window its place is lower, see setBelow there
+            if (parked === null && !ctrl._destroying)
+                ctrl._syncFullscreen?.();
         }
     }
 
@@ -1364,6 +1376,7 @@ export class MacOSWindowControls {
         this._timers = new Set();
         this._pointerWatch = null; // while a window is fullscreen
         this._edgeTiling = null;
+        this._covers = null;
         this._unredirectOff = false;
         this._iface = null;
         this._dark = true;
@@ -1406,6 +1419,20 @@ export class MacOSWindowControls {
             })],
             [global.display, global.display.connect('restacked', () => this._syncAll())],
             [global.display, global.display.connect('notify::focus-window', () => this._syncAll())],
+            [global.display, global.display.connect('grab-op-end', (_d, w) => this._later(60, () => {
+                const entry = this._entries.get(w);
+                if (entry) {
+                    entry.grabbed = false;
+                    this._keepCovering(entry);
+                }
+            }))],
+            // The top bar gone or back, a covering window that is on top fills the display again.
+            [global.display, global.display.connect('workareas-changed', () => this._entries.forEach(entry => {
+                entry.coverTries = 0;
+                this._keepCovering(entry);
+            }))],
+            [Main.layoutManager, Main.layoutManager.connect('monitors-changed', () => this._later(300, () =>
+                this._entries.forEach(entry => this._keepCovering(entry))))],
             // An app can change the colour behind the dots with no focus or size change (Claude's sidebar
             // toggle turns that corner from #242424 to #1f1f1f), so read it again right after any click or
             // key, and every 1.5 s as a safety net.
@@ -1416,10 +1443,14 @@ export class MacOSWindowControls {
                 return Clutter.EVENT_PROPAGATE;
             })],
             [global.display, global.display.connect('in-fullscreen-changed', () => this._syncAll())],
-            [global.workspace_manager, global.workspace_manager.connect('active-workspace-changed', () => this._syncFullscreen())],
+            [global.workspace_manager, global.workspace_manager.connect('active-workspace-changed', () => {
+                this._syncCovers();
+                this._syncFullscreen();
+            })],
             // UI scale change: every dot is re-sized / re-positioned in _syncEntry.
             [themeCtx, themeCtx.connect('notify::scale-factor', () => this._syncAll())]
         );
+        this._covers = new Covers();
         for (const actor of global.get_window_actors()) {
             if (actor.meta_window)
                 this._track(actor.meta_window);
@@ -1442,25 +1473,51 @@ export class MacOSWindowControls {
             tile: (w, layout, monitor) => this._tile(w, layout, monitor),
             formerSize: w => {
                 const entry = this._entries.get(w);
+                if (entry && this._covers.has(w))
+                    return this._formerOfCovering(entry);
                 return entry?.tiled ? entry.floating : null;
             },
             // the drag was cancelled: back in its tile, with the size it had before that
             retiled: (w, size) => {
                 const entry = this._entries.get(w);
-                if (entry) {
+                if (this._covers.has(w))
+                    return;
+                if (entry?.uncovered) {
+                    this._cover(entry, entry.uncovered);
+                } else if (entry) {
                     entry.tiled = true;
                     entry.floating = size;
                 }
             },
             untiled: w => {
                 const entry = this._entries.get(w);
-                if (entry)
-                    entry.tiled = false;
+                if (!entry)
+                    return;
+                entry.tiled = false;
+                entry.uncovered = this._covers.get(w);
+                if (!entry.uncovered)
+                    return;
+                // Dragged out of fullscreen. The top bar comes back with that, and mutter then sizes the window anew
+                // for the smaller work area, over the size it is given now: so once more after it.
+                const {width, height} = this._formerOfCovering(entry);
+                const {request} = entry;
+                this._covers.remove(w);
+                this._later(120, () => {
+                    if (this._entries.get(w) !== entry || entry.request !== request || entry.tiled || this._isFull(w) ||
+                        isPartlyMaximized(w))
+                        return;
+                    const f = w.get_frame_rect();
+                    if (f.width !== width || f.height !== height)
+                        w.move_resize_frame(true, f.x, f.y, width, height);
+                });
             },
             grabbed: w => {
                 const entry = this._entries.get(w);
-                if (entry)
+                if (entry) {
                     entry.request = (entry.request ?? 0) + 1;
+                    entry.grabbed = true;
+                    entry.uncovered = null;
+                }
                 entry?.glide?.stop();
             },
         });
@@ -1479,9 +1536,23 @@ export class MacOSWindowControls {
         this._edgeTiling?.destroy();
         this._edgeTiling = null;
 
-        for (const w of [...this._entries.keys()])
+        for (const w of [...this._entries.keys()]) {
+            const before = this._covers?.get(w);
+            if (before && Main.sessionMode.isLocked) {
+                // Extensions are off while the screen is locked: _track() takes it from here after that.
+                w._typhonCover = before;
+            } else if (before) {
+                const {x, y, width, height} = this._reachable(w, before.frame);
+                w.move_resize_frame(true, x, y, width, height);
+                if (before.maximized)
+                    callMaxFn(w, 'maximize');
+            }
             this._untrack(w);
+        }
         this._syncFullscreen();
+        this._covers?.destroy();
+        this._covers = null;
+        findIslandController()?.setBelow?.(new Map());
 
         this._topBar?.disable();
         this._topBar = null;
@@ -1519,6 +1590,13 @@ export class MacOSWindowControls {
 
         const entry = this._build(w, actor);
         this._entries.set(w, entry);
+        const before = w._typhonCover;
+        if (before) {
+            // It covered its display when the screen was locked, see disable().
+            delete w._typhonCover;
+            this._covers.add(w, before);
+            this._keepCovering(entry);
+        }
         this._syncEntry(entry);
     }
 
@@ -1958,19 +2036,43 @@ export class MacOSWindowControls {
         entry.wsigs = [
             w.connect('position-changed', () => {
                 this._noteFloating(entry);
+                this._keepCovering(entry);
                 this._syncAll();
             }),
             w.connect('size-changed', () => {
                 this._noteFloating(entry);
+                this._keepCovering(entry);
                 this._syncAll();
             }),
             w.connect('notify::fullscreen', () => {
                 entry.fsShown = false;
                 entry.menu?.close('fullscreen-changed');
+                this._keepCovering(entry);
+                this._syncEntry(entry);
+                const before = entry.ownBefore;
+                if (before && !w.fullscreen) {
+                    entry.ownBefore = null;
+                    this._later(0, () => {
+                        if (this._entries.get(w) === entry && !this._isFull(w))
+                            this._putBack(entry, before, true);
+                    });
+                }
+            }),
+            w.connect('notify::maximized-horizontally', () => {
+                this._onMaximized(entry);
                 this._syncEntry(entry);
             }),
-            w.connect('notify::maximized-horizontally', () => this._syncEntry(entry)),
-            w.connect('notify::maximized-vertically', () => this._syncEntry(entry)),
+            w.connect('notify::maximized-vertically', () => {
+                // Tiled to a half by the keyboard: that ends fullscreen. A whole maximize is for _onMaximized().
+                this._later(0, () => {
+                    if (this._covers?.has(w) && isPartlyMaximized(w) && !isMaximized(w)) {
+                        entry.floating = this._covers.get(w).frame ?? entry.floating;
+                        this._covers.remove(w);
+                        this._syncAll();
+                    }
+                });
+                this._syncEntry(entry);
+            }),
             w.connect('notify::minimized', () => this._syncAll()),
             w.connect('notify::appears-focused', () => !w.minimized && this._refreshVisuals(entry)),
             w.connect('notify::wm-class', () => this._syncEntry(entry)),
@@ -2024,7 +2126,7 @@ export class MacOSWindowControls {
                 return;
             }
             // Fullscreen: nothing to arrange, so however long it is held, the release leaves fullscreen.
-            if (entry.w.fullscreen) {
+            if (this._isFull(entry.w)) {
                 this._refreshVisuals(entry);
                 return;
             }
@@ -2208,6 +2310,7 @@ export class MacOSWindowControls {
     }
 
     _syncAll() {
+        this._syncCovers();
         for (const entry of [...this._entries.values()])
             this._syncEntry(entry);
     }
@@ -2259,6 +2362,8 @@ export class MacOSWindowControls {
         // Per-app placement (PLACEMENT table); null = app is not decorated at all.
         this._logWindowOnce(w);
         const place = this._placementFor(w);
+        const covers = this._covers.has(w) && !full;
+        this._syncBackdrop(entry, covers, ox, oy, frame);
         let show = !skipped && place !== null && this._eligible(w) &&
             !this._shadowed(entry) && this._isMainOfClass(entry);
 
@@ -2318,7 +2423,7 @@ export class MacOSWindowControls {
             let topY = plateVis ? TOP : maxed ? place.yMax : place.y;
             // Top-left corner guard (windowed only; known mask apps such as Claude keep
             // their tuned spot): push the cluster down below the panel band.
-            if (!full && !entry.maskSpec)
+            if (!full && !covers && !entry.maskSpec)
                 topY += this._cornerShiftY(w, frame, topY, sf);
             box.set_position(
                 Math.round(ox + (plateVis ? LEFT : place.x) * sf),
@@ -2330,7 +2435,7 @@ export class MacOSWindowControls {
         }
 
         // As on macOS: no minimizing out of fullscreen, no green for a window of fixed size.
-        lights.minimize.enabled = !full && w.can_minimize?.() !== false;
+        lights.minimize.enabled = !full && !covers && w.can_minimize?.() !== false;
         lights.maximize.enabled = canResize(w);
         for (const light of [lights.minimize, lights.maximize]) {
             if (!light.enabled)
@@ -2397,7 +2502,7 @@ export class MacOSWindowControls {
         if (!alive(box))
             return;
 
-        const full = Boolean(w.fullscreen);
+        const full = this._isFull(w);
         const groupHovered = entry.groupHover || Object.values(lights).some(l => l.hover) || Boolean(entry.menu);
         const focused = Boolean(w.has_focus?.() || global.display.focus_window === w || w.appears_focused);
         const grey = this._dark ? UNFOCUSED.dark : UNFOCUSED.light;
@@ -2517,29 +2622,218 @@ export class MacOSWindowControls {
         log(`typhon-window-controls: tile action=${name} ok=${ok}${extra ? ` ${extra}` : ''}`);
     }
 
+    /** Whether `w` has the display to itself: covering it (the green button), or in the app's own fullscreen. */
+    _isFull(w) {
+        return Boolean(w.fullscreen) || Boolean(this._covers?.has(w));
+    }
+
     _toggleFullscreen(w, name = 'fullscreen-toggle') {
-        const target = !w.fullscreen;
+        const target = !this._isFull(w);
+        const entry = this._entries.get(w);
+        if (!entry)
+            return;
         try {
             if (target) {
-                w.make_fullscreen();
+                this._cover(entry);
                 w.activate(global.get_current_time());
             } else {
-                w.unmake_fullscreen();
+                // Out of the app's own first: while in it, its size cannot be changed.
+                const own = Boolean(w.fullscreen);
+                if (own)
+                    w.unmake_fullscreen();
+                this._uncover(entry, own);
             }
         } catch (e) {
             this._logAction(name, false, `err=${e.message}`);
             return;
         }
-        this._later(400, () => {
+        this._later(700, () => {
             if (!this._entries.has(w))
                 return;
-            this._logAction(name, Boolean(w.fullscreen) === target, `fullscreen=${Boolean(w.fullscreen)}`);
+            this._logAction(name, this._isFull(w) === target, `fullscreen=${this._isFull(w)} own=${Boolean(w.fullscreen)}`);
         });
+    }
+
+    _isCovering(w) {
+        const f = w.get_frame_rect();
+        const m = global.display.get_monitor_geometry(w.get_monitor());
+        return f.x === m.x && f.y === m.y && f.width === m.width && f.height === m.height;
+    }
+
+    /** Makes the window as large as its display, see covers.js. `before` is where it goes back to. */
+    _cover(entry, before = null) {
+        const {w} = entry;
+        const maximized = isPartlyMaximized(w);
+        before ??= {frame: maximized ? entry.floating ?? null : w.get_frame_rect(), maximized, tiled: Boolean(entry.tiled)};
+        entry.uncovered = null;
+        entry.ownBefore = null;
+        const request = entry.request = (entry.request ?? 0) + 1;
+        entry.coverTries = 0;
+        if (maximized)
+            callMaxFn(w, 'unmaximize');
+        this._covers.add(w, before);
+        const apply = () => {
+            if (!this._covers?.has(w) || !this._entries.has(w) || w.fullscreen)
+                return;
+            const m = global.display.get_monitor_geometry(w.get_monitor());
+            // as if by hand: only then may it lie under the place of the top bar
+            w.move_resize_frame(true, m.x, m.y, m.width, m.height);
+        };
+        this._glide(entry, apply);
+        this._syncAll();
+        // Out of maximized, the app's own size can come after the one asked for.
+        this._later(200, () => this._keepCovering(entry));
+        // One that cannot take that size (a largest size, whole lines of text) goes fullscreen its own way.
+        this._later(1200, () => {
+            if (this._entries.get(w) !== entry || !this._coversNow(w) || w.fullscreen ||
+                entry.grabbed || entry.request !== request || this._isCovering(w))
+                return;
+            entry.ownBefore = this._covers.get(w);
+            this._covers.remove(w);
+            w.make_fullscreen();
+        });
+    }
+
+    /** For a window maximized since it opened: no former size is known, so a common one. */
+    _commonFrame(wa) {
+        return {
+            x: Math.round(wa.x + wa.width / 6), y: Math.round(wa.y + wa.height / 6),
+            width: Math.round(wa.width * 2 / 3), height: Math.round(wa.height * 2 / 3),
+        };
+    }
+
+    /** The frame a window that covers its display had as an ordinary, untiled one. */
+    _formerOfCovering(entry) {
+        const before = this._covers.get(entry.w);
+        return (before.tiled ? null : before.frame) ?? entry.floating ?? this._commonFrame(this._workArea(entry.w));
+    }
+
+    /** The place `frame`, or one within reach if the display it was on is gone. */
+    _reachable(w, frame) {
+        const wa = this._workArea(w);
+        if (!frame)
+            return this._commonFrame(wa);
+        const cx = frame.x + frame.width / 2;
+        const cy = frame.y + frame.height / 2;
+        if (Main.layoutManager.monitors.some(m => cx >= m.x && cx < m.x + m.width && cy >= m.y && cy < m.y + m.height))
+            return frame;
+        const width = Math.min(frame.width, wa.width);
+        const height = Math.min(frame.height, wa.height);
+        return {
+            x: Math.max(wa.x, Math.min(frame.x, wa.x + wa.width - width)),
+            y: Math.max(wa.y, Math.min(frame.y, wa.y + wa.height - height)),
+            width, height,
+        };
+    }
+
+    /** Back from covering the display to the place it had. `own`: it also just left the app's own fullscreen. */
+    _uncover(entry, own = false) {
+        const before = this._covers.get(entry.w);
+        if (!before)
+            return;
+        this._covers.remove(entry.w);
+        this._putBack(entry, before, own);
+    }
+
+    _putBack(entry, before, own) {
+        const {w} = entry;
+        const {x, y, width, height} = this._reachable(w, before.frame);
+        entry.tiled = before.tiled;
+        const request = entry.request = (entry.request ?? 0) + 1;
+        const apply = () => w.move_resize_frame(true, x, y, width, height);
+        // The size from before the app's own fullscreen can come after this one.
+        if (own) {
+            this._later(140, () => {
+                if (this._entries.get(w) === entry && entry.request === request && !this._isFull(w))
+                    apply();
+            });
+        }
+        if (before.maximized) {
+            // Its own size first, for the next time it leaves maximized.
+            apply();
+            this._later(own ? 300 : 160, () => {
+                if (this._entries.get(w) === entry && entry.request === request && !this._isFull(w))
+                    callMaxFn(w, 'maximize');
+            });
+        } else {
+            this._glide(entry, apply);
+        }
+        this._syncAll();
+    }
+
+    /** Whether `w` covers its display and is on top there. Under another window it is an ordinary one below the
+     * top bar, which is back then. */
+    _coversNow(w) {
+        return Boolean(this._covers?.has(w)) && this._covers.on(w.get_monitor()) === w;
+    }
+
+    /** Something (another work area, another display, out of a video) moved a window that covers its display. */
+    _keepCovering(entry) {
+        const {w} = entry;
+        if (this._entries.get(w) !== entry || !this._coversNow(w) || entry.coverId || entry.grabbed)
+            return;
+        if (this._isCovering(w)) {
+            entry.coverTries = 0;
+            return;
+        }
+        entry.coverId = this._later(40, () => {
+            entry.coverId = 0;
+            if (this._entries.get(w) !== entry || !this._coversNow(w) || entry.grabbed || w.fullscreen ||
+                isPartlyMaximized(w) || this._isCovering(w) || (entry.coverTries ?? 0) >= COVER_TRIES)
+                return;
+            entry.coverTries = (entry.coverTries ?? 0) + 1;
+            const m = global.display.get_monitor_geometry(w.get_monitor());
+            w.move_resize_frame(true, m.x, m.y, m.width, m.height);
+        });
+    }
+
+    /** Maximized from fullscreen (a double click on its title bar): it goes back to the place it had instead. */
+    _onMaximized(entry) {
+        const {w} = entry;
+        if (!this._covers?.has(w) || !isMaximized(w))
+            return;
+        this._later(0, () => {
+            if (this._entries.get(w) !== entry || !this._covers?.has(w) || !isPartlyMaximized(w))
+                return;
+            callMaxFn(w, 'unmaximize');
+            this._uncover(entry);
+        });
+    }
+
+    /** Which displays are covered, and how far down the island comes there: below the title bar or tabs. */
+    _syncCovers() {
+        if (!this._covers)
+            return;
+        this._covers.sync();
+        const below = new Map();
+        for (const [index, w] of this._covers.displays) {
+            if (w.fullscreen)
+                continue;
+            const place = this._placementFor(w);
+            below.set(index, (Math.max(COVER_BAR_H, 2 * ((place?.y ?? TOP) + DOT / 2)) + COVER_GAP) * uiScale());
+        }
+        findIslandController()?.setBelow?.(below);
+    }
+
+    /** A window with rounded corners would show what is behind it in the corners of the display. */
+    _syncBackdrop(entry, on, x, y, frame) {
+        if (!on) {
+            if (alive(entry.backdrop))
+                entry.backdrop.destroy();
+            entry.backdrop = null;
+            return;
+        }
+        if (!alive(entry.backdrop)) {
+            entry.backdrop = new St.Widget({name: 'typhon-cover-backdrop', style: 'background-color: black;'});
+            entry.actor.insert_child_at_index(entry.backdrop, 0);
+        }
+        entry.backdrop.set_position(x, y);
+        entry.backdrop.set_size(frame.width, frame.height);
     }
 
     /** Option/Alt-click on green (macOS "Zoom"): maximize <-> restore; in fullscreen just leave it. */
     _toggleMaximize(w) {
-        if (w.fullscreen) {
+        if (this._isFull(w)) {
             this._toggleFullscreen(w);
             return;
         }
@@ -2619,7 +2913,7 @@ export class MacOSWindowControls {
     /** Remember where a window is while nothing arranges it. */
     _noteFloating(entry) {
         const {w} = entry;
-        if (entry.tiled || w.fullscreen || isPartlyMaximized(w))
+        if (entry.tiled || this._isFull(w) || isPartlyMaximized(w))
             return;
         const f = w.get_frame_rect();
         const wa = this._workArea(w);
@@ -2644,6 +2938,8 @@ export class MacOSWindowControls {
             }
             const now = global.get_current_time();
             const wa = this._workArea(w, monitor);
+            const covered = this._covers.get(w);
+            this._covers.remove(w);
             if (id === 'restore') {
                 const rect = entry?.floating;
                 if (!rect)
@@ -2661,7 +2957,12 @@ export class MacOSWindowControls {
                     w.unmake_fullscreen();
                 if (w.get_monitor() !== monitor)
                     w.move_to_monitor(monitor);
-                if (w.can_maximize?.() !== false) {
+                if (covered?.frame) {
+                    // Dragged up out of fullscreen: its own size first, for when it leaves maximized.
+                    const {x, y, width, height} = covered.frame;
+                    w.move_resize_frame(true, x, y, width, height);
+                    this._later(160, () => this._entries.has(w) && !this._isFull(w) && callMaxFn(w, 'maximize'));
+                } else if (w.can_maximize?.() !== false) {
                     callMaxFn(w, 'maximize');
                     this._verifyTile(w, id, wa, () => isMaximized(w));
                 } else {
@@ -2678,11 +2979,7 @@ export class MacOSWindowControls {
             const windows = [w, ...this._recentWindows(w)].slice(0, regions.length);
             windows.forEach((win, i) => {
                 const e = this._entries.get(win);
-                // maximized since it opened: no former size is known, so a common one
-                e.floating ??= {
-                    x: Math.round(wa.x + wa.width / 6), y: Math.round(wa.y + wa.height / 6),
-                    width: Math.round(wa.width * 2 / 3), height: Math.round(wa.height * 2 / 3),
-                };
+                e.floating ??= this._commonFrame(wa);
                 e.tiled = true;
                 this._applyFrame(win, i ? `${id}/${i + 1}` : id, this._tileRect(wa, regions[i]), true);
                 if (i)
@@ -2698,7 +2995,7 @@ export class MacOSWindowControls {
     _recentWindows(w) {
         const monitor = w.get_monitor();
         return global.display.get_tab_list(Meta.TabList.NORMAL, w.get_workspace())
-            .filter(o => o !== w && !o.minimized && !o.fullscreen && o.get_monitor() === monitor && this._canTile(o));
+            .filter(o => o !== w && !o.minimized && !this._isFull(o) && o.get_monitor() === monitor && this._canTile(o));
     }
 
     _applyFrame(w, layout, rect, prepare, extraNote = '') {
@@ -2833,7 +3130,7 @@ export class MacOSWindowControls {
 
     _openMenu(entry, openedBy = 'press') {
         const {w, lights} = entry;
-        if (entry.menu || w.fullscreen || !alive(lights.maximize.btn) || !entry.box.visible || !lights.maximize.enabled)
+        if (entry.menu || this._isFull(w) || !alive(lights.maximize.btn) || !entry.box.visible || !lights.maximize.enabled)
             return;
         this._cancelHoverHold(entry);
         this._cancelPressHold(entry);
@@ -2876,6 +3173,7 @@ export class MacOSWindowControls {
             return;
         entry.glide?.stop();
         this._entries.delete(w);
+        this._covers?.remove(w);
         this._cancelPressHold(entry);
         this._cancelHoverHold(entry);
         this._cancelGroupLeave(entry);
@@ -2904,7 +3202,7 @@ export class MacOSWindowControls {
             GLib.source_remove(entry.fsRestId);
             entry.fsRestId = 0;
         }
-        for (const actor of [entry.box, entry.plate, entry.leftMask, entry.rightMask]) {
+        for (const actor of [entry.box, entry.plate, entry.backdrop, entry.leftMask, entry.rightMask]) {
             if (alive(actor)) {
                 try { actor.get_parent()?.remove_child(actor); } catch (_e) {}
                 try { actor.destroy(); } catch (_e) {}
