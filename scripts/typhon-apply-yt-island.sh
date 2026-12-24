@@ -15,7 +15,7 @@ WC=/usr/share/gnome-shell/typhon/typhon-window-controls@typhon.os
 cp -a "$WC/window-controls.js" "$BK/"
 cp -a /usr/share/typhon/chrome/. "$BK/chrome/"
 install -m 644 "$SRC/extensions/sharebyhand@typhon.os/src/island.js" "$SRC/extensions/sharebyhand@typhon.os/src/controller.js" "$EXT/src/"
-install -m 644 "$SRC/extensions/typhon-window-controls@typhon.os/window-controls.js" "$WC/"
+install -m 644 "$SRC/extensions/typhon-window-controls@typhon.os/"{window-controls,edge-tiling}.js "$WC/"
 install -m 644 "$SRC/chrome/dist/sharebyhand.crx" "$SRC/chrome/dist/updates.xml" /usr/share/typhon/chrome/
 echo "backup: $BK"
 echo "ALL DONE: log out and in for the island; restart Chrome for Share ByHand in YouTube"

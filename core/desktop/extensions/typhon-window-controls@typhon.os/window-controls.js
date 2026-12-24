@@ -22,8 +22,10 @@
 //   exactly 52x12, only the dots take clicks.
 // - Fullscreen Top Bar & Dynamic Island behavior:
 //   * Desktop/windowed: Top bar, Dynamic Island, and all indicators fully visible.
-//   * Fullscreen: App covers 100% of screen; entire top bar + Dynamic Island + status items hidden off-screen.
-//   * Hovering cursor at top edge smoothly slides both top bar and Dynamic Island down; moving away slides both out of sight.
+//   * Fullscreen (the green button): the app covers the whole screen, bar and island are parked off-screen.
+//   * The dots come when the pointer touches the top edge and go when it leaves the top; an app that keeps its
+//     title bar in fullscreen (FULLSCREEN_TITLEBAR_APPS) keeps its dots all the time.
+// - Tiling by dragging to a screen edge: edge-tiling.js.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -33,6 +35,9 @@ import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {getPointerWatcher} from 'resource:///org/gnome/shell/ui/pointerWatcher.js';
+
+import {EdgeTiling} from './edge-tiling.js';
 
 const WM_SCHEMA = 'org.gnome.desktop.wm.preferences';
 const UNIFIER_UUID = 'typhon-user-theme@typhon.os';
@@ -58,8 +63,15 @@ const ALT_POLL_MS = 80;       // while the group is hovered: watch Option/Alt fo
 // Typhon: the top bar stays down over fullscreen windows too (no auto-hide); the traffic
 // lights then sit right under it. Set false for the macOS slide-away bar.
 const FULLSCREEN_BAR_ALWAYS = false;
-// The green button maximizes (bar, title bar and dots stay) instead of real fullscreen.
-const GREEN_MAXIMIZES = true;
+// Apps whose own title bar, with an empty place for the dots, stays on screen in fullscreen.
+// (Apps that hide it, such as Terminal, Text Editor or Chrome, get the dots at the top edge instead.)
+const FULLSCREEN_TITLEBAR_APPS = ['zalo', 'org.gnome.nautilus', 'org.gnome.settings', 'org.gnome.software',
+    'org.gnome.calculator', 'org.gnome.clocks'];
+const FS_POINTER_MS = 60;     // how often the pointer is read while a window is fullscreen (never while idle)
+const FS_KEEP_H = 44;         // the dots stay while the pointer is this near the top
+const FS_HIDE_MS = 350;
+const FS_PLATE_H = 28;        // the piece of title bar under the dots, over the app's content
+const TILE_GAP = 8;           // macOS: margins around tiled windows
 const REVEAL_STRIP_PX = 3;    // top-edge hover detection strip height in fullscreen
 const SLIDE_MS = 220;         // smooth slide duration (ease-out)
 const HIDE_DELAY_MS = 200;    // debounce before sliding back up once the pointer left
@@ -202,7 +214,14 @@ const TILE_SECTIONS = [
         ['quarters', 'Bốn góc', [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]]],
     ]],
 ];
-const TILE_REGIONS = new Map(TILE_SECTIONS.flatMap(([, items]) => items.map(([id, , regions]) => [id, regions])));
+const TILE_REGIONS = new Map([
+    ...TILE_SECTIONS.flatMap(([, items]) => items.map(([id, , regions]) => [id, regions])),
+    // by dragging to a corner
+    ['top-left', [[0, 0, 0.5, 0.5]]],
+    ['top-right', [[0.5, 0, 0.5, 0.5]]],
+    ['bottom-left', [[0, 0.5, 0.5, 0.5]]],
+    ['bottom-right', [[0.5, 0.5, 0.5, 0.5]]],
+]);
 const THUMB_W = 44;
 const THUMB_H = 30;
 const ACCENT = '#0A84FF';
@@ -234,8 +253,8 @@ const prefersDark = () => {
 /** Frosted-glass popover box (St has no backdrop blur; translucency + hairline + shadow). */
 const popoverGlassStyle = dark =>
     (dark
-        ? 'background-color: rgba(36, 36, 38, 0.82); border: 1px solid rgba(255, 255, 255, 0.16); '
-        : 'background-color: rgba(246, 246, 246, 0.82); border: 1px solid rgba(0, 0, 0, 0.14); ') +
+        ? 'background-color: rgba(36, 36, 38, 0.97); border: 1px solid rgba(255, 255, 255, 0.16); '
+        : 'background-color: rgba(246, 246, 246, 0.97); border: 1px solid rgba(0, 0, 0, 0.14); ') +
     'border-radius: 12px; ' +
     `box-shadow: 0 10px 28px rgba(0, 0, 0, ${dark ? 0.5 : 0.22}); ` +
     'padding: 10px 10px 8px 10px;';
@@ -261,6 +280,8 @@ const callMaxFn = (w, name) => {
         w[name](Meta.MaximizeFlags.BOTH);
     }
 };
+/** allows_resize() alone says no for a window that is maximized or fullscreen right now. */
+const canResize = w => Boolean(w.fullscreen) || isPartlyMaximized(w) || w.allows_resize?.() !== false;
 const wmClassOf = w => (w.get_wm_class?.() || '').toLowerCase();
 /** Client-side decorated? (Mutter API varies; falls back to buffer > frame on Wayland.) */
 const isCsd = w => {
@@ -569,7 +590,7 @@ const popoverReleaseAt = (pop, sx, sy, src) => {
 };
 
 class TilePopover {
-    constructor({anchor, w, openedBy, displays, onPick, onAnchorClick, onClosed}) {
+    constructor({anchor, w, openedBy, displays, canRestore, onPick, onAnchorClick, onClosed}) {
         this._anchor = anchor;
         this._openedBy = openedBy;
         this._onClosed = onClosed;
@@ -674,18 +695,22 @@ class TilePopover {
             return btn;
         };
 
-        for (const [title, items] of TILE_SECTIONS) {
+        // A fullscreen window has to leave fullscreen first.
+        for (const [title, items] of w.fullscreen ? [] : TILE_SECTIONS) {
             this._panel.add_child(heading(title));
             const line = new St.BoxLayout({style: 'spacing: 6px;', x_align: Clutter.ActorAlign.CENTER});
             for (const [id, caption, regions] of items)
                 line.add_child(makeCell(id, caption, (cr, st) => drawThumb(cr, regions, st)));
             this._panel.add_child(line);
         }
-        this._panel.add_child(new St.Widget({
-            height: 1,
-            x_expand: true,
-            style: `background-color: rgba(${fg}, ${dark ? 0.14 : 0.10}); margin: 3px 4px;`,
-        }));
+        if (canRestore)
+            this._panel.add_child(makeRow('restore', 'Về kích thước trước'));
+        if (!w.fullscreen)
+            this._panel.add_child(new St.Widget({
+                height: 1,
+                x_expand: true,
+                style: `background-color: rgba(${fg}, ${dark ? 0.14 : 0.10}); margin: 3px 4px;`,
+            }));
         this._panel.add_child(makeRow('fullscreen', w.fullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'));
         for (const {index, name} of displays)
             this._panel.add_child(makeRow(`display-${index}`, `Chuyển sang ${name}`));
@@ -1375,8 +1400,9 @@ export class MacOSWindowControls {
         this._prevLayout = null;
         this._topBar = null;
         this._timers = new Set();
-        this._barRevealed = false;
-        this._fsKeepId = 0;
+        this._pointerWatch = null; // while a window is fullscreen
+        this._edgeTiling = null;
+        this._unredirectOff = false;
         this._iface = null;
         this._dark = true;
     }
@@ -1409,7 +1435,6 @@ export class MacOSWindowControls {
             this._dark = true;
         }
 
-        const panelBox = Main.layoutManager.panelBox ?? Main.panel;
         const themeCtx = St.ThemeContext.get_for_stage(global.stage);
         this._sigs.push(
             [global.display, global.display.connect('window-created', (_d, w) => this._track(w))],
@@ -1430,10 +1455,7 @@ export class MacOSWindowControls {
             })],
             [global.display, global.display.connect('in-fullscreen-changed', () => this._syncAll())],
             // UI scale change: every dot is re-sized / re-positioned in _syncEntry.
-            [themeCtx, themeCtx.connect('notify::scale-factor', () => this._syncAll())],
-            // Fullscreen: the dots follow the top bar when it slides down (macOS title-bar reveal).
-            [panelBox, panelBox.connect('notify::translation-y', () => this._onBarMoved())],
-            [panelBox, panelBox.connect('notify::opacity', () => this._onBarMoved())]
+            [themeCtx, themeCtx.connect('notify::scale-factor', () => this._syncAll())]
         );
         for (const actor of global.get_window_actors()) {
             if (actor.meta_window)
@@ -1447,6 +1469,32 @@ export class MacOSWindowControls {
 
         this._topBar = new FullscreenTopBar();
         this._topBar.enable();
+        this._edgeTiling = new EdgeTiling({
+            canTile: w => this._canTile(w),
+            rectFor: (w, layout, monitor) => {
+                const {x, y, width, height} = this._workArea(w, monitor);
+                return layout === 'fill' ? {x, y, width, height}
+                    : this._tileRect({x, y, width, height}, TILE_REGIONS.get(layout)[0]);
+            },
+            tile: (w, layout, monitor) => this._tile(w, layout, monitor),
+            formerSize: w => {
+                const entry = this._entries.get(w);
+                return entry?.tiled ? entry.floating : null;
+            },
+            // the drag was cancelled: back in its tile, with the size it had before that
+            retiled: (w, size) => {
+                const entry = this._entries.get(w);
+                if (entry) {
+                    entry.tiled = true;
+                    entry.floating = size;
+                }
+            },
+            untiled: w => {
+                const entry = this._entries.get(w);
+                if (entry)
+                    entry.tiled = false;
+            },
+        });
         log('typhon-window-controls: enabled (absolute-positioned 12px dots + real tiling popover + fullscreen slide)');
     }
 
@@ -1459,10 +1507,12 @@ export class MacOSWindowControls {
             try { GLib.Source.remove(id); } catch (_e) {}
         }
         this._timers.clear();
-        this._stopFsKeep();
+        this._edgeTiling?.destroy();
+        this._edgeTiling = null;
 
         for (const w of [...this._entries.keys()])
             this._untrack(w);
+        this._syncFullscreen();
 
         this._topBar?.disable();
         this._topBar = null;
@@ -1607,6 +1657,9 @@ export class MacOSWindowControls {
                 continue;
             if (cls !== '' ? wmClassOf(o) !== cls : !this._isSingleMainApp(o))
                 continue;
+            // a second account is a second program, with a main window of its own
+            if (o.get_pid?.() !== w.get_pid?.())
+                continue;
             let of;
             try {
                 of = o.get_frame_rect();
@@ -1737,74 +1790,51 @@ export class MacOSWindowControls {
         return a.get_stable_sequence() < b.get_stable_sequence();
     }
 
-    /** Is the panel slid down over a fullscreen primary monitor right now? */
-    _barRevealedNow() {
-        const mon = Main.layoutManager.primaryMonitor;
-        if (!mon?.inFullscreen || Main.overview.visible)
-            return false;
-        const panelBox = Main.layoutManager.panelBox ?? Main.panel;
-        const h = panelBox.height || Main.panel.height || 32;
-        return panelBox.visible && panelBox.opacity > 128 && panelBox.translation_y > -h / 2;
-    }
-
-    _onBarMoved() {
-        const now = this._barRevealedNow();
-        if (now === this._barRevealed)
-            return;
-        this._barRevealed = now;
-        if (!now)
-            this._startFsKeep();
-        this._syncAll();
-    }
-
-    /** Pointer inside the top-left dot zone of a fullscreen window (kept revealed while there). */
-    _pointerInFsZone(entry) {
-        const w = entry.w;
-        if (!w.fullscreen)
-            return false;
-        const f = w.get_frame_rect();
-        const [px, py] = global.get_pointer();
-        const spec = entry.maskSpec;
-        const zw = Math.max(2 * LEFT + GROUP_W + 8, spec?.w ?? 0);
-        const zh = (Main.panel.height || 32) + Math.max(TOP + DOT + 14, spec?.h ?? 0);
-        return px >= f.x && px <= f.x + zw && py >= f.y && py <= f.y + zh;
-    }
-
-    /** After the bar slid up, keep fullscreen dots down while the pointer is on them. */
-    _startFsKeep() {
-        this._stopFsKeep();
-        const anyKept = () => [...this._entries.values()].some(e => e.fsKeep);
-        for (const e of this._entries.values())
-            e.fsKeep = this._pointerInFsZone(e) || Boolean(e.menu);
-        if (!anyKept())
-            return;
-        this._fsKeepId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 150, () => {
-            let changed = false;
-            for (const e of this._entries.values()) {
-                if (!e.fsKeep)
-                    continue;
-                const keep = this._pointerInFsZone(e) || Boolean(e.menu);
-                if (!keep) {
-                    e.fsKeep = false;
-                    changed = true;
-                }
+    /** Fullscreen: the pointer at the top edge brings the dots (macOS), leaving the top takes them away. */
+    _onFsPointer(x, y) {
+        for (const entry of this._entries.values()) {
+            if (!entry.w.fullscreen)
+                continue;
+            const f = entry.w.get_frame_rect();
+            const inside = x >= f.x && x < f.x + f.width && y >= f.y;
+            const near = inside && y <= f.y + FS_KEEP_H * uiScale();
+            if (inside && y <= f.y + 1 && !entry.fsShown) {
+                entry.fsShown = true;
+                this._syncEntry(entry);
             }
-            if (changed)
-                this._syncAll();
-            if (this._barRevealed || !anyKept()) {
-                this._fsKeepId = 0;
-                for (const e of this._entries.values())
-                    e.fsKeep = false;
-                return GLib.SOURCE_REMOVE;
+            if (near && entry.fsHideId) {
+                GLib.source_remove(entry.fsHideId);
+                entry.fsHideId = 0;
+            } else if (!near && entry.fsShown && !entry.fsHideId) {
+                entry.fsHideId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, FS_HIDE_MS, () => {
+                    if (entry.menu)
+                        return GLib.SOURCE_CONTINUE;
+                    entry.fsHideId = 0;
+                    entry.fsShown = false;
+                    this._syncEntry(entry);
+                    return GLib.SOURCE_REMOVE;
+                });
             }
-            return GLib.SOURCE_CONTINUE;
-        });
+        }
     }
 
-    _stopFsKeep() {
-        if (this._fsKeepId) {
-            GLib.Source.remove(this._fsKeepId);
-            this._fsKeepId = 0;
+    /** The pointer is watched only while there is a fullscreen window to show dots on. */
+    _syncFullscreen() {
+        const full = [...this._entries.values()].filter(e => e.w.fullscreen);
+        if (full.length && !this._pointerWatch) {
+            this._pointerWatch = getPointerWatcher().addWatch(FS_POINTER_MS, (x, y) => this._onFsPointer(x, y));
+        } else if (!full.length && this._pointerWatch) {
+            this._pointerWatch.remove();
+            this._pointerWatch = null;
+        }
+        // A fullscreen window can go to the screen without being composited, and then without its dots.
+        const off = full.some(e => alive(e.box) && e.box.visible);
+        if (off !== this._unredirectOff) {
+            this._unredirectOff = off;
+            if (off)
+                global.compositor.disable_unredirect();
+            else
+                global.compositor.enable_unredirect();
         }
     }
 
@@ -1872,7 +1902,11 @@ export class MacOSWindowControls {
             menu: null,
             wsigs: [],
             skipped: undefined,
-            fsKeep: false,
+            plate: null,
+            fsShown: false,     // fullscreen: brought by the pointer at the top edge
+            fsHideId: 0,
+            floating: null,     // frame before it was tiled
+            tiled: false,
             alt: false,         // Option/Alt currently held while the group is hovered
             altPollId: 0,
             altClick: false,    // green pressed with Alt: release = zoom (maximize toggle)
@@ -1898,8 +1932,6 @@ export class MacOSWindowControls {
                 if (light.hover === inside)
                     return;
                 light.hover = inside;
-                if (!inside && light.pressed && !entry.pressHoldId)
-                    light.pressed = false;
                 this._onDotHover(entry, role);
             };
             a.connect('enter-event', (_a, ev) => {
@@ -1911,6 +1943,8 @@ export class MacOSWindowControls {
                 return Clutter.EVENT_PROPAGATE;
             });
             a.connect('leave-event', () => {
+                if (role === 'maximize')
+                    entry.hoverArmed = true;
                 setHover(false);
                 return Clutter.EVENT_PROPAGATE;
             });
@@ -1934,9 +1968,19 @@ export class MacOSWindowControls {
         }
 
         entry.wsigs = [
-            w.connect('position-changed', () => this._syncAll()),
-            w.connect('size-changed', () => this._syncAll()),
-            w.connect('notify::fullscreen', () => this._syncEntry(entry)),
+            w.connect('position-changed', () => {
+                this._noteFloating(entry);
+                this._syncAll();
+            }),
+            w.connect('size-changed', () => {
+                this._noteFloating(entry);
+                this._syncAll();
+            }),
+            w.connect('notify::fullscreen', () => {
+                entry.fsShown = false;
+                entry.menu?.close('fullscreen-changed');
+                this._syncEntry(entry);
+            }),
             w.connect('notify::maximized-horizontally', () => this._syncEntry(entry)),
             w.connect('notify::maximized-vertically', () => this._syncEntry(entry)),
             w.connect('notify::minimized', () => this._syncAll()),
@@ -1946,14 +1990,17 @@ export class MacOSWindowControls {
             w.connect('unmanaging', () => this._untrack(w)),
         ];
 
+        entry.plate = new St.Widget({name: 'typhon-tl-mask', reactive: true, visible: false});
+        actor.add_child(entry.plate);
         actor.add_child(box);
+        this._noteFloating(entry);
         return entry;
     }
 
     _onDotHover(entry, role) {
         const green = entry.lights.maximize;
         if (role === 'maximize') {
-            if (green.hover && !entry.menu && !green.pressed && entry.hoverArmed) {
+            if (green.hover && green.enabled && !entry.menu && !green.pressed && entry.hoverArmed) {
                 // Hover-hold (>= HOVER_HOLD_MS) opens the tiling popover (macOS).
                 this._cancelHoverHold(entry);
                 entry.hoverHoldId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, HOVER_HOLD_MS, () => {
@@ -1987,9 +2034,9 @@ export class MacOSWindowControls {
             // Press-hold (>= PRESS_HOLD_MS) opens the popover; a quick click toggles full screen.
             entry.pressHoldId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, PRESS_HOLD_MS, () => {
                 entry.pressHoldId = 0;
-                light.pressed = false;
-                if (this._entries.get(entry.w) !== entry)
+                if (this._entries.get(entry.w) !== entry || !light.hover)
                     return GLib.SOURCE_REMOVE;
+                light.pressed = false;
                 this._refreshVisuals(entry);
                 this._openMenu(entry, 'press');
                 return GLib.SOURCE_REMOVE;
@@ -2021,6 +2068,8 @@ export class MacOSWindowControls {
                 if (!Number.isFinite(sx) || !Number.isFinite(sy))
                     [sx, sy] = global.get_pointer();
                 entry.menu.releaseAt(sx, sy, 'dot-implicit-grab');
+            } else if (wasPressed && inside) {
+                this._toggleFullscreen(w); // held, but moved off the dot and back
             }
         } else if (wasPressed && inside && light.enabled) {
             if (role === 'close') {
@@ -2210,37 +2259,29 @@ export class MacOSWindowControls {
         let show = !w.minimized && !skipped && place !== null && this._eligible(w) &&
             !this._shadowed(entry) && this._isMainOfClass(entry);
 
-        // Fullscreen on the primary monitor: like macOS, the dots slide down together with
-        // the top bar (they would otherwise be hidden under it). Apps that draw their own
-        // toolbar where the dots go (CUSTOM_TITLEBAR_MASKS, e.g. Claude) show no dots at all
-        // in fullscreen until the bar is revealed, so the dots never sit on the app's icons.
-        let barOffset = 0;
-        const onPrimary = w.get_monitor() === Main.layoutManager.primaryIndex;
-        // Typhon: a fullscreen app has no title bar, so the dots would sit on its content (sidebars, menus):
-        // none at all in fullscreen. F11 / Super+Up / the bar's window menu leave fullscreen.
-        if (show && full)
+        // Fullscreen: no title bar of the window's own, so the dots come with a piece of it, and only on demand.
+        const ownBar = full && FULLSCREEN_TITLEBAR_APPS.some(id => wmClassOf(w).includes(id));
+        if (full && !ownBar && !entry.fsShown && !entry.menu)
             show = false;
-        if (show && full && onPrimary) {
-            const revealed = this._barRevealed || entry.fsKeep || Boolean(entry.menu);
-            if (revealed) {
-                const panelBox = Main.layoutManager.panelBox ?? Main.panel;
-                barOffset = Math.round(panelBox.height || Main.panel.height || 32);
-            } else {
-                // macOS: in fullscreen the traffic lights only come with the revealed menu bar,
-                // for every app (an app in fullscreen has no title bar for them to sit in).
-                show = false;
-            }
+        const plateVis = show && full && !ownBar;
+        entry.plate.visible = plateVis;
+        if (plateVis) {
+            entry.plate.set_style(`background-color: ${this._dark ? 'rgb(40, 40, 42)' : 'rgb(236, 236, 236)'}; border-radius: 0 0 10px 0;`);
+            entry.plate.set_position(Math.round(ox), Math.round(oy));
+            entry.plate.set_size((2 * LEFT + GROUP_W) * sf, FS_PLATE_H * sf);
+            if (entry.plate.get_parent() === actor)
+                actor.set_child_above_sibling(entry.plate, null);
         }
 
         // Custom-drawn titlebar masks: shown exactly when the dots are shown.
-        const maskVis = show && Boolean(entry.maskSpec);
+        const maskVis = show && !full && Boolean(entry.maskSpec);
         if (maskVis && !entry.maskWasVis)
             this._scheduleMaskSample(entry, 250);
         entry.maskWasVis = maskVis;
         if (entry.leftMask && entry.maskSpec) {
             entry.leftMask.visible = maskVis;
             if (maskVis) {
-                entry.leftMask.set_position(Math.round(ox + entry.maskSpec.x), Math.round(oy + entry.maskSpec.y + barOffset));
+                entry.leftMask.set_position(Math.round(ox + entry.maskSpec.x), Math.round(oy + entry.maskSpec.y));
                 if (entry.leftMask.get_parent() === actor)
                     actor.set_child_above_sibling(entry.leftMask, null);
             }
@@ -2250,7 +2291,7 @@ export class MacOSWindowControls {
             if (maskVis) {
                 entry.rightMask.set_position(
                     Math.round(ox + frame.width - entry.maskSpec.rx),
-                    Math.round(oy + entry.maskSpec.ry + barOffset)
+                    Math.round(oy + entry.maskSpec.ry)
                 );
                 if (entry.rightMask.get_parent() === actor)
                     actor.set_child_above_sibling(entry.rightMask, null);
@@ -2260,34 +2301,46 @@ export class MacOSWindowControls {
         box.visible = show;
         if (show) {
             const maxed = Boolean(full || isMaximized(w));
-            let topY = maxed ? place.yMax : place.y;
-            // Fullscreen under an always-shown bar: no title bar left, so the dots sit just under the bar.
-            if (full && FULLSCREEN_BAR_ALWAYS && !entry.maskSpec)
-                topY = TOP;
+            let topY = plateVis ? TOP : maxed ? place.yMax : place.y;
             // Top-left corner guard (windowed only; known mask apps such as Claude keep
             // their tuned spot): push the cluster down below the panel band.
             if (!full && !entry.maskSpec)
                 topY += this._cornerShiftY(w, frame, topY, sf);
             box.set_position(
-                Math.round(ox + place.x * sf),
-                Math.round(oy + topY * sf + barOffset)
+                Math.round(ox + (plateVis ? LEFT : place.x) * sf),
+                Math.round(oy + topY * sf)
             );
-        } else if (entry.menu) {
-            entry.menu.close('dots-hidden');
+        } else {
+            entry.menu?.close('dots-hidden');
+            this._forgetPointer(entry);
         }
 
-        // Yellow is disabled (grey, unclickable) in fullscreen.
-        // Typhon: like macOS, yellow is grey and does nothing while the window fills the screen
-        // (fullscreen, or maximized by the green button).
-        const filled = full || isMaximized(w);
-        lights.minimize.enabled = !filled;
-        if (full)
-            lights.minimize.pressed = false;
+        // As on macOS: no minimizing out of fullscreen, no green for a window of fixed size.
+        lights.minimize.enabled = !full && w.can_minimize?.() !== false;
+        lights.maximize.enabled = canResize(w);
+        for (const light of [lights.minimize, lights.maximize]) {
+            if (!light.enabled)
+                light.pressed = false;
+        }
 
         if (box.get_parent() === actor && actor.get_last_child() !== box)
             actor.set_child_above_sibling(box, null);
 
         this._refreshVisuals(entry);
+        this._syncFullscreen();
+    }
+
+    /** Hidden dots get no leave event: without this they would still count as hovered when they come back. */
+    _forgetPointer(entry) {
+        this._cancelHoverHold(entry);
+        this._cancelPressHold(entry);
+        this._cancelGroupLeave(entry);
+        this._stopAltPoll(entry);
+        entry.groupHover = false;
+        entry.hoverArmed = true;
+        entry.altClick = false;
+        for (const light of Object.values(entry.lights))
+            light.hover = light.pressed = false;
     }
 
     _refreshVisuals(entry) {
@@ -2297,7 +2350,6 @@ export class MacOSWindowControls {
             return;
 
         const full = Boolean(w.fullscreen);
-        const filled = full || isMaximized(w);
         const groupHovered = entry.groupHover || Object.values(lights).some(l => l.hover) || Boolean(entry.menu);
         const focused = Boolean(w.has_focus?.() || global.display.focus_window === w || w.appears_focused);
         const grey = this._dark ? UNFOCUSED.dark : UNFOCUSED.light;
@@ -2307,12 +2359,11 @@ export class MacOSWindowControls {
         for (const [role, light] of Object.entries(lights)) {
             if (!alive(light.area))
                 continue;
-            const isDisabledYellow = role === 'minimize' && filled;
 
             let fill, edge;
             const pressedNow = light.pressed && light.hover;
-            if (isDisabledYellow || (!focused && !groupHovered)) {
-                // Fullscreen-disabled yellow, or unfocused window: solid macOS grey, no colour edge
+            if (!light.enabled || (!focused && !groupHovered)) {
+                // Disabled, or unfocused window: solid macOS grey, no colour edge
                 fill = hexRgba(...grey.fill);
                 edge = hexRgba(...grey.edge);
             } else if (pressedNow) {
@@ -2328,13 +2379,11 @@ export class MacOSWindowControls {
 
             // State-aware group hover symbols:
             // - Windowed: hovering the group shows ALL 3 symbols (×, −, outward triangles / "+" with Alt)
-            // - Fullscreen: red × and green inward triangles; disabled yellow shows NO symbol
-            light.state.kind = (groupHovered && !isDisabledYellow) ? light.def.kind : null;
-            // Typhon: green fills the screen by maximizing, so a filled window (maximized or fullscreen)
-            // shows the inward arrows: press again to shrink back.
-            light.state.inward = full || (GREEN_MAXIMIZES && isMaximized(w));
+            // - Fullscreen: red × and green inward triangles; a disabled dot shows NO symbol
+            light.state.kind = (groupHovered && light.enabled) ? light.def.kind : null;
+            light.state.inward = full;
             light.state.plus = role === 'maximize' && plus;
-            const key = `${fill}|${edge}|${light.state.kind}|${full}|${filled}|${light.state.plus}|${light.state.ink}|${entry.sf}`;
+            const key = `${fill}|${edge}|${light.state.kind}|${full}|${light.state.plus}|${light.state.ink}|${entry.sf}`;
             if (light.lastKey !== key) {
                 light.lastKey = key;
                 light.area.queue_repaint();
@@ -2421,19 +2470,14 @@ export class MacOSWindowControls {
     }
 
     _toggleFullscreen(w, name = 'fullscreen-toggle') {
-        // Typhon standard: the green button fills the screen under the top bar (maximize), keeping the
-        // window's title bar and its traffic lights. Only an app that went fullscreen itself (F11, video)
-        // is taken out of fullscreen here.
-        if (GREEN_MAXIMIZES && !w.fullscreen) {
-            this._toggleMaximize(w);
-            return;
-        }
         const target = !w.fullscreen;
         try {
-            if (target)
+            if (target) {
                 w.make_fullscreen();
-            else
+                w.activate(global.get_current_time());
+            } else {
                 w.unmake_fullscreen();
+            }
         } catch (e) {
             this._logAction(name, false, `err=${e.message}`);
             return;
@@ -2488,8 +2532,7 @@ export class MacOSWindowControls {
     }
 
     /** Monitor work area (excludes the top bar / dock struts) for the window's monitor. */
-    _workArea(w) {
-        const mi = w.get_monitor();
+    _workArea(w, mi = w.get_monitor()) {
         try {
             const wa = Main.layoutManager.getWorkAreaForMonitor(mi);
             if (wa && wa.width > 0 && wa.height > 0)
@@ -2512,25 +2555,71 @@ export class MacOSWindowControls {
         }));
     }
 
+    /** A layout region (fractions) in pixels, with the same margin around and between the windows. */
+    _tileRect(wa, [fx, fy, fw, fh]) {
+        const g = TILE_GAP * uiScale();
+        const at = (start, length, f) => Math.round(start + g + f * (length - g));
+        const x = at(wa.x, wa.width, fx);
+        const y = at(wa.y, wa.height, fy);
+        return {
+            x, y,
+            width: at(wa.x, wa.width, fx + fw) - g - x,
+            height: at(wa.y, wa.height, fy + fh) - g - y,
+        };
+    }
+
+    /** Remember where a window is while nothing arranges it. */
+    _noteFloating(entry) {
+        const {w} = entry;
+        if (entry.tiled || w.fullscreen || isPartlyMaximized(w))
+            return;
+        const f = w.get_frame_rect();
+        const wa = this._workArea(w);
+        if (f.width > 0 && f.height > 0 && !(f.width >= wa.width && f.height >= wa.height))
+            entry.floating = f;
+    }
+
+    _canTile(w) {
+        const entry = this._entries.get(w);
+        return Boolean(entry) && canResize(w) && this._eligible(w);
+    }
+
     /** Menu option `id` for window `w`. Tiles are fractions of the work area (screen minus the top bar and dock). */
-    _tile(w, id) {
+    _tile(w, id, monitor = w.get_monitor()) {
         try {
+            const entry = this._entries.get(w);
             if (id.startsWith('display-')) {
                 const target = Number(id.slice('display-'.length));
                 w.move_to_monitor(target);
                 this._later(300, () => this._logAction(id, this._entries.has(w) && w.get_monitor() === target));
                 return;
             }
-            const wa = this._workArea(w);
+            const now = global.get_current_time();
+            const wa = this._workArea(w, monitor);
+            if (id === 'restore') {
+                const rect = entry?.floating;
+                if (!rect)
+                    return;
+                // dragged to an edge, it was half off the screen by then
+                const x = Math.max(wa.x, Math.min(rect.x, wa.x + wa.width - rect.width));
+                const y = Math.max(wa.y, Math.min(rect.y, wa.y + wa.height - rect.height));
+                this._applyFrame(w, id, {x, y, width: rect.width, height: rect.height}, true);
+                entry.tiled = false;
+                w.activate(now);
+                return;
+            }
             if (id === 'fill') {
                 if (w.fullscreen)
                     w.unmake_fullscreen();
+                if (w.get_monitor() !== monitor)
+                    w.move_to_monitor(monitor);
                 if (w.can_maximize?.() !== false) {
                     callMaxFn(w, 'maximize');
                     this._verifyTile(w, id, wa, () => isMaximized(w));
                 } else {
                     this._applyFrame(w, id, wa, false);
                 }
+                w.activate(now);
                 return;
             }
             const regions = TILE_REGIONS.get(id);
@@ -2540,19 +2629,12 @@ export class MacOSWindowControls {
             }
             const windows = [w, ...this._recentWindows(w)].slice(0, regions.length);
             windows.forEach((win, i) => {
-                const [fx, fy, fw, fh] = regions[i];
-                const x = wa.x + Math.floor(wa.width * fx);
-                const y = wa.y + Math.floor(wa.height * fy);
-                const rect = {
-                    x, y,
-                    width: wa.x + Math.floor(wa.width * (fx + fw)) - x,
-                    height: wa.y + Math.floor(wa.height * (fy + fh)) - y,
-                };
-                this._applyFrame(win, i ? `${id}/${i + 1}` : id, rect, true);
+                this._entries.get(win).tiled = true;
+                this._applyFrame(win, i ? `${id}/${i + 1}` : id, this._tileRect(wa, regions[i]), true);
                 if (i)
                     win.raise();
             });
-            w.raise();
+            w.activate(now);
         } catch (e) {
             this._logAction(id, false, `err=${e.message}`);
         }
@@ -2562,26 +2644,13 @@ export class MacOSWindowControls {
     _recentWindows(w) {
         const monitor = w.get_monitor();
         return global.display.get_tab_list(Meta.TabList.NORMAL, w.get_workspace())
-            .filter(o => o !== w && !o.minimized && o.get_monitor() === monitor &&
-                o.allows_resize?.() !== false && this._entries.has(o));
-    }
-
-    /** The menu's Full Screen: the real thing, bar hidden (the green button itself only fills the screen). */
-    _setFullscreen(w, on) {
-        if (on)
-            w.make_fullscreen();
-        else
-            w.unmake_fullscreen();
-        this._later(400, () => {
-            if (this._entries.has(w))
-                this._logAction('fullscreen', Boolean(w.fullscreen) === on);
-        });
+            .filter(o => o !== w && !o.minimized && o.get_monitor() === monitor && this._canTile(o));
     }
 
     _applyFrame(w, layout, rect, prepare, extraNote = '') {
+        const resizable = canResize(w);
         const changed = prepare ? this._prepareTile(w) : false;
         let {x, y, width, height} = rect;
-        const resizable = w.allows_resize?.() !== false;
         if (!resizable) {
             // can only move: keep the current size, place it at the target's corner
             const cur = w.get_frame_rect();
@@ -2632,7 +2701,7 @@ export class MacOSWindowControls {
 
     _openMenu(entry, openedBy = 'press') {
         const {w, lights} = entry;
-        if (entry.menu || !alive(lights.maximize.btn) || !entry.box.visible)
+        if (entry.menu || !alive(lights.maximize.btn) || !entry.box.visible || !lights.maximize.enabled)
             return;
         this._cancelHoverHold(entry);
         this._cancelPressHold(entry);
@@ -2643,7 +2712,8 @@ export class MacOSWindowControls {
                 entry.menu = null;
             if (this._entries.get(w) !== entry)
                 return;
-            entry.hoverArmed = false;
+            // Closed over the dot, it must not open again at once; closed elsewhere, the next hover opens it.
+            entry.hoverArmed = !actorContains(lights.maximize.btn, ...global.get_pointer());
             entry.groupHover = false;
             for (const l of Object.values(lights)) {
                 l.pressed = false;
@@ -2657,9 +2727,10 @@ export class MacOSWindowControls {
             w,
             openedBy,
             displays: this._otherDisplays(w),
+            canRestore: (entry.tiled || isMaximized(w)) && Boolean(entry.floating) && !w.fullscreen,
             onPick: id => {
                 if (id === 'fullscreen')
-                    this._setFullscreen(w, !w.fullscreen);
+                    this._toggleFullscreen(w, 'fullscreen');
                 else
                     this._tile(w, id);
             },
@@ -2695,7 +2766,11 @@ export class MacOSWindowControls {
             GLib.source_remove(entry.sampleId);
             entry.sampleId = 0;
         }
-        for (const actor of [entry.box, entry.leftMask, entry.rightMask]) {
+        if (entry.fsHideId) {
+            GLib.source_remove(entry.fsHideId);
+            entry.fsHideId = 0;
+        }
+        for (const actor of [entry.box, entry.plate, entry.leftMask, entry.rightMask]) {
             if (alive(actor)) {
                 try { actor.get_parent()?.remove_child(actor); } catch (_e) {}
                 try { actor.destroy(); } catch (_e) {}
@@ -2703,5 +2778,6 @@ export class MacOSWindowControls {
         }
         // the other windows of the app may get their dots back
         this._syncAll();
+        this._syncFullscreen();
     }
 }
