@@ -2,8 +2,9 @@
 //! CTAP2 Authenticator implementation (makeCredential, getAssertion, getInfo, getNextAssertion, selection).
 
 use crate::cbor::{self, Cbor};
+use crate::hmac_secret::{KeyAgreement, Salts};
 use crate::log;
-use crate::store::{Store, StoredCred};
+use crate::store::{Store, StoredCred, CRED_ID_LEN};
 use p256::ecdsa::{signature::Signer, Signature, SigningKey};
 use rand_core::OsRng;
 use sha2::{Digest, Sha256};
@@ -23,10 +24,13 @@ pub const ERR_NO_CREDENTIALS: u8 = 0x2E;
 #[allow(dead_code)]
 pub const ERR_USER_ACTION_TIMEOUT: u8 = 0x2F;
 pub const ERR_NOT_ALLOWED: u8 = 0x30;
+pub const ERR_PIN_AUTH_INVALID: u8 = 0x33;
 pub const ERR_PIN_NOT_SET: u8 = 0x35;
 
 const FLAG_UP: u8 = 0x01;
 const FLAG_UV: u8 = 0x04;
+const FLAG_AT: u8 = 0x40;
+const FLAG_ED: u8 = 0x80;
 
 pub type VerifyFn = dyn Fn(&AtomicBool, &dyn Fn()) -> bool + Send + Sync;
 
@@ -45,6 +49,7 @@ struct PendingState {
     rp_hash: [u8; 32],
     client_hash: Vec<u8>,
     flags: u8,
+    salts: Option<Arc<Salts>>,
 }
 
 pub fn aaguid() -> [u8; 16] {
@@ -65,6 +70,7 @@ pub struct Authenticator {
     store: Arc<Store>,
     verify_user: Arc<VerifyFn>,
     pending: Mutex<PendingState>,
+    agreement: KeyAgreement,
 }
 
 impl Authenticator {
@@ -73,6 +79,7 @@ impl Authenticator {
             store,
             verify_user,
             pending: Mutex::new(PendingState::default()),
+            agreement: KeyAgreement::new(),
         }
     }
 
@@ -108,6 +115,7 @@ impl Authenticator {
             let cmd_name = match cmd {
                 0x01 => "makeCredential",
                 0x02 => "getAssertion",
+                0x06 => "clientPIN",
                 0x08 => "getNext",
                 0x0B => "selection",
                 _ => "unknown",
@@ -132,6 +140,7 @@ impl Authenticator {
             0x04 => Ok(Some(self.get_info())),
             0x01 => self.make_credential(&body, cancel, keepalive).map(Some),
             0x02 => self.get_assertion(&body, cancel, keepalive).map(Some),
+            0x06 => self.client_pin(&body).map(Some),
             0x08 => self.get_next_assertion().map(Some),
             0x0B => {
                 self.require_user(cancel, keepalive)?;
@@ -147,6 +156,10 @@ impl Authenticator {
                 Cbor::Int(1),
                 Cbor::Array(vec![Cbor::Text("FIDO_2_0".into())]),
             ),
+            (
+                Cbor::Int(2),
+                Cbor::Array(vec![Cbor::Text("hmac-secret".into())]),
+            ),
             (Cbor::Int(3), Cbor::Bytes(aaguid().to_vec())),
             (
                 Cbor::Int(4),
@@ -157,7 +170,13 @@ impl Authenticator {
                     (Cbor::Text("plat".into()), Cbor::Bool(false)),
                 ]),
             ),
-            (Cbor::Int(5), Cbor::Int(1200)),
+            (Cbor::Int(5), Cbor::Int(2048)),
+            (
+                Cbor::Int(6),
+                Cbor::Array(vec![Cbor::Int(2), Cbor::Int(1)]),
+            ),
+            (Cbor::Int(7), Cbor::Int(16)), // credentials per request
+            (Cbor::Int(8), Cbor::Int(CRED_ID_LEN as i64)),
             (
                 Cbor::Int(10),
                 Cbor::Array(vec![Cbor::Map(vec![
@@ -166,6 +185,18 @@ impl Authenticator {
                 ])]),
             ),
         ])
+    }
+
+    /// There is no PIN: only the key agreement that hmac-secret needs.
+    fn client_pin(&self, req: &Cbor) -> Result<Cbor, u8> {
+        match req.get_int(2).and_then(|v| v.as_int()) {
+            Some(0x02) => Ok(Cbor::Map(vec![(
+                Cbor::Int(1),
+                self.agreement.public_cose(),
+            )])),
+            Some(_) => Err(ERR_INVALID_COMMAND),
+            None => Err(ERR_MISSING_PARAMETER),
+        }
     }
 
     fn require_user(&self, cancel: &AtomicBool, keepalive: &dyn Fn()) -> Result<(), u8> {
@@ -297,12 +328,24 @@ impl Authenticator {
         let mut auth_data =
             Vec::with_capacity(32 + 1 + 4 + 16 + 2 + cred_id.len() + cose_bytes.len());
         auth_data.extend_from_slice(&rp_hash);
-        auth_data.push(0x01 | 0x04 | 0x40); // UP | UV | AT
+        let hmac_secret = req
+            .get_int(6)
+            .and_then(|ext| ext.get_str("hmac-secret"))
+            .and_then(|v| v.as_bool())
+            == Some(true);
+        let ext_flag = if hmac_secret { FLAG_ED } else { 0 };
+        auth_data.push(FLAG_UP | FLAG_UV | FLAG_AT | ext_flag);
         auth_data.extend_from_slice(&counter.to_be_bytes());
         auth_data.extend_from_slice(&aaguid());
         auth_data.extend_from_slice(&cred_len.to_be_bytes());
         auth_data.extend_from_slice(&cred_id);
         auth_data.extend_from_slice(&cose_bytes);
+        if hmac_secret {
+            auth_data.extend_from_slice(&cbor::encode(&Cbor::Map(vec![(
+                Cbor::Text("hmac-secret".into()),
+                Cbor::Bool(true),
+            )])));
+        }
 
         Ok(Cbor::Map(vec![
             (Cbor::Int(1), Cbor::Text("none".into())),
@@ -318,6 +361,7 @@ impl Authenticator {
         rp_hash: &[u8; 32],
         with_user: bool,
         flags: u8,
+        salts: Option<&Salts>,
         count: Option<usize>,
     ) -> Result<Cbor, u8> {
         let signing_key =
@@ -326,8 +370,12 @@ impl Authenticator {
 
         let mut auth_data = Vec::with_capacity(37);
         auth_data.extend_from_slice(rp_hash);
-        auth_data.push(flags);
+        auth_data.push(flags | if salts.is_some() { FLAG_ED } else { 0 });
         auth_data.extend_from_slice(&counter.to_be_bytes());
+        if let Some(salts) = salts {
+            let secret = self.store.cred_random(&cred.id);
+            auth_data.extend_from_slice(&cbor::encode(&salts.answer(&secret)));
+        }
 
         let mut signed_payload = Vec::with_capacity(auth_data.len() + client_hash.len());
         signed_payload.extend_from_slice(&auth_data);
@@ -454,6 +502,12 @@ impl Authenticator {
             FLAG_UP | FLAG_UV
         };
 
+        // The secret is only for a verified user; a silent probe gets the plain answer.
+        let salts = match req.get_int(4).and_then(|ext| ext.get_str("hmac-secret")) {
+            Some(input) if !silent => Some(Arc::new(self.agreement.open(input)?)),
+            _ => None,
+        };
+
         let total = found.len();
         let mut iter = found.into_iter();
         let first = iter.next().expect("found is non-empty");
@@ -465,19 +519,20 @@ impl Authenticator {
             pending.rp_hash = rp_hash;
             pending.client_hash = client_hash.to_vec();
             pending.flags = flags;
+            pending.salts = salts.clone();
         }
 
         let count = if total > 1 { Some(total) } else { None };
-        self.build_assertion(&first, client_hash, &rp_hash, !has_allow_list && !silent, flags, count)
+        self.build_assertion(&first, client_hash, &rp_hash, !has_allow_list && !silent, flags, salts.as_deref(), count)
     }
 
     fn get_next_assertion(&self) -> Result<Cbor, u8> {
-        let (cred, rp_hash, client_hash, flags) = {
+        let (cred, rp_hash, client_hash, flags, salts) = {
             let mut pending = self.pending.lock().unwrap_or_else(|e| e.into_inner());
             let cred = pending.creds.pop_front().ok_or(ERR_NOT_ALLOWED)?;
-            (cred, pending.rp_hash, pending.client_hash.clone(), pending.flags)
+            (cred, pending.rp_hash, pending.client_hash.clone(), pending.flags, pending.salts.clone())
         };
-        self.build_assertion(&cred, &client_hash, &rp_hash, flags != 0, flags, None)
+        self.build_assertion(&cred, &client_hash, &rp_hash, flags != 0, flags, salts.as_deref(), None)
     }
 }
 

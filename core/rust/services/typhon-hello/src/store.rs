@@ -15,6 +15,7 @@ const WRAP_MAGIC: &[u8; 3] = b"TH1";
 const NONCE_LEN: usize = 12;
 const TAG_LEN: usize = 16;
 const PRIVKEY_LEN: usize = 32;
+pub const CRED_ID_LEN: usize = 3 + NONCE_LEN + PRIVKEY_LEN + TAG_LEN;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct StoredCred {
@@ -110,6 +111,11 @@ impl Store {
         let json = serde_json::to_vec_pretty(data)
             .map_err(|e| format!("serialize {}: {e}", self.path.display()))?;
         atomic_write_0600(&self.path, &json)
+    }
+
+    /// The passkey's own `hmac-secret`, the same every time and never stored.
+    pub fn cred_random(&self, cred_id: &[u8]) -> [u8; 32] {
+        crate::hmac_secret::hmac(&self.master, &[b"typhon-hello hmac-secret", cred_id])
     }
 
     pub fn next_counter(&self) -> u32 {

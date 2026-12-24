@@ -5,4 +5,7 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
+# No network yet (just woken up): try again later instead of failing for the day.
+Restart=on-failure
+RestartSec=15min
 ExecStart=/usr/libexec/typhon/tyhelp-report send

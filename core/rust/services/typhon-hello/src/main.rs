@@ -8,6 +8,7 @@ mod cbor;
 mod ctap;
 mod fprint;
 mod hid;
+mod hmac_secret;
 mod seal;
 mod store;
 mod uhid;
@@ -582,7 +583,10 @@ fn main() {
     };
     let auth = Arc::new(Authenticator::new(
         store,
+        #[cfg(not(feature = "test-approve"))]
         Arc::new(|cancel, keepalive| fprint::fprintd_verify(cancel, keepalive)),
+        #[cfg(feature = "test-approve")]
+        Arc::new(|_, _| true),
     ));
     if let Err(e) = uhid::run_device(auth) {
         log(&format!("device stopped: {e}"));

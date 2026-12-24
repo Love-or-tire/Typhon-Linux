@@ -62,7 +62,8 @@ export class ExternalDisplays extends Signals.EventEmitter {
 
     /** Mirrors onto `monitor`, unless a layout for it was saved in Settings. */
     _present(monitor) {
-        if (!this._known.has(monitor.get_connector()))
+        // With no other screen (a desktop computer with its one monitor) there is nothing to mirror or announce.
+        if (!this._known.has(monitor.get_connector()) || this._manager.get_monitors().length < 2)
             return;
         const name = monitor.get_display_name() || monitor.get_connector();
         const saved = this._hasSavedLayout(monitor);
