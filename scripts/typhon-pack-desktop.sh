@@ -81,7 +81,7 @@ install -Dm644 "$H/os.typhon.hello.json" "$T/etc/opt/chrome/native-messaging-hos
 HELLO_ID=$(grep -o "appid='[a-p]*'" "$HELLO_DIST/typhon-hello.xml" | cut -d"'" -f2)
 HELLO_VER=$(grep -o "<updatecheck .*version='[^']*'" "$HELLO_DIST/typhon-hello.xml" | sed "s/.*version='//; s/'//")
 cat > "$T/etc/opt/chrome/policies/managed/typhon-hello.json" <<JSON
-{"ExtensionSettings": {"$HELLO_ID": {"installation_mode": "force_installed", "update_url": "file:///usr/share/typhon/chrome/typhon-hello.xml?v=$HELLO_VER"}}}
+{"ExtensionSettings": {"$HELLO_ID": {"installation_mode": "force_installed", "update_url": "file:///usr/share/typhon/chrome/typhon-hello.xml?v=$HELLO_VER", "override_update_url": true, "minimum_version_required": "$HELLO_VER"}}}
 JSON
 
 if [[ -x "$RUST_SYSMOND" ]]; then

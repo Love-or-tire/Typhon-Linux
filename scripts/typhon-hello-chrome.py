@@ -30,8 +30,10 @@ if not undo:
     xml = UPDATES.read_text()
     app_id = re.search(r"appid='([a-p]{32})'", xml)[1]
     version = re.search(r"<updatecheck [^>]*version='([^']+)'", xml)[1]
-    # The version in the query makes Chrome check a new update source at once.
-    settings[app_id] = {"installation_mode": "force_installed", "update_url": f"file://{UPDATES}?v={version}"}
+    # Without the override Chrome looks for updates in its own store. The minimum version makes it update an older
+    # copy at once: in half a minute while it runs, or at its next start.
+    settings[app_id] = {"installation_mode": "force_installed", "update_url": f"file://{UPDATES}?v={version}",
+                        "override_update_url": True, "minimum_version_required": version}
 
 if not settings and holder == OWN:
     OWN.unlink(missing_ok=True)
