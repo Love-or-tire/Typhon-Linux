@@ -16,6 +16,12 @@ import * as Signals from 'resource:///org/gnome/shell/misc/signals.js';
  * GNOME 51 the shell's calendar server's own, with the same ids. */
 const CALENDAR_REMINDERS = ['org.gnome.Evolution-alarm-notify', 'org.gnome.Shell.CalendarServer'];
 
+/** How long an app has to stay in front for its notifications to count as read. */
+const READ_AFTER_MS = 600;
+
+/** In front, a browser shows one page of many: its notifications go only when they are opened. */
+const BROWSERS = /chrome|chromium|firefox|tor browser|torbrowser|brave|microsoft-edge|opera|vivaldi/i;
+
 /** Short-lived toasts already destroyed by GNOME or the app, so their timers do not destroy them again. */
 const disposedToasts = new WeakSet();
 
@@ -29,6 +35,16 @@ export class NotificationCenter extends Signals.EventEmitter {
         this._sources = new Map();
         this._saved = [];
         this._ephemeralTimers = [];
+        /** The copy kept of each live notification. */
+        this._copies = new WeakMap();
+
+        // As on a phone: opening an app reads its notifications.
+        this._front = null;
+        this._readTimer = 0;
+        this._focusChanged = global.display.connect('notify::focus-window', () => this._onFocus());
+        // Locked, nothing is read; unlocked, the window in front counts anew.
+        this._lockChanged = Main.sessionMode.connect('updated', () => this._onFocus());
+        this._onFocus();
 
         this._settings = new Gio.Settings({schema_id: 'org.gnome.desktop.notifications'});
         this._settingsChanged = this._settings.connect('changed::show-banners', () => this.emit('dnd-changed'));
@@ -52,8 +68,8 @@ export class NotificationCenter extends Signals.EventEmitter {
     /** All notifications (live + retained important app notifications like Zalo/Facebook/Chrome), newest first. */
     get notifications() {
         const live = [...this._sources.keys()].flatMap(source => source.notifications);
-        const liveKeys = new Set(live.map(n => `${n.title ?? ''}|${n.body ?? ''}`));
-        const kept = this._saved.filter(s => !liveKeys.has(`${s.title ?? ''}|${s.body ?? ''}`));
+        const liveKeys = new Set(live.map(textKey));
+        const kept = this._saved.filter(saved => !liveKeys.has(textKey(saved)));
         return [...live, ...kept].sort((a, b) => {
             try {
                 if (b.datetime && a.datetime)
@@ -91,6 +107,67 @@ export class NotificationCenter extends Signals.EventEmitter {
         this.emit('seen-changed');
     }
 
+    /** An app came to the front: its notifications go once it stayed there a moment. Those that came while it was
+     * in front go when it is left, having been in sight all along. */
+    _onFocus() {
+        const locked = Main.sessionMode.isLocked;
+        const window = locked ? null : global.display.focus_window;
+        if (window === this._front)
+            return;
+        if (this._readTimer)
+            GLib.source_remove(this._readTimer);
+        else if (this._front && !locked)
+            this._clearApp(this._front);
+        this._readTimer = 0;
+        this._front = window;
+        if (!window)
+            return;
+        this._readTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, READ_AFTER_MS, () => {
+            this._readTimer = 0;
+            this._clearApp(window);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    /** Takes away the notifications of the app `window` belongs to, all but critical ones. */
+    _clearApp(window) {
+        const app = Shell.WindowTracker.get_default().get_window_app(window);
+        const names = [app?.get_id(), app?.get_name(), window.get_wm_class()].filter(Boolean).map(appKey);
+        if (names.some(name => BROWSERS.test(name)))
+            return;
+        const read = this.notifications.filter(({source, urgency}) =>
+            urgency !== MessageTray.Urgency.CRITICAL &&
+            ((app && source?.app === app) ||
+            [source?.app?.get_id?.(), source?.policy?.id, source?.title].filter(Boolean).some(name => names.includes(appKey(name)))));
+        for (const notification of read)
+            this.dismiss(notification);
+    }
+
+    /** Takes `notification` away for good, with the copy kept of it. */
+    dismiss(notification) {
+        const live = !notification._typhonSaved && this._listed(notification);
+        this.dismissCopies(notification);
+        this._dropCopy(notification);
+        if (live)
+            notification.destroy(MessageTray.NotificationDestroyedReason.DISMISSED);
+    }
+
+    /** Forgets the copy made of `notification`. */
+    _dropCopy(notification) {
+        const copy = this._copies.get(notification);
+        if (copy)
+            this._saved = this._saved.filter(saved => saved !== copy);
+    }
+
+    /** Takes away the copies kept of a notification with these words. */
+    dismissCopies(words) {
+        const kept = this._saved.filter(saved => textKey(saved) !== textKey(words));
+        if (kept.length === this._saved.length)
+            return;
+        this._saved = kept;
+        this.emit('changed');
+    }
+
     /** Dismisses every notification, including retained important app notifications. */
     clearAll() {
         this._saved = [];
@@ -115,10 +192,10 @@ export class NotificationCenter extends Signals.EventEmitter {
     }
 
     _retainNotification(source, notification) {
-        const key = `${notification.title ?? ''}|${notification.body ?? ''}`;
+        const key = textKey(notification);
         if (!notification.title && !notification.body)
-            return;
-        this._saved = this._saved.filter(s => `${s.title ?? ''}|${s.body ?? ''}` !== key);
+            return null;
+        this._saved = this._saved.filter(saved => textKey(saved) !== key);
         const center = this;
         const snapshot = {
             id: notification.id,
@@ -144,6 +221,7 @@ export class NotificationCenter extends Signals.EventEmitter {
                     sourceTitle: this.source.title,
                     title: this.title,
                 });
+                this.destroy();
             },
             destroy() {
                 center._saved = center._saved.filter(s => s !== snapshot);
@@ -153,6 +231,7 @@ export class NotificationCenter extends Signals.EventEmitter {
         this._saved.unshift(snapshot);
         if (this._saved.length > 99)
             this._saved.length = 99;
+        return snapshot;
     }
 
     /** Whether GNOME shows its own banners (as the user chose); else the island does. */
@@ -211,7 +290,15 @@ export class NotificationCenter extends Signals.EventEmitter {
                     return;
                 }
                 if (this._isImportantApp(source, notification)) {
-                    this._retainNotification(source, notification);
+                    const copy = this._retainNotification(source, notification);
+                    if (copy) {
+                        this._copies.set(notification, copy);
+                        // Its app may change the words of the one it sent.
+                        for (const word of ['title', 'body'])
+                            notification.connect(`notify::${word}`, () => (copy[word] = notification[word] ?? ''));
+                    }
+                    // Opened, its copy goes too. Not on any "dismissed": an app that quits has its own so as well.
+                    notification.connect('activated', () => this._dropCopy(notification));
                 } else if (this._isDisposableToast(source, notification)) {
                     // Destroyed meanwhile (dismissed, or replaced): GJS warns "already disposed" on a second destroy,
                     // which a try/catch cannot stop, so it is not called again.
@@ -315,6 +402,12 @@ export class NotificationCenter extends Signals.EventEmitter {
     destroy() {
         // Tell no one about changes made while tearing down.
         this.disconnectAll();
+        global.display.disconnect(this._focusChanged);
+        Main.sessionMode.disconnect(this._lockChanged);
+        if (this._readTimer)
+            GLib.source_remove(this._readTimer);
+        this._readTimer = 0;
+        this._front = null;
         this._tray.disconnect(this._sourceAdded);
         this._tray.disconnect(this._sourceRemoved);
         for (const source of [...this._sources.keys()])
@@ -325,6 +418,16 @@ export class NotificationCenter extends Signals.EventEmitter {
         if (this._blocking)
             this._unblockBanners();
     }
+}
+
+/** What tells a notification and the copy kept of it from others. */
+function textKey(notification) {
+    return `${notification.title ?? ''}|${notification.body ?? ''}`;
+}
+
+/** An app's id, class or name, to compare one with another. */
+function appKey(name) {
+    return name.toLowerCase().replace(/\.desktop$/, '');
 }
 
 /** Plain text of a notification body that may contain Pango markup. */
@@ -401,5 +504,7 @@ export function activateNotificationTarget(notification, hint = {}) {
         }
         if (win)
             Main.activateWindow(win, global.get_current_time?.() ?? 0);
+        else if (!notification)
+            app?.activate();
     } catch (_e) {}
 }

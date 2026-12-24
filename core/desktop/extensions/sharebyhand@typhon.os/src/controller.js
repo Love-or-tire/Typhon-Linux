@@ -890,6 +890,7 @@ export class Controller {
                 // keeps them unread until the user opens the row, like a phone's notification shade.
                 onShown: () => notification.playSound(),
                 onRead: () => notifications.acknowledge(notification),
+                onOpened: words => notifications.dismissCopies(words),
                 // Taken back by its app: it goes from the island too.
                 onWithdrawn: key => !this._destroying && this._withdrawAlert(key),
             }, false));
@@ -2026,9 +2027,11 @@ export class Controller {
         }
         if (this._island.hovered) {
             this._cancel('collapse');
-            if (!this._expandWanted && this._settings.get_string('open-on') === 'hover' && !this._alertHoldsHover)
+            if (!this._expandWanted && !this._alertOpened && this._settings.get_string('open-on') === 'hover' &&
+                !this._alertHoldsHover)
                 this._expandOnRest();
         } else {
+            this._alertOpened = false;
             this._cancel('expand');
             if (!this._expandWanted || this._keyboardGrab)
                 return;
@@ -2054,12 +2057,14 @@ export class Controller {
         this._peek.showClose(on && this._presentation === 'peek' && !opens);
     }
 
-    /** An alert with buttons (Join, Allow…), or one that opens no page (the assistant's answer), is on show: the
-     * pointer goes there to press or read it, not to open the island. */
+    /** An alert with buttons (Join, Allow…), a notification, or one that opens no page (the assistant's answer), is
+     * on show: the pointer goes there to press or read it, not to open the island (which took the click meant for
+     * the notification). */
     get _alertHoldsHover() {
         const alert = this._alert;
         return this._presentation === 'peek' &&
-            Boolean(alert?.action || alert?.actions?.length || (alert?.onActivate && !this._alertPage));
+            Boolean(alert?.action || alert?.actions?.length ||
+                (alert?.onActivate && (alert.kind === 'notification' || !this._alertPage)));
     }
 
     /** The page the alert shown opens, unless that page is left out in Settings. */
@@ -2151,6 +2156,9 @@ export class Controller {
             // Done with: the assistant it may open puts it back in line no more.
             this._alert.answered = true;
             this._alert.onActivate();
+            // The pointer still on the island came for the alert: it opens nothing until it has left.
+            this._alertOpened = this._island.hovered;
+            this._cancel('expand');
             this._dismissAlert(true);
             return Clutter.EVENT_STOP;
         }

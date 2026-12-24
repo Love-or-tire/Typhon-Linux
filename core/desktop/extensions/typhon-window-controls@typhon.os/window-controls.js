@@ -16,15 +16,17 @@
 // - Green-Button Window Tiling Popover (macOS Sequoia/Sonoma frosted glass):
 //   * Hover-holding or press-holding the green button opens the same menu as macOS:
 //     "Move & Resize" (left / right / top / bottom half), "Fill & Arrange" (fill, left & right,
-//     left & quarters, quarters: the other tiles take the most recently used windows), Full Screen,
+//     left & quarters, quarters: the other tiles take the most recently used windows)
 //     and "Move to <display>" while another display is connected. Escape / click outside closes it.
 // - Per-app placement table (PLACEMENT) incl. Chrome/Chromium; the dot container is non-reactive and
 //   exactly 52x12, only the dots take clicks.
 // - Fullscreen Top Bar & Dynamic Island behavior:
 //   * Desktop/windowed: Top bar, Dynamic Island, and all indicators fully visible.
 //   * Fullscreen (the green button): the app covers the whole screen, bar and island are parked off-screen.
-//   * The dots come when the pointer touches the top edge and go when it leaves the top; an app that keeps its
-//     title bar in fullscreen (FULLSCREEN_TITLEBAR_APPS) keeps its dots all the time.
+//   * A title bar with the dots slides down over the whole width when the pointer rests at the top edge, and
+//     away again when it leaves the top; an app that keeps its title bar in fullscreen
+//     (FULLSCREEN_TITLEBAR_APPS) keeps its dots all the time instead.
+//   * An alert brings the island down on its own (`alerts-over-fullscreen`, else it waits), over the middle of that bar if it is out.
 // - Tiling by dragging to a screen edge: edge-tiling.js.
 
 import Clutter from 'gi://Clutter';
@@ -32,6 +34,7 @@ import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
+import Pango from 'gi://Pango';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -71,7 +74,8 @@ const FULLSCREEN_TITLEBAR_APPS = ['zalo', 'org.gnome.nautilus', 'org.gnome.setti
 const FS_POINTER_MS = 60;     // how often the pointer is read while a window is fullscreen (never while idle)
 const FS_KEEP_H = 44;         // the dots stay while the pointer is this near the top
 const FS_HIDE_MS = 350;
-const FS_PLATE_H = 28;        // the piece of title bar under the dots, over the app's content
+const FS_PLATE_H = 28;        // height of the title bar that slides down over a fullscreen app
+const FS_REST_MS = 120;       // how long the pointer rests at the top edge to bring it
 const GLIDE_MS = 250;         // a window on its way to its tile
 const TILE_GAP = 8;           // macOS: margins around tiled windows
 const REVEAL_STRIP_PX = 3;    // top-edge hover detection strip height in fullscreen
@@ -674,7 +678,7 @@ class TilePopover {
             x_align: Clutter.ActorAlign.START,
             style: `font-size: 11px; font-weight: 600; color: rgba(${fg}, 0.55); padding: 2px 4px 0 4px;`,
         });
-        // One text line of the menu ("Full Screen", "Move to <display>"): highlighted like a macOS menu item.
+        // One text line of the menu ("Move to <display>"): highlighted like a macOS menu item.
         const makeRow = (id, text) => {
             const st = {hover: false, pressed: false};
             const style = () => {
@@ -703,23 +707,22 @@ class TilePopover {
             return btn;
         };
 
-        // A fullscreen window has to leave fullscreen first.
-        for (const [title, items] of w.fullscreen ? [] : TILE_SECTIONS) {
+        for (const [title, items] of TILE_SECTIONS) {
             this._panel.add_child(heading(title));
             const line = new St.BoxLayout({style: 'spacing: 6px;', x_align: Clutter.ActorAlign.CENTER});
             for (const [id, caption, regions] of items)
                 line.add_child(makeCell(id, caption, (cr, st) => drawThumb(cr, regions, st)));
             this._panel.add_child(line);
         }
-        if (canRestore)
-            this._panel.add_child(makeRow('restore', 'Về kích thước trước'));
-        if (!w.fullscreen)
+        // No "Full Screen" here: that is what a click on the green dot does.
+        if (canRestore || displays.length)
             this._panel.add_child(new St.Widget({
                 height: 1,
                 x_expand: true,
                 style: `background-color: rgba(${fg}, ${dark ? 0.14 : 0.10}); margin: 3px 4px;`,
             }));
-        this._panel.add_child(makeRow('fullscreen', w.fullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'));
+        if (canRestore)
+            this._panel.add_child(makeRow('restore', 'Về kích thước trước'));
         for (const {index, name} of displays)
             this._panel.add_child(makeRow(`display-${index}`, `Chuyển sang ${name}`));
 
@@ -994,8 +997,6 @@ class FullscreenTopBar {
                     this._scheduleHide();
                 return Clutter.EVENT_PROPAGATE;
             }),
-            // An alert opens (or closes) the island: down while it shows, parked again once it is closed.
-            islandActor.connect('notify::height', () => this._islandResized()),
         ];
     }
 
@@ -1009,39 +1010,11 @@ class FullscreenTopBar {
         this._watchedIslandActor = null;
     }
 
-    /** Whether the island shows more than its closed pill (an alert, a peek, an open page). */
-    _islandAlerting(ctrl = findIslandController()) {
-        const shown = ctrl?._presentation;
-        return Boolean(shown) && shown !== 'compact';
-    }
-
-    /** The parked island grew into an alert, or shrank back: bring it down whole, or park it again. */
-    _islandResized() {
-        const island = this._watchedIslandActor;
-        if (!this._inFullscreen) {
-            this._islandParked = false;
-            this._islandDownForAlert = false;
-            return;
-        }
-        if (!this._islandParked || !island || !alive(island))
-            return;
-        const alerting = this._islandAlerting();
-        if (alerting === Boolean(this._islandDownForAlert))
-            return;
-        this._islandDownForAlert = alerting;
-        const hideOffset = -Math.max(island.height + 16, (Main.panel.height || 32) + 16);
-        island.remove_all_transitions();
-        island.visible = true;
-        island.ease({
-            translation_y: alerting ? 0 : hideOffset,
-            opacity: alerting ? 255 : 0,
-            duration: SLIDE_MS,
-            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
-        });
-    }
-
     /**
-     * Drives Dynamic Island smoothly alongside the top bar.
+     * Dynamic Island over a fullscreen app. While the bar is away (`parked` true) the island goes by its own rules:
+     * hidden, and down for an alert if its settings say so (`alerts-over-fullscreen`), else the alert waits.
+     * Moving it from here as well left its alerts above the edge of the screen. With the bar down (false) it is
+     * beside it; null: no fullscreen app.
      * Safeguarded against async controller build (when `ctrl._island` is not constructed yet).
      */
     _driveIsland(parked, animate = true) {
@@ -1061,52 +1034,33 @@ class FullscreenTopBar {
         }
         const island = ctrl._island;
         this._bindIslandHover(island);
-        // setSlidAway() -> sharebyhand _syncFullscreen() snaps translation_y to 0 (alerts-over-fullscreen
-        // is on), so remember where the island is and slide from there instead of jumping.
         const fromY = alive(island) ? island.translation_y : 0;
         const fromOp = alive(island) ? island.opacity : 255;
 
         try {
             if (typeof ctrl.setSlidAway === 'function')
-                ctrl.setSlidAway(parked);
+                ctrl.setSlidAway(parked === false ? false : null);
         } catch (e) {
             console.warn(`typhon-window-controls setSlidAway guard: ${e.message}`);
         }
 
-        if (!alive(island))
+        if (!alive(island) || parked === true)
             return;
 
         island.remove_all_transitions();
-        if (parked === null) {
-            this._islandParked = false;
-            this._islandDownForAlert = false;
-            island.translation_y = 0;
-            island.opacity = 255;
-            return;
-        }
-
-        // Over a full-screen app the island is parked up (see `_islandAlerting`), but an alert it is showing must
-        // come down whole: parked by its closed size, a taller alert would hang half above the screen.
-        this._islandParked = parked === true;
-        this._islandDownForAlert = parked === true && this._islandAlerting(ctrl);
-        const hideOffset = -Math.max(island.height + 16, (Main.panel.height || 32) + 16);
-        const alerting = parked && this._islandAlerting(ctrl);
-        const targetY = parked && !alerting ? hideOffset : 0;
-        const targetOp = parked && !alerting ? 0 : 255;
-        island.visible = true;
-
-        if (animate) {
+        island.translation_y = 0;
+        if (parked === false && animate) {
+            island.visible = true;
             island.translation_y = fromY;
             island.opacity = fromOp;
             island.ease({
-                translation_y: targetY,
-                opacity: targetOp,
+                translation_y: 0,
+                opacity: 255,
                 duration: SLIDE_MS,
                 mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
             });
         } else {
-            island.translation_y = targetY;
-            island.opacity = targetOp;
+            island.opacity = 255;
         }
     }
 
@@ -1817,9 +1771,20 @@ export class MacOSWindowControls {
             const f = entry.w.get_frame_rect();
             const inside = x >= f.x && x < f.x + f.width && y >= f.y;
             const near = inside && y <= f.y + FS_KEEP_H * uiScale();
-            if (inside && y <= f.y + 1 && !entry.fsShown) {
-                entry.fsShown = true;
-                this._syncEntry(entry);
+            const atTop = inside && y <= f.y + 1;
+            if (!atTop && entry.fsRestId) {
+                GLib.source_remove(entry.fsRestId);
+                entry.fsRestId = 0;
+            } else if (atTop && !entry.fsShown && !entry.fsRestId) {
+                // The watcher tells of movement only: a pointer that rests there says no more.
+                entry.fsRestId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, FS_REST_MS, () => {
+                    entry.fsRestId = 0;
+                    if (entry.w.fullscreen) {
+                        entry.fsShown = true;
+                        this._syncEntry(entry);
+                    }
+                    return GLib.SOURCE_REMOVE;
+                });
             }
             if (near && entry.fsHideId) {
                 GLib.source_remove(entry.fsHideId);
@@ -1926,6 +1891,8 @@ export class MacOSWindowControls {
             plate: null,
             fsShown: false,     // fullscreen: brought by the pointer at the top edge
             fsHideId: 0,
+            fsRestId: 0,
+            barOut: false,      // the fullscreen title bar is out, or on its way
             floating: null,     // frame before it was tiled
             tiled: false,
             alt: false,         // Option/Alt currently held while the group is hovered
@@ -1998,14 +1965,6 @@ export class MacOSWindowControls {
                 this._syncAll();
             }),
             w.connect('notify::fullscreen', () => {
-                if (!w.fullscreen && entry.display !== undefined) {
-                    const target = entry.display;
-                    entry.display = undefined;
-                    this._later(150, () => {
-                        if (this._entries.get(w) === entry && !w.fullscreen && w.get_monitor() !== target)
-                            w.move_to_monitor(target);
-                    });
-                }
                 entry.fsShown = false;
                 entry.menu?.close('fullscreen-changed');
                 this._syncEntry(entry);
@@ -2015,11 +1974,15 @@ export class MacOSWindowControls {
             w.connect('notify::minimized', () => this._syncAll()),
             w.connect('notify::appears-focused', () => !w.minimized && this._refreshVisuals(entry)),
             w.connect('notify::wm-class', () => this._syncEntry(entry)),
+            w.connect('notify::title', () => entry.barOut && this._syncEntry(entry)),
             w.connect('workspace-changed', () => this._syncAll()),
             w.connect('unmanaging', () => this._untrack(w)),
         ];
 
         entry.plate = new St.Widget({name: 'typhon-tl-mask', reactive: true, visible: false});
+        entry.plateTitle = new St.Label({name: 'typhon-tl-title'});
+        entry.plateTitle.clutter_text.set({ellipsize: Pango.EllipsizeMode.END});
+        entry.plate.add_child(entry.plateTitle);
         actor.add_child(entry.plate);
         actor.add_child(box);
         this._noteFloating(entry);
@@ -2057,6 +2020,11 @@ export class MacOSWindowControls {
             // Option/Alt-click: zoom (maximize / restore) on release, no popover.
             entry.altClick = altHeld();
             if (entry.altClick) {
+                this._refreshVisuals(entry);
+                return;
+            }
+            // Fullscreen: nothing to arrange, so however long it is held, the release leaves fullscreen.
+            if (entry.w.fullscreen) {
                 this._refreshVisuals(entry);
                 return;
             }
@@ -2287,7 +2255,6 @@ export class MacOSWindowControls {
         // never inherit a transform from animations of the window actor's children
         box.set_scale(1, 1);
         box.translation_x = 0;
-        box.translation_y = 0;
 
         // Per-app placement (PLACEMENT table); null = app is not decorated at all.
         this._logWindowOnce(w);
@@ -2300,11 +2267,22 @@ export class MacOSWindowControls {
         if (full && !ownBar && !entry.fsShown && !entry.menu)
             show = false;
         const plateVis = show && full && !ownBar;
-        entry.plate.visible = plateVis;
+        const leaving = this._slideTitleBar(entry, plateVis, full && !ownBar, FS_PLATE_H * sf);
         if (plateVis) {
-            entry.plate.set_style(`background-color: ${this._dark ? 'rgb(40, 40, 42)' : 'rgb(236, 236, 236)'}; border-radius: 0 0 10px 0;`);
+            entry.plate.set_style(`background-color: ${this._dark ? 'rgb(40, 40, 42)' : 'rgb(236, 236, 236)'};`);
             entry.plate.set_position(Math.round(ox), Math.round(oy));
-            entry.plate.set_size((2 * LEFT + GROUP_W) * sf, FS_PLATE_H * sf);
+            entry.plate.set_size(frame.width, FS_PLATE_H * sf);
+            // Beside the dots, not in the middle: that is the island's place when an alert comes.
+            const label = entry.plateTitle;
+            label.set_style(`font-size: 13px; font-weight: 600; color: ${this._dark ? 'rgba(255, 255, 255, 0.85)' : 'rgba(0, 0, 0, 0.8)'};`);
+            label.set_text(w.get_title() ?? '');
+            // Measured anew: with the size of the last title set, that size is what it would answer.
+            label.set_size(-1, -1);
+            const from = (2 * LEFT + GROUP_W) * sf;
+            const [, natW] = label.get_preferred_width(-1);
+            const [, natH] = label.get_preferred_height(-1);
+            label.set_size(Math.min(natW, Math.max(0, frame.width * 0.3 - from)), natH);
+            label.set_position(from, Math.round((FS_PLATE_H * sf - natH) / 2));
             if (entry.plate.get_parent() === actor)
                 actor.set_child_above_sibling(entry.plate, null);
         }
@@ -2334,7 +2312,7 @@ export class MacOSWindowControls {
             }
         }
 
-        box.visible = show;
+        box.visible = show || leaving;
         if (show) {
             const maxed = Boolean(full || isMaximized(w));
             let topY = plateVis ? TOP : maxed ? place.yMax : place.y;
@@ -2364,6 +2342,40 @@ export class MacOSWindowControls {
 
         this._refreshVisuals(entry);
         this._syncFullscreen();
+    }
+
+    /**
+     * The title bar over a fullscreen app comes down with its dots, and goes up with them. True while it is
+     * still on its way up, when the dots have to stay visible.
+     */
+    _slideTitleBar(entry, out, full, height) {
+        const {plate, box} = entry;
+        const parts = [plate, box];
+        if (!full) {
+            // out of fullscreen: the window has its own title bar, the dots are at their place at once
+            entry.barOut = false;
+            plate.visible = false;
+            parts.forEach(a => a.remove_all_transitions());
+            box.translation_y = plate.translation_y = 0;
+            return false;
+        }
+        if (out === entry.barOut)
+            return !out && plate.visible;
+        entry.barOut = out;
+        if (out && !plate.visible)
+            parts.forEach(a => (a.translation_y = -height));
+        // Both shown before they ease: a hidden actor jumps to the end instead.
+        plate.visible = box.visible = true;
+        const settle = () => {
+            if (entry.barOut || !alive(plate) || !alive(box))
+                return;
+            plate.visible = box.visible = false;
+            this._syncFullscreen();
+        };
+        const how = {translation_y: out ? 0 : -height, mode: Clutter.AnimationMode.EASE_OUT_CUBIC, duration: SLIDE_MS};
+        box.ease(how);
+        plate.ease({...how, onComplete: settle});
+        return !out && plate.visible;
     }
 
     /** Hidden dots get no leave event: without this they would still count as hovered when they come back. */
@@ -2626,9 +2638,6 @@ export class MacOSWindowControls {
             const entry = this._entries.get(w);
             if (id.startsWith('display-')) {
                 const target = Number(id.slice('display-'.length));
-                // out of fullscreen, Mutter would put it back on the display it came from
-                if (entry && w.fullscreen)
-                    entry.display = target;
                 w.move_to_monitor(target);
                 this._later(300, () => this._logAction(id, this._entries.has(w) && w.get_monitor() === target));
                 return;
@@ -2824,7 +2833,7 @@ export class MacOSWindowControls {
 
     _openMenu(entry, openedBy = 'press') {
         const {w, lights} = entry;
-        if (entry.menu || !alive(lights.maximize.btn) || !entry.box.visible || !lights.maximize.enabled)
+        if (entry.menu || w.fullscreen || !alive(lights.maximize.btn) || !entry.box.visible || !lights.maximize.enabled)
             return;
         this._cancelHoverHold(entry);
         this._cancelPressHold(entry);
@@ -2850,12 +2859,9 @@ export class MacOSWindowControls {
             w,
             openedBy,
             displays: this._otherDisplays(w),
-            canRestore: (entry.tiled || isMaximized(w)) && Boolean(entry.floating) && !w.fullscreen,
+            canRestore: (entry.tiled || isMaximized(w)) && Boolean(entry.floating),
             onPick: id => {
-                if (id === 'fullscreen')
-                    this._toggleFullscreen(w, 'fullscreen');
-                else
-                    this._tile(w, id);
+                this._tile(w, id);
             },
             onAnchorClick: () => this._toggleFullscreen(w),
             onClosed,
@@ -2893,6 +2899,10 @@ export class MacOSWindowControls {
         if (entry.fsHideId) {
             GLib.source_remove(entry.fsHideId);
             entry.fsHideId = 0;
+        }
+        if (entry.fsRestId) {
+            GLib.source_remove(entry.fsRestId);
+            entry.fsRestId = 0;
         }
         for (const actor of [entry.box, entry.plate, entry.leftMask, entry.rightMask]) {
             if (alive(actor)) {

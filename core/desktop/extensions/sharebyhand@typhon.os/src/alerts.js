@@ -285,7 +285,7 @@ function bannersOn(item) {
 }
 
 /** A GNOME notification, in place of GNOME's own banner; `onShown` once on screen, `onRead` when opened or acted
- * on, and `onWithdrawn(key)` once its app takes it back. While the screen is `shared`, only who it is from shows. */
+ * on, `onOpened` with its words once it was, and `onWithdrawn(key)` once its app takes it back. While the screen is `shared`, only who it is from shows. */
 /** Latest notification item per group key so withdrawing an older message won't close a newer banner. */
 const latestByGroupKey = new Map();
 
@@ -316,7 +316,7 @@ export function notificationGroupKey(item) {
     return `${appId}::*`;
 }
 
-export function notification(item, urgent, {onShown, onRead, onWithdrawn}, shared = false) {
+export function notification(item, urgent, {onShown, onRead, onWithdrawn, onOpened}, shared = false) {
     if (!numbers.has(item))
         numbers.set(item, ++lastNumber);
     const groupKey = notificationGroupKey(item);
@@ -360,12 +360,15 @@ export function notification(item, urgent, {onShown, onRead, onWithdrawn}, share
         sourceTitle: item.source?.title ?? '',
         title: item.title ?? '',
     };
+    // Read now: its app may have taken it back by the time it is opened.
+    const words = {title: item.title, body: item.body};
     const press = button => {
         if (!withdrawn.has(item)) {
             onRead?.();
             button.activate();
         }
         activateNotificationTarget(null, metaHint);
+        onOpened?.(words);
     };
     const srcTitle = (item.source?.title ?? '').toLowerCase();
     const notifTitle = (item.title ?? '').toLowerCase();
@@ -427,6 +430,7 @@ export function notification(item, urgent, {onShown, onRead, onWithdrawn}, share
                     item.destroy(MessageTray.NotificationDestroyedReason.DISMISSED);
                 } catch (_e) {}
             }
+            onOpened?.(words);
         },
         item,
         // When its turn comes: gone if explicitly withdrawn/read meanwhile, else as it reads now.
@@ -435,7 +439,7 @@ export function notification(item, urgent, {onShown, onRead, onWithdrawn}, share
                 return null;
             if (withdrawn.has(item))
                 return alert;
-            const redone = notification(item, urgent, {onShown, onRead, onWithdrawn}, sharedNow);
+            const redone = notification(item, urgent, {onShown, onRead, onWithdrawn, onOpened}, sharedNow);
             const labels = a => [a.action, ...a.actions ?? []].map(button => button?.label).join();
             if (redone.title === alert.title && redone.subtitle === alert.subtitle &&
                 labels(redone) === labels(alert) && redone.gicon === alert.gicon)

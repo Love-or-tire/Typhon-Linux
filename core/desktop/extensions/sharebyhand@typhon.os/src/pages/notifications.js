@@ -223,6 +223,7 @@ class NotificationsPage extends Page {
             // Ignore
         }
         activateNotificationTarget(null, metaHint);
+        this._center.dismiss(notification);
         this.emit('request-close');
     }
 
@@ -290,7 +291,7 @@ class NotificationsPage extends Page {
             () => {
                 this._expandedGroups.delete(group.key);
                 for (const item of [...group.items])
-                    item.destroy();
+                    this._center.dismiss(item);
             }, {size: 10, accessibleName: 'Dismiss group'});
         dismiss.y_align = Clutter.ActorAlign.CENTER;
         tools.add_child(dismiss);
@@ -369,6 +370,7 @@ class NotificationsPage extends Page {
             for (const action of actions) {
                 buttons.add_child(pillButton(action.label, 'isle-pill-small isle-notification-action', () => {
                     action.activate();
+                    this._center.dismiss(newest);
                     this.emit('request-close');
                 }));
             }
@@ -423,7 +425,7 @@ class NotificationsPage extends Page {
 
         const tools = new St.BoxLayout({style_class: 'isle-notification-tools', x_align: Clutter.ActorAlign.END, opacity: 0, visible: false});
         const dismiss = iconButton('isle-close-symbolic', 'isle-button-flat isle-notification-dismiss',
-            () => notification.destroy(), {size: 9, accessibleName: 'Dismiss'});
+            () => this._center.dismiss(notification), {size: 9, accessibleName: 'Dismiss'});
         dismiss.y_align = Clutter.ActorAlign.CENTER;
         tools.add_child(dismiss);
         corner.add_child(tools);
