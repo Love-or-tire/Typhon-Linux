@@ -21,3 +21,33 @@
   color: #8cff2e;
 }
 #panel .panel-button StBoxLayout StLabel.typhon-sysmon-hot { color: #ff6961; }
+
+/* Typhon dock, as on a Mac: floats above the edge, the same room on all sides of the icons, a small white dot
+ * under running apps, and no box behind the focused one. */
+#uiGroup #dashtodockContainer.bottom.shrink #dash .dash-background {
+  margin-bottom: 6px;
+}
+#uiGroup #dashtodockContainer.bottom.shrink #dash #dashtodockDashContainer {
+  padding: 0 7px;
+}
+#uiGroup #dashtodockContainer.bottom.shrink #dash .dash-item-container {
+  margin: 0 1px;
+}
+#uiGroup #dashtodockContainer.bottom.shrink #dash .dash-item-container .app-well-app,
+#uiGroup #dashtodockContainer.bottom.shrink #dash .dash-item-container .show-apps,
+#uiGroup #dashtodockContainer.bottom.shrink #dash .dash-item-container .overview-tile {
+  padding: 4px 1px 10px 1px;
+}
+#uiGroup #dashtodockContainer.bottom.shrink #dash .dash-item-container .app-well-app .overview-icon,
+#uiGroup #dashtodockContainer.bottom.shrink #dash .dash-item-container .app-well-app.focused .overview-icon,
+#uiGroup #dashtodockContainer.bottom.shrink #dash .dash-item-container .overview-tile .overview-icon,
+#uiGroup #dashtodockContainer.bottom.shrink #dash .dash-item-container .overview-tile.focused .overview-icon {
+  background-color: transparent; background-image: none; box-shadow: none; border: none;
+}
+#uiGroup #dashtodockContainer #dash .app-grid-running-dot,
+#uiGroup #dashtodockContainer #dash .app-well-app-running-dot {
+  background-color: rgba(255, 255, 255, 0.85); border: none;
+}
+#uiGroup #dashtodockContainer.bottom.shrink #dash .dash-separator {
+  background-color: rgba(255, 255, 255, 0.25); width: 1px; margin: 0 5px 6px 5px;
+}

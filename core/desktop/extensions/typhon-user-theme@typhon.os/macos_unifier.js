@@ -341,6 +341,10 @@ class MacOSDockMagnifier {
         this._glassStyles = new Map();
         this._touchedItems = new Set();
         this._touchedBgs = new Set();
+        this._docks = new Set();
+        this._dockSigs = [];
+        this._unclipped = [];
+        this._reclipSliders = new Set();
     }
 
     enable() {
@@ -361,8 +365,56 @@ class MacOSDockMagnifier {
         });
 
         this._wakeIfNeeded();
+        const connect = (object, signal, callback) =>
+            this._dockSigs.push([object, object.connect(signal, callback)]);
+        // Docks are made anew after a change of screen or scale: those get the same look and rules at once.
+        connect(Main.uiGroup, 'child-added', (_group, child) => {
+            if (child.name === 'dashtodockContainer')
+                this._adoptDock(child);
+        });
+        connect(Main.overview, 'showing', () => this._showDocks());
+        connect(Main.overview, 'shown', () => this._showDocks());
         for (const container of this.findContainers())
-            this._applyGlassBackground(container.dash?._background);
+            this._adoptDock(container);
+    }
+
+    /** Glass background, and no hiding while the overview or the app menu is open. */
+    _adoptDock(container) {
+        if (this._docks.has(container))
+            return;
+        this._docks.add(container);
+        container.connect('destroy', () => this._docks.delete(container));
+        this._applyGlassBackground(container.dash?._background);
+
+        const animateOut = container._animateOut;
+        if (typeof animateOut !== 'function')
+            return;
+        container._animateOut = function (...args) {
+            if (!Main.overview.visibleTarget)
+                animateOut.apply(this, args);
+        };
+    }
+
+    /** The dock belongs to the overview and the app menu, whatever state autohide left it in. */
+    _showDocks() {
+        for (const container of this.findContainers()) {
+            this._adoptDock(container);
+            const slider = container._slider;
+            if (!slider || typeof container._animateIn !== 'function')
+                continue;
+            container._ignoreHover = true;
+            container.show();
+            container.opacity = 255;
+            const group = Main.layoutManager.overviewGroup;
+            const siblings = Main.uiGroup.get_children();
+            if (container.get_parent() === Main.uiGroup && group.get_parent() === Main.uiGroup &&
+                siblings.indexOf(container) < siblings.indexOf(group))
+                Main.uiGroup.set_child_above_sibling(container, group);
+            if (slider.slideX < 1 && !(slider.get_transition('slide-x')?.get_interval().peek_final_value() === 1)) {
+                container.dockState = 0; // hidden, so that it slides in even if it was thought to be out
+                container._animateIn(0.12, 0);
+            }
+        }
     }
 
     disable() {
@@ -376,6 +428,12 @@ class MacOSDockMagnifier {
             }
         }
         this._dockBoxSigs.clear();
+        for (const [object, id] of this._dockSigs)
+            object.disconnect(id);
+        this._dockSigs = [];
+        for (const container of this._docks)
+            delete container._animateOut;
+        this._docks.clear();
         this._timeline?.stop();
         this._timeline = null;
         this._resetAll();
@@ -506,10 +564,11 @@ class MacOSDockMagnifier {
             return !DOCK_GLASS_STYLE_OVERRIDES.has(property);
         }).join('; ');
         const baseStyle = base ? `${base}; ` : '';
-        state.applied = `${baseStyle}background-color: rgba(255, 255, 255, 0); ` +
-            'border: 1px solid rgba(255, 255, 255, 0.48); ' +
+        // No box-shadow: St paints it under the middle of a see-through box but not under its corners.
+        state.applied = `${baseStyle}background-color: rgba(255, 255, 255, 0.18); ` +
+            'border: 1px solid rgba(255, 255, 255, 0.22); ' +
             'border-radius: 20px; ' +
-            'box-shadow: 0 0 1px rgba(255, 255, 255, 0.16);';
+            'box-shadow: none;';
         if (current !== state.applied)
             bg.set_style(state.applied);
     }
@@ -620,6 +679,7 @@ class MacOSDockMagnifier {
             const [boxStageX] = box.get_transformed_position();
             // Read pure unperturbed layout centers from Clutter allocation boxes
             // (transforms do NOT alter allocations -> zero feedback jitter!)
+            let growLeft = 0, growRight = 0;
             for (const item of children) {
                 this._touchedItems.add(item);
 
@@ -636,6 +696,11 @@ class MacOSDockMagnifier {
                 // Continuous lateral displacement from exact integral of magnification field
                 const shift = env * gain * 0.60 * this._waveIntegral(u, spread);
                 item.translation_x = shift;
+                const overhang = (scale - 1.0) * w0 * 0.5;
+                if (item === children[0])
+                    growLeft = Math.max(0, overhang - shift);
+                if (item === children[children.length - 1])
+                    growRight = Math.max(0, overhang + shift);
 
                 if (item.has_style_class_name?.('dash-separator'))
                     continue;
@@ -664,6 +729,15 @@ class MacOSDockMagnifier {
                 }
             }
 
+            // The glass widens with the icons, as on a Mac, so that the outer ones stay on it.
+            const bg = dash._background;
+            if (isAlive(bg) && bg.width > 0) {
+                this._touchedBgs.add(bg);
+                bg.set_pivot_point(0, 0);
+                bg.translation_x = -growLeft;
+                bg.scale_x = (bg.width + growLeft + growRight) / bg.width;
+                this._unclip(container, box);
+            }
         }
 
         for (const [source, clone] of this._magnifiedClones) {
@@ -675,11 +749,45 @@ class MacOSDockMagnifier {
 
         if (this._envelope === 0.0 && !shouldMagnify) {
             this._destroyMagnifiedClones();
+            this._reclip();
             this._timeline?.stop();
         }
     }
 
+    /** Let the zoomed row reach past the dock's own box, unless it is long enough to scroll. */
+    _unclip(container, box) {
+        for (let actor = box; actor && actor !== container.get_parent(); actor = actor.get_parent()) {
+            const parent = actor.get_parent();
+            if (parent instanceof St.ScrollView && actor === box && box.get_preferred_width(-1)[1] > parent.width + 1)
+                return;
+            if (actor.has_clip) {
+                actor.remove_clip(); // the dock's slider sets it again on its next layout
+                this._reclipSliders.add(parent);
+            }
+            for (const property of ['clip_to_allocation', 'clip_to_view']) {
+                if (actor[property] !== true)
+                    continue;
+                actor[property] = false;
+                this._unclipped.push([actor, property]);
+            }
+        }
+    }
+
+    _reclip() {
+        for (const [actor, property] of this._unclipped) {
+            if (isAlive(actor))
+                actor[property] = true;
+        }
+        this._unclipped = [];
+        for (const slider of this._reclipSliders) {
+            if (isAlive(slider))
+                slider.queue_relayout();
+        }
+        this._reclipSliders.clear();
+    }
+
     _resetAll() {
+        this._reclip();
         for (const item of this._touchedItems) {
             if (!isAlive(item))
                 continue;
