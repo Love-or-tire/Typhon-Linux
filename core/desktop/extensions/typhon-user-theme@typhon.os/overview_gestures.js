@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Touchpad swipes, each doing one thing:
-//   three fingers up/down   the overview (windows, workspaces) and back
+//   three fingers up/down   the overview (windows, workspaces) and back; nothing in the app menu
 //   three fingers sideways  the next workspace (GNOME's own gesture)
 //   four fingers up/down    the app menu and back, nothing else on screen; sideways does nothing
 //
@@ -18,7 +18,7 @@ const DIRECTION_THRESHOLD = 16;
 export class OverviewGestures {
     constructor() {
         this._fingers = 3;
-        this._swipe = {dx: 0, dy: 0, sideways: false};
+        this._swipe = {dx: 0, dy: 0, decided: false, blocked: false};
         this._direct = false; // between desktop and menu, without the overview
         this._patched = [];
         this._stageId = global.stage.connect('captured-event::touchpad', (_stage, event) => this._onTouchpad(event));
@@ -70,11 +70,10 @@ export class OverviewGestures {
             return Clutter.EVENT_PROPAGATE;
         const fingers = event.get_touchpad_gesture_finger_count();
         if (event.get_gesture_phase() === Clutter.TouchpadGesturePhase.BEGIN)
-            this._swipe = {dx: 0, dy: 0, sideways: false, decided: false};
-        if (fingers >= 3)
-            this._fingers = fingers;
-        if (fingers < 4)
+            this._swipe = {dx: 0, dy: 0, decided: false, blocked: false};
+        if (fingers < 3)
             return Clutter.EVENT_PROPAGATE;
+        this._fingers = fingers;
 
         const swipe = this._swipe;
         if (!swipe.decided) {
@@ -82,15 +81,22 @@ export class OverviewGestures {
             swipe.dx += dx;
             swipe.dy += dy;
             swipe.decided = Math.hypot(swipe.dx, swipe.dy) >= DIRECTION_THRESHOLD;
-            swipe.sideways = swipe.decided && Math.abs(swipe.dx) > Math.abs(swipe.dy);
+            const sideways = Math.abs(swipe.dx) > Math.abs(swipe.dy);
+            // The menu opens and closes with four fingers only.
+            swipe.blocked = swipe.decided && (fingers >= 4 ? sideways : !sideways && this._settled() === APP_GRID);
         }
-        return swipe.sideways ? Clutter.EVENT_STOP : Clutter.EVENT_PROPAGATE;
+        return swipe.blocked ? Clutter.EVENT_STOP : Clutter.EVENT_PROPAGATE;
+    }
+
+    /** Where the overview is, or is on its way to. */
+    _settled() {
+        const transition = this._state?.get_transition('value');
+        return transition ? transition.get_interval().peek_final_value() : Math.round(this._state?.value ?? HIDDEN);
     }
 
     _gestureBegin(tracker) {
         const value = this._state.value;
-        const transition = this._state.get_transition('value');
-        const settled = transition ? transition.get_interval().peek_final_value() : Math.round(value);
+        const settled = this._settled();
 
         let points;
         if (settled === APP_GRID)
