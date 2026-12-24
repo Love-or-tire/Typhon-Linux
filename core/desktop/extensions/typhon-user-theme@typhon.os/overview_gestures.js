@@ -14,11 +14,15 @@ import {ControlsState} from 'resource:///org/gnome/shell/ui/overviewControls.js'
 const {HIDDEN, WINDOW_PICKER, APP_GRID} = ControlsState;
 // As GNOME's swipe tracker, which decides on the same event as this does.
 const DIRECTION_THRESHOLD = 16;
+const SCROLLING = 1; // State in GNOME's swipeTracker.js
+// Fingers never leave the touchpad all at once: what is left of a four-finger swipe is no new swipe.
+const FINGERS_LEAVING_MS = 400;
 
 export class OverviewGestures {
     constructor() {
         this._fingers = 3;
         this._swipe = {dx: 0, dy: 0, decided: false, blocked: false};
+        this._fourEnded = -Infinity;
         this._direct = false; // between desktop and menu, without the overview
         this._patched = [];
         this._stageId = global.stage.connect('captured-event::touchpad', (_stage, event) => this._onTouchpad(event));
@@ -69,10 +73,20 @@ export class OverviewGestures {
         if (event.type() !== Clutter.EventType.TOUCHPAD_SWIPE)
             return Clutter.EVENT_PROPAGATE;
         const fingers = event.get_touchpad_gesture_finger_count();
-        if (event.get_gesture_phase() === Clutter.TouchpadGesturePhase.BEGIN)
-            this._swipe = {dx: 0, dy: 0, decided: false, blocked: false};
+        const phase = event.get_gesture_phase();
+        if (phase === Clutter.TouchpadGesturePhase.BEGIN) {
+            const since = event.get_time() - this._fourEnded;
+            const leftover = fingers < 4 && since >= 0 && since < FINGERS_LEAVING_MS;
+            this._swipe = {dx: 0, dy: 0, decided: leftover, blocked: leftover};
+        }
         if (fingers < 3)
             return Clutter.EVENT_PROPAGATE;
+        // A finger joined or left.
+        if (phase === Clutter.TouchpadGesturePhase.CANCEL) {
+            if (fingers >= 4)
+                this._fourEnded = event.get_time();
+            this._dropMomentum();
+        }
         this._fingers = fingers;
 
         const swipe = this._swipe;
@@ -86,6 +100,16 @@ export class OverviewGestures {
             swipe.blocked = swipe.decided && (fingers >= 4 ? sideways : !sideways && this._settled() === APP_GRID);
         }
         return swipe.blocked ? Clutter.EVENT_STOP : Clutter.EVENT_PROPAGATE;
+    }
+
+    /** GNOME would finish a cancelled swipe on its momentum; it settles on the nearest place instead. */
+    _dropMomentum() {
+        const trackers = [Main.overview._swipeTracker, Main.wm._workspaceAnimation?._swipeTracker,
+            this._controls?._workspacesDisplay?._swipeTracker, this._controls?._appDisplay?._swipeTracker];
+        for (const tracker of trackers) {
+            if (tracker?._state === SCROLLING)
+                tracker._history.reset();
+        }
     }
 
     /** Where the overview is, or is on its way to. */

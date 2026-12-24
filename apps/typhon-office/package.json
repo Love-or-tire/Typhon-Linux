@@ -1,11 +1,8 @@
 {
   "name": "typhon-office",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
+  "version": "2.0.0",
+  "description": "Word, Excel and PowerPoint on the web",
+  "main": "main.js",
   "keywords": [],
   "author": "",
   "license": "ISC",

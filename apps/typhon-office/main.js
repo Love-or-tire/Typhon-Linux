@@ -1,441 +1,255 @@
-const { app, BrowserWindow, shell, dialog, clipboard, ipcMain } = require('electron');
+// Typhon Office: Word, Excel and PowerPoint on the web, each in its own window.
+// A file opened from the Files app goes to the web app's own Upload button, so it opens there directly.
+// Microsoft keeps what is uploaded in the signed-in person's OneDrive; signing in is asked once for all three.
+
+const { app, BrowserWindow, dialog, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { execFileSync } = require('child_process');
 const { fileURLToPath } = require('url');
 
 const APPS = {
-  word: {
-    title: 'Word',
-    url: 'https://word.cloud.microsoft/',
-    icon: path.join(__dirname, 'icons', 'word.svg'),
-    wmClass: 'typhon-word',
-  },
-  excel: {
-    title: 'Excel',
-    url: 'https://excel.cloud.microsoft/',
-    icon: path.join(__dirname, 'icons', 'excel.svg'),
-    wmClass: 'typhon-excel',
-  },
-  powerpoint: {
-    title: 'PowerPoint',
-    url: 'https://powerpoint.cloud.microsoft/',
-    icon: path.join(__dirname, 'icons', 'powerpoint.svg'),
-    wmClass: 'typhon-powerpoint',
-  },
+  word: { title: 'Word', url: 'https://word.cloud.microsoft/' },
+  excel: { title: 'Excel', url: 'https://excel.cloud.microsoft/' },
+  powerpoint: { title: 'PowerPoint', url: 'https://powerpoint.cloud.microsoft/' },
 };
 
-const EXT_TO_APP = {
-  '.doc': 'word',
-  '.docx': 'word',
-  '.rtf': 'word',
-  '.odt': 'word',
-  '.txt': 'word',
-  '.docm': 'word',
-  '.dotx': 'word',
-  '.dotm': 'word',
-  '.xlsm': 'excel',
-  '.xltx': 'excel',
-  '.xltm': 'excel',
-  '.pptm': 'powerpoint',
-  '.ppsx': 'powerpoint',
-  '.ppsm': 'powerpoint',
-  '.potx': 'powerpoint',
-  '.xls': 'excel',
-  '.xlsx': 'excel',
-  '.csv': 'excel',
-  '.tsv': 'excel',
-  '.ods': 'excel',
-  '.ppt': 'powerpoint',
-  '.pptx': 'powerpoint',
-  '.odp': 'powerpoint',
+const EXTENSIONS = {
+  word: ['.doc', '.docx', '.docm', '.dotx', '.dotm', '.rtf', '.odt', '.txt'],
+  excel: ['.xls', '.xlsx', '.xlsm', '.xltx', '.xltm', '.csv', '.tsv', '.ods'],
+  powerpoint: ['.ppt', '.pptx', '.pptm', '.ppsx', '.ppsm', '.potx', '.odp'],
 };
 
-const PARSER_PATH = path.join(__dirname, 'office_parser.py');
-const PRELOAD_PATH = path.join(__dirname, 'preload.js');
-const VIEWER_PATH = path.join(__dirname, 'viewer.html');
-
-const AUTH_OR_OFFICE_HOSTS = [
-  'microsoft.com',
-  'office.com',
-  'office365.com',
-  'live.com',
-  'microsoftonline.com',
-  'sharepoint.com',
-  'onedrive.com',
-  'cloud.microsoft',
-  'msauth.net',
+const MICROSOFT_HOSTS = [
+  'microsoft.com', 'office.com', 'office365.com', 'live.com', 'microsoftonline.com',
+  'sharepoint.com', 'onedrive.com', 'cloud.microsoft', 'msauth.net',
 ];
 
-function getAppKeyFromArgv(argv = process.argv, fallback = 'word') {
-  const arg = argv.find(a => typeof a === 'string' && a.startsWith('--app='));
-  if (!arg) return APPS[fallback] ? fallback : 'word';
-  const key = arg.split('=')[1].toLowerCase();
-  return APPS[key] ? key : (APPS[fallback] ? fallback : 'word');
-}
+const UPLOAD_ATTEMPTS = 4; // page loads on which Upload is pressed: before signing in, after, and spares
+const UPLOAD_WAIT_MS = 30000;
 
-function getFileArgsFromArgv(argv = process.argv, cwd = process.cwd()) {
-  const out = [];
-  for (const a of argv.slice(1)) {
-    if (!a || a.startsWith('-') || a === __dirname || path.basename(a) === 'main.js') continue;
-    let p = a;
-    try {
-      if (a.startsWith('file://')) p = fileURLToPath(a);
-    } catch {
+const hostOf = url => {
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch {
+    return '';
+  }
+};
+const isHost = (url, domains) => domains.some(d => hostOf(url) === d || hostOf(url).endsWith(`.${d}`));
+const isMicrosoft = url => isHost(url, MICROSOFT_HOSTS);
+const HOME_HOSTS = [...Object.values(APPS).map(a => hostOf(a.url)), 'm365.cloud.microsoft'];
+/** A home page of Office: the only place a file is handed to. An open document can have the same host. */
+const isAppHome = url => url.startsWith('https://') && HOME_HOSTS.includes(hostOf(url)) &&
+  !/\/(open|edit|personal)\b|[?&](docid|resid|sourcedoc)=/i.test(url);
+
+function readArgs(argv, cwd) {
+  const appArg = argv.find(a => a.startsWith('--app='))?.slice('--app='.length).toLowerCase();
+  const files = [];
+  for (const arg of argv.slice(1)) {
+    if (arg.startsWith('-'))
       continue;
-    }
-    p = path.isAbsolute(p) ? path.normalize(p) : path.resolve(cwd, p);
     try {
-      if (fs.existsSync(p) && fs.statSync(p).isFile() && !out.includes(p)) {
-        out.push(p);
-      }
+      const file = arg.startsWith('file://') ? fileURLToPath(arg) : path.resolve(cwd, arg);
+      if (file !== __filename && fs.statSync(file).isFile() && !files.includes(file))
+        files.push(file);
     } catch {
-      // ignore inaccessible paths
+      // not a file
     }
   }
-  return out;
+  return { key: APPS[appArg] ? appArg : null, files };
 }
 
-function inferAppKeyFromFiles(files, fallback = 'word') {
-  for (const f of files) {
-    const ext = path.extname(f).toLowerCase();
-    if (EXT_TO_APP[ext]) return EXT_TO_APP[ext];
-  }
-  return APPS[fallback] ? fallback : 'word';
+function appOf(file, fallback) {
+  const ext = path.extname(file).toLowerCase();
+  return Object.keys(EXTENSIONS).find(key => EXTENSIONS[key].includes(ext)) ?? fallback ?? 'word';
 }
 
-function isInternalUrl(urlStr) {
-  try {
-    const host = new URL(urlStr).hostname.toLowerCase();
-    return AUTH_OR_OFFICE_HOSTS.some(d => host === d || host.endsWith('.' + d));
-  } catch {
-    return false;
-  }
+const windowKeys = new Map(); // window -> app key
+
+function windowOptions(key) {
+  // The desktop reads the name when the window is made: each app keeps its own icon in the dock.
+  app.setDesktopName(`typhon-${key}.desktop`);
+  return {
+    width: 1280,
+    height: 820,
+    minWidth: 900,
+    minHeight: 600,
+    title: APPS[key].title,
+    icon: path.join(__dirname, 'icons', `${key}.svg`),
+    autoHideMenuBar: true,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: true },
+  };
 }
 
-function parseOfficeFile(filePath) {
-  try {
-    const stdout = execFileSync('python3', [PARSER_PATH, 'parse', filePath], {
-      encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
-      timeout: 30000,
+function adopt(win, key) {
+  windowKeys.set(win, key);
+  win.on('closed', () => windowKeys.delete(win));
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    // Office opens an empty window first and sends it to the document later.
+    if (url === '' || url === 'about:blank' || isMicrosoft(url))
+      return { action: 'allow', outlivesOpener: true, overrideBrowserWindowOptions: windowOptions(key) };
+    if (/^(https?|mailto):/i.test(url))
+      shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('did-create-window', child => adopt(child, key));
+  // Without an answer here, a page with unsaved changes makes the close button do nothing.
+  win.webContents.on('will-prevent-unload', event => {
+    const leave = dialog.showMessageBoxSync(win, {
+      type: 'question',
+      message: 'Đóng khi chưa lưu xong?',
+      detail: 'Những thay đổi chưa lưu có thể bị mất.',
+      buttons: ['Ở lại', 'Đóng'],
+      defaultId: 0,
+      cancelId: 0,
     });
-    return JSON.parse(stdout);
-  } catch (err) {
-    const rawOut = err && err.stdout ? String(err.stdout).trim() : '';
-    if (rawOut.startsWith('{')) {
+    if (leave === 1)
+      event.preventDefault();
+  });
+}
+
+function openApp(key, file = null) {
+  const win = new BrowserWindow(windowOptions(key));
+  adopt(win, key);
+  if (file)
+    uploadWhenReady(win, file);
+  win.loadURL(APPS[key].url).catch(() => {}); // a redirect during loading is no failure
+  return win;
+}
+
+// Runs in the page. The file input itself if there is one, else the button that asks for a file.
+// It looks at the address itself: a script sent during a page change runs in the next page.
+const PRESS_UPLOAD = `(() => {
+  if (!${JSON.stringify(HOME_HOSTS)}.includes(location.hostname)) return true;
+  const label = e => (e.getAttribute('aria-label') || e.innerText || '').trim();
+  const shown = [...document.querySelectorAll('button, [role=button], [role=menuitem], a')].filter(e => e.getClientRects().length);
+  const target = shown.find(e => /^(upload( a)?( file| document| workbook| presentation)?|tải( tệp| tập tin| tài liệu)? lên)$/i.test(label(e))) ||
+    document.querySelector('input[type=file]');
+  if (!target) return false;
+  target.click();
+  return true;
+})()`;
+
+function showHint(wc, text) {
+  wc.executeJavaScript(`(() => {
+    const bar = document.createElement('div');
+    bar.textContent = ${JSON.stringify(text)};
+    bar.style.cssText = 'position:fixed;bottom:16px;right:16px;z-index:2147483647;background:#18191f;color:#fff;' +
+      'padding:10px 14px;border-radius:10px;font:13px/1.4 system-ui,sans-serif';
+    document.body.append(bar);
+    setTimeout(() => bar.remove(), 20000);
+  })()`).catch(() => {});
+}
+
+/** Hands the file to the page's own upload, again after a sign-in on the way. */
+function uploadWhenReady(win, file) {
+  const wc = win.webContents;
+  const send = (method, params) => wc.debugger.sendCommand(method, params);
+  let attempts = 0;
+  let load = 0;
+  let done = false; // the page has the file
+  let busy = false;
+  let failed = false;
+
+  try {
+    wc.debugger.attach('1.3');
+  } catch (error) {
+    console.error('[typhon-office] cannot attach the file:', error.message);
+    return;
+  }
+  const intercept = enabled => send('Page.setInterceptFileChooserDialog', { enabled }).catch(() => {});
+
+  wc.debugger.on('message', async (_event, method, params) => {
+    if (method !== 'Page.fileChooserOpened' || done || busy || !isAppHome(wc.getURL()))
+      return;
+    busy = true;
+    try {
+      await send('DOM.setFileInputFiles', { backendNodeId: params.backendNodeId, files: [file] });
+      done = true;
+    } catch (error) {
+      console.error('[typhon-office] cannot attach the file:', error.message);
+      failed = true;
+      showHint(wc, `Không tự gắn được tệp. Bấm Upload (Tải lên) rồi chọn ${path.basename(file)}.`);
+    }
+    busy = false;
+    intercept(false); // later uploads are the person's own
+  });
+
+  wc.on('did-start-navigation', details => {
+    if (!details.isMainFrame || details.isSameDocument)
+      return;
+    load++;
+    intercept(false);
+  });
+
+  wc.on('did-finish-load', async () => {
+    const thisLoad = load;
+    if (done || failed || attempts >= UPLOAD_ATTEMPTS || !isAppHome(wc.getURL()))
+      return;
+    await send('Page.enable').catch(() => {});
+    await intercept(true);
+    attempts++;
+    const until = Date.now() + UPLOAD_WAIT_MS;
+    let pressed = false;
+    while (!done && !win.isDestroyed() && load === thisLoad && Date.now() < until && !pressed) {
+      // A press can take the page away to the sign-in, and the answer with it.
+      pressed = await wc.executeJavaScript(PRESS_UPLOAD, true).catch(() => true);
+      if (!pressed)
+        await new Promise(resolve => setTimeout(resolve, 700));
+    }
+    await new Promise(resolve => setTimeout(resolve, 4000));
+    if (!done && !win.isDestroyed() && load === thisLoad && !failed)
+      showHint(wc, `Bấm Upload (Tải lên): ${path.basename(file)} sẽ tự được chọn.`);
+  });
+
+  // The home page only served to upload: once this very document is open in a window of its own, it goes.
+  const name = path.parse(file).name.normalize().toLowerCase();
+  wc.on('did-create-window', child => {
+    const check = () => {
+      if (!done || win.isDestroyed() || child.isDestroyed())
+        return;
+      let shown = `${child.webContents.getURL()} ${child.webContents.getTitle()}`;
       try {
-        return JSON.parse(rawOut);
+        shown = `${decodeURIComponent(child.webContents.getURL())} ${child.webContents.getTitle()}`;
       } catch {
-        // fall through
+        // an address with a stray percent sign: as it is
       }
-    }
-    return {
-      ok: false,
-      error: err.message || 'Parser failed',
-      path: filePath,
-      filename: path.basename(filePath),
-      ext: path.extname(filePath).toLowerCase(),
-      kind: inferAppKeyFromFiles([filePath], 'word'),
+      if (!isAppHome(child.webContents.getURL()) && shown.normalize().toLowerCase().includes(name))
+        win.destroy();
     };
-  }
+    child.webContents.on('did-finish-load', check);
+    child.webContents.on('page-title-updated', check);
+  });
 }
 
-function saveSpreadsheet(filePath, payload) {
-  try {
-    const stdout = execFileSync('python3', [PARSER_PATH, 'save', filePath], {
-      input: JSON.stringify(payload),
-      encoding: 'utf8',
-      maxBuffer: 32 * 1024 * 1024,
-      timeout: 20000,
-    });
-    return JSON.parse(stdout);
-  } catch (err) {
-    return { ok: false, error: err.message || 'Save failed' };
+function open({ key, files }) {
+  if (files.length) {
+    for (const file of files)
+      openApp(appOf(file, key), file);
+    return;
   }
+  const wanted = key ?? 'word';
+  const existing = [...windowKeys].reverse().find(([, k]) => k === wanted)?.[0];
+  if (!existing) {
+    openApp(wanted);
+    return;
+  }
+  if (existing.isMinimized())
+    existing.restore();
+  existing.show();
+  existing.focus();
 }
 
-const initialArgFiles = getFileArgsFromArgv(process.argv, process.cwd());
-const hasExplicitAppArg = process.argv.some(a => typeof a === 'string' && a.startsWith('--app='));
-const appKey = hasExplicitAppArg
-  ? getAppKeyFromArgv(process.argv, 'word')
-  : inferAppKeyFromFiles(initialArgFiles, 'word');
-const cfg = APPS[appKey];
+const request = readArgs(process.argv, process.cwd());
+app.setName('Typhon Office');
+app.setPath('userData', path.join(app.getPath('appData'), 'TyphonOffice'));
+// Microsoft turns away browsers it does not know: this is the Chrome inside Electron.
+app.userAgentFallback = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) ' +
+  `Chrome/${process.versions.chrome.split('.')[0]}.0.0.0 Safari/537.36`;
 
-// Thư mục userData riêng cho từng appKey (word, excel, powerpoint) để single-instance lock
-// hoạt động độc lập cho từng app và giữ đúng StartupWMClass trên GNOME Dock.
-const sharedLegacyUserData = path.join(app.getPath('appData'), 'TyphonOffice');
-const appUserData = path.join(app.getPath('appData'), `TyphonOffice-${appKey}`);
-if (!fs.existsSync(appUserData) && fs.existsSync(sharedLegacyUserData)) {
-  try {
-    fs.cpSync(sharedLegacyUserData, appUserData, { recursive: true, errorOnExist: false });
-  } catch {
-    // ignore first-time seed errors
-  }
-}
-app.setPath('userData', appUserData);
-app.setName(cfg.title);
-if (app.setDesktopName) app.setDesktopName(`${cfg.wmClass}.desktop`);
-
-const gotSingleInstanceLock = app.requestSingleInstanceLock({
-  appKey,
-  files: initialArgFiles,
-});
-
-if (!gotSingleInstanceLock) {
+if (!app.requestSingleInstanceLock(request)) {
   app.quit();
 } else {
-  // Per-window state for viewer & pending auto-upload
-  const windowStates = new Map(); // webContentsId -> { appKey, files, docs, mode }
-
-  function focusWindow(win) {
-    if (!win || win.isDestroyed()) return;
-    if (win.isMinimized()) win.restore();
-    win.show();
-    win.focus();
-  }
-
-  function attachUploadInterceptor(win, filePath) {
-    if (!filePath || !fs.existsSync(filePath)) return;
-    clipboard.writeText(filePath);
-    const wc = win.webContents;
-    let pendingFile = filePath;
-
-    try {
-      if (!wc.debugger.isAttached()) {
-        wc.debugger.attach('1.3');
-      }
-      wc.debugger.sendCommand('Page.enable').catch(() => {});
-      wc.debugger.sendCommand('Page.setInterceptFileChooserDialog', { enabled: true }).catch(() => {});
-
-      const onMessage = async (_event, method, params) => {
-        if (method !== 'Page.fileChooserOpened' || !pendingFile) return;
-        const chosen = pendingFile;
-        pendingFile = null;
-        try {
-          if (params && typeof params.backendNodeId === 'number') {
-            await wc.debugger.sendCommand('DOM.setFileInputFiles', {
-              backendNodeId: params.backendNodeId,
-              files: [chosen],
-            });
-          } else {
-            const res = await dialog.showOpenDialog(win, {
-              title: 'Chọn tệp để tải lên',
-              defaultPath: chosen,
-              properties: ['openFile'],
-            });
-            if (!res.canceled && res.filePaths.length && params && params.backendNodeId) {
-              await wc.debugger.sendCommand('DOM.setFileInputFiles', {
-                backendNodeId: params.backendNodeId,
-                files: res.filePaths,
-              });
-            }
-          }
-        } catch (err) {
-          console.error('[typhon-office] fileChooser auto-attach failed:', err.message);
-        } finally {
-          wc.debugger.sendCommand('Page.setInterceptFileChooserDialog', { enabled: false }).catch(() => {});
-          wc.debugger.removeListener('message', onMessage);
-        }
-      };
-
-      wc.debugger.on('message', onMessage);
-
-      wc.once('did-finish-load', () => {
-        if (!pendingFile) return;
-        const name = path.basename(pendingFile).replace(/['"\\]/g, '');
-        wc.executeJavaScript(`
-          (() => {
-            if (document.getElementById('typhon-upload-hint')) return;
-            const bar = document.createElement('div');
-            bar.id = 'typhon-upload-hint';
-            bar.style.cssText = 'position:fixed;bottom:14px;right:14px;z-index:2147483647;background:rgba(24,26,32,0.94);color:#fff;padding:10px 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.18);font:13px/1.4 system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,0.45);display:flex;align-items:center;gap:10px;';
-            bar.innerHTML = '<span>Sẵn sàng tự động đính kèm <b>${name}</b> khi bạn bấm Upload / Mở tệp.</span><button style="background:transparent;border:none;color:#9aa2b2;cursor:pointer;font-size:15px;" onclick="this.parentElement.remove()">✕</button>';
-            document.body.appendChild(bar);
-            setTimeout(() => bar.remove(), 18000);
-          })();
-        `).catch(() => {});
-      });
-    } catch (err) {
-      console.error('[typhon-office] debugger attach failed:', err.message);
-    }
-  }
-
-  function createBaseWindow(windowAppKey, usePreload) {
-    const appCfg = APPS[windowAppKey] || cfg;
-    const win = new BrowserWindow({
-      width: 1280,
-      height: 820,
-      minWidth: 900,
-      minHeight: 600,
-      title: appCfg.title,
-      icon: appCfg.icon,
-      autoHideMenuBar: true,
-      backgroundColor: '#16171b',
-      webPreferences: {
-        contextIsolation: true,
-        nodeIntegration: false,
-        spellcheck: true,
-        ...(usePreload ? { preload: PRELOAD_PATH } : {}),
-      },
-    });
-
-    const ua = win.webContents.getUserAgent().replace(/Electron\/[\d.]+\s*/, '');
-    win.webContents.setUserAgent(ua);
-
-    win.webContents.setWindowOpenHandler(({ url }) => {
-      if (isInternalUrl(url)) {
-        createWebWindow(url, windowAppKey);
-        return { action: 'deny' };
-      }
-      shell.openExternal(url);
-      return { action: 'deny' };
-    });
-
-    win.webContents.on('before-input-event', (event, input) => {
-      if ((input.control || input.meta) && !input.shift && !input.alt && input.key.toLowerCase() === 'o') {
-        if (!usePreload) {
-          event.preventDefault();
-          openDialogInNewOrCurrent(windowAppKey, win);
-        }
-      }
-    });
-
-    // webContents is already destroyed in 'closed': reading its id there threw
-    // "Object has been destroyed" and showed an Error dialog on every close.
-    const wcId = win.webContents.id;
-    win.on('closed', () => windowStates.delete(wcId));
-
-    return win;
-  }
-
-  function createWebWindow(targetUrl, windowAppKey = appKey, autoUploadFile = null) {
-    const appCfg = APPS[windowAppKey] || cfg;
-    const win = createBaseWindow(windowAppKey, false);
-    windowStates.set(win.webContents.id, { appKey: windowAppKey, files: [], docs: [], mode: 'web' });
-    if (autoUploadFile) attachUploadInterceptor(win, autoUploadFile);
-    win.loadURL(targetUrl || appCfg.url);
-    return win;
-  }
-
-  function openFilesWindow(windowAppKey, files) {
-    const effectiveKey = inferAppKeyFromFiles(files, windowAppKey);
-    const docs = files.map(parseOfficeFile);
-    const win = createBaseWindow(effectiveKey, true);
-    windowStates.set(win.webContents.id, {
-      appKey: effectiveKey,
-      files,
-      docs,
-      mode: 'viewer',
-    });
-    win.loadFile(VIEWER_PATH);
-    return win;
-  }
-
-  async function openDialogInNewOrCurrent(windowAppKey, parentWin) {
-    const res = await dialog.showOpenDialog(parentWin, {
-      title: 'Mở tệp Office cục bộ',
-      properties: ['openFile', 'multiSelections'],
-      filters: [
-        { name: 'Tài liệu Office', extensions: Object.keys(EXT_TO_APP).map(e => e.slice(1)) },
-        { name: 'Tất cả tệp', extensions: ['*'] },
-      ],
-    });
-    if (!res.canceled && res.filePaths.length) {
-      openFilesWindow(windowAppKey, res.filePaths);
-    }
-  }
-
-  ipcMain.handle('office:get-initial-state', (event) => {
-    const st = windowStates.get(event.sender.id) || { appKey, docs: [] };
-    return { appKey: st.appKey, docs: st.docs };
-  });
-
-  ipcMain.handle('office:parse-file', (_event, filePath) => parseOfficeFile(filePath));
-
-  ipcMain.handle('office:save-spreadsheet', (_event, filePath, payload) => saveSpreadsheet(filePath, payload));
-
-  ipcMain.handle('office:open-in-web', (event, targetAppKey, filePath) => {
-    const key = APPS[targetAppKey] ? targetAppKey : appKey;
-    const win = BrowserWindow.fromWebContents(event.sender);
-    const targetUrl = APPS[key].url;
-    if (win && !win.isDestroyed()) {
-      // Open in a fresh web window (without viewer preload) so remote M365 never gets local IPC
-      createWebWindow(targetUrl, key, filePath);
-      return { ok: true };
-    }
-    return { ok: false };
-  });
-
-  ipcMain.handle('office:open-file-dialog', async (event, targetAppKey) => {
-    const win = BrowserWindow.fromWebContents(event.sender);
-    const res = await dialog.showOpenDialog(win, {
-      title: 'Mở tệp Office cục bộ',
-      properties: ['openFile', 'multiSelections'],
-      filters: [
-        { name: 'Tài liệu Office', extensions: Object.keys(EXT_TO_APP).map(e => e.slice(1)) },
-        { name: 'Tất cả tệp', extensions: ['*'] },
-      ],
-    });
-    if (res.canceled || !res.filePaths.length) return [];
-    return res.filePaths.map(parseOfficeFile);
-  });
-
-  ipcMain.handle('office:reveal-in-folder', (_event, filePath) => {
-    if (filePath && fs.existsSync(filePath)) shell.showItemInFolder(filePath);
-  });
-
-  ipcMain.handle('office:copy-path', (_event, filePath) => {
-    if (filePath) clipboard.writeText(filePath);
-  });
-
-  app.on('second-instance', (_event, commandLine, workingDirectory, additionalData) => {
-    const files = (additionalData && Array.isArray(additionalData.files) && additionalData.files.length)
-      ? additionalData.files
-      : getFileArgsFromArgv(commandLine, workingDirectory);
-    const explicitKey = commandLine.some(a => typeof a === 'string' && a.startsWith('--app='));
-    const reqKey = (additionalData && additionalData.appKey)
-      ? additionalData.appKey
-      : (explicitKey ? getAppKeyFromArgv(commandLine, appKey) : inferAppKeyFromFiles(files, appKey));
-
-    if (files.length > 0) {
-      // Focus existing viewer if first file is already open
-      for (const win of BrowserWindow.getAllWindows()) {
-        const st = windowStates.get(win.webContents.id);
-        if (st && st.mode === 'viewer' && st.files.includes(files[0])) {
-          focusWindow(win);
-          return;
-        }
-      }
-      openFilesWindow(reqKey, files);
-      return;
-    }
-
-    for (const win of BrowserWindow.getAllWindows()) {
-      const st = windowStates.get(win.webContents.id);
-      if (st && st.appKey === reqKey) {
-        focusWindow(win);
-        return;
-      }
-    }
-    createWebWindow(APPS[reqKey].url, reqKey);
-  });
-
-  app.whenReady().then(() => {
-    if (initialArgFiles.length > 0) {
-      openFilesWindow(appKey, initialArgFiles);
-    } else {
-      createWebWindow(cfg.url, appKey);
-    }
-
-    app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) {
-        createWebWindow(cfg.url, appKey);
-      }
-    });
-  });
-
-  app.on('window-all-closed', () => {
-    if (process.platform !== 'darwin') app.quit();
-  });
+  app.on('second-instance', (_event, _argv, _cwd, other) => open(other));
+  app.on('window-all-closed', () => app.quit());
+  app.whenReady().then(() => open(request));
 }
