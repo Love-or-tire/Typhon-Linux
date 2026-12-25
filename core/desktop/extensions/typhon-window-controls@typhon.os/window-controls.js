@@ -24,7 +24,7 @@
 //   * Desktop/windowed: Top bar, Dynamic Island, and all indicators fully visible.
 //   * Fullscreen (the green button): the window covers the whole screen and keeps its title bar or tabs, with
 //     the dots in it, at the top edge; bar and island are away (covers.js).
-//   * An alert brings the island down on its own (`alerts-over-fullscreen`, else it waits), below that title bar.
+//   * An alert brings the island down on its own (`alerts-over-fullscreen`, else it waits), at the top edge as ever.
 //   * An app's own fullscreen (F11, a video) has no title bar: one with the dots slides down over the whole width
 //     when the pointer rests at the top edge, and away again when it leaves the top; an app that keeps its title
 //     bar then (FULLSCREEN_TITLEBAR_APPS) keeps its dots all the time instead.
@@ -80,8 +80,6 @@ const FS_HIDE_MS = 350;
 const FS_PLATE_H = 28;        // height of the title bar that slides down over a fullscreen app
 const FS_REST_MS = 120;       // how long the pointer rests at the top edge to bring it
 const GLIDE_MS = 250;         // a window on its way to its tile
-const COVER_BAR_H = 40;       // at least this much of the top is a title bar or tabs, for the island to stay below
-const COVER_GAP = 8;
 const COVER_TRIES = 4;        // put back this often in a row when something moves a window off the display it covers
 const TILE_GAP = 8;           // macOS: margins around tiled windows
 const REVEAL_STRIP_PX = 3;    // top-edge hover detection strip height in fullscreen
@@ -1077,7 +1075,6 @@ class FullscreenTopBar {
             });
         } else {
             island.opacity = 255;
-            // over a covering window its place is lower, see setBelow there
             if (parked === null && !ctrl._destroying)
                 ctrl._syncFullscreen?.();
         }
@@ -1563,7 +1560,6 @@ export class MacOSWindowControls {
         this._syncFullscreen();
         this._covers?.destroy();
         this._covers = null;
-        findIslandController()?.setBelow?.(new Map());
 
         this._topBar?.disable();
         this._topBar = null;
@@ -2845,19 +2841,11 @@ export class MacOSWindowControls {
         });
     }
 
-    /** Which displays are covered, and how far down the island comes there: below the title bar or tabs. */
+    /** Which displays are covered now. */
     _syncCovers() {
         if (!this._covers)
             return;
         this._covers.sync();
-        const below = new Map();
-        for (const [index, w] of this._covers.displays) {
-            if (w.fullscreen)
-                continue;
-            const place = this._placementFor(w);
-            below.set(index, (Math.max(COVER_BAR_H, 2 * ((place?.y ?? TOP) + DOT / 2)) + COVER_GAP) * uiScale());
-        }
-        findIslandController()?.setBelow?.(below);
     }
 
     /** A window with rounded corners would show what is behind it in the corners of the display. */
