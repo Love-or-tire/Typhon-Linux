@@ -15,7 +15,7 @@
 //     hovering the button group displays BOTH active symbols simultaneously (red × and green inward diagonal arrows).
 // - Green-Button Window Tiling Popover (macOS Sequoia/Sonoma frosted glass):
 //   * Hover-holding or press-holding the green button opens the same menu as macOS:
-//     "Move & Resize" (left / right / top / bottom half), "Fill & Arrange" (fill, left & right,
+//     "Move & Resize" (halves; the corners with Option/Alt), "Fill & Arrange" (fill = fullscreen, left & right,
 //     left & quarters, quarters: the other tiles take the most recently used windows)
 //     and "Move to <display>" while another display is connected. Escape / click outside closes it.
 // - Per-app placement table (PLACEMENT) incl. Chrome/Chromium; the dot container is non-reactive and
@@ -148,6 +148,11 @@ const PLACEMENT = {
     'firefox': {y: 16},
     'firefox-esr': {y: 16},
     'org.mozilla.firefox': {y: 16},
+    // Header bars of another height than most: centred on them.
+    'org.remmina.remmina': {y: 14},
+    'clamtk': {y: 14},
+    'org.gnome.logs': {y: 22},
+    'zoom': {y: 18, ownBarOnly: true},
     // Typhon emoji picker (Super+.): an undecorated fixed-size popup, never gets dots.
     'os.typhon.emojipicker': {skip: true},
     'typhon-emoji-picker': {skip: true},
@@ -256,6 +261,9 @@ const CUSTOM_TITLEBAR_MASKS = {
     // Chrome: no mask. It runs in its GTK theme, so its own buttons are drawn by the Typhon GTK
     // theme as clear slots and the dots sit straight on them (a mask showed as a mis-coloured box).
     'antigravity': {x: 0, y: 0, w: 113, h: 30, bg: '#19191c', radiusTL: 16},
+    // Zoom's home window: its logo is where the dots go, its own buttons are on the right. Not its meetings.
+    'zoom': {x: 0, y: 0, w: 112, h: 49, bg: '#dfe3e8', radiusTL: 16, rx: 172, ry: 0, rw: 172, rh: 49, rbg: '#dfe3e8',
+        radiusTR: 16, title: 'zoom workplace', themed: true},
     'snap-store': {x: 0, y: 0, w: 86, h: 36, bg: 'transparent', rx: 114, ry: 0, rw: 114, rh: 40, rbg: '#2b2b2b', radiusTR: 16},
     'firmware-updater': {x: 0, y: 0, w: 86, h: 36, bg: 'transparent', rx: 114, ry: 0, rw: 114, rh: 40, rbg: '#2b2b2b', radiusTR: 16},
     'desktop-security-center': {x: 0, y: 0, w: 86, h: 36, bg: 'transparent', rx: 114, ry: 0, rw: 114, rh: 40, rbg: '#2b2b2b', radiusTR: 16},
@@ -724,27 +732,35 @@ class TilePopover {
             return btn;
         };
 
-        for (const [title, ...lines] of TILE_SECTIONS) {
+        this._altLines = [];
+        this._plainLines = [];
+        // In fullscreen there is only the way out, as on macOS.
+        for (const [title, ...lines] of full ? [] : TILE_SECTIONS) {
             this._panel.add_child(heading(title));
-            for (const items of lines) {
+            for (const [n, items] of lines.entries()) {
                 const line = new St.BoxLayout({style: 'spacing: 6px;', x_align: Clutter.ActorAlign.CENTER});
                 for (const [id, caption, regions] of items)
                     line.add_child(makeCell(id, caption, (cr, st) => drawThumb(cr, regions, st)));
                 this._panel.add_child(line);
+                // One line at a time: Option/Alt turns the halves into the corners.
+                if (lines.length > 1)
+                    (n ? this._altLines : this._plainLines).push(line);
             }
         }
-        this._panel.add_child(new St.Widget({
-            height: 1,
-            x_expand: true,
-            style: `background-color: rgba(${fg}, ${dark ? 0.14 : 0.10}); margin: 3px 4px;`,
-        }));
+        if (!full) {
+            this._panel.add_child(new St.Widget({
+                height: 1,
+                x_expand: true,
+                style: `background-color: rgba(${fg}, ${dark ? 0.14 : 0.10}); margin: 3px 4px;`,
+            }));
+        }
         this._panel.add_child(makeRow('fullscreen', full ? 'Thoát toàn màn hình' : 'Toàn màn hình'));
         if (canRestore)
             this._panel.add_child(makeRow('restore', 'Về kích thước trước'));
         for (const {index, name} of displays)
             this._panel.add_child(makeRow(`display-${index}`, `Chuyển sang ${name}`));
         // With Option/Alt held, as on macOS.
-        this._altRows = [makeRow('zoom', 'Thu phóng'), makeRow('center', 'Căn giữa')];
+        this._altRows = full ? [] : [makeRow('zoom', 'Thu phóng'), makeRow('center', 'Căn giữa')];
         this._altRows.forEach(row => this._panel.add_child(row));
         this._syncAlt(altHeld());
 
@@ -803,9 +819,13 @@ class TilePopover {
     }
 
     _syncAlt(on) {
-        if (this._altRows[0].visible === on)
+        if (this._alt === on)
             return;
-        this._altRows.forEach(row => (row.visible = on));
+        this._alt = on;
+        [...this._altRows, ...this._altLines].forEach(a => (a.visible = on));
+        this._plainLines.forEach(a => (a.visible = !on));
+        if (!this._cells.find(c => c.id === this._pointed)?.btn.mapped)
+            this._point(this._pointed, false);
         if (this._gap)
             this._place(this._w);
     }
@@ -1704,14 +1724,20 @@ export class MacOSWindowControls {
     _maskSpec(w) {
         const cls = wmClassOf(w);
         const app = (w.get_gtk_application_id?.() || '').toLowerCase();
-        return CUSTOM_TITLEBAR_MASKS[cls] ?? CUSTOM_TITLEBAR_MASKS[app] ?? null;
+        const spec = CUSTOM_TITLEBAR_MASKS[cls] ?? CUSTOM_TITLEBAR_MASKS[app] ?? null;
+        if (spec?.title && (hasServerFrame(w) || !(w.get_title() ?? '').toLowerCase().startsWith(spec.title)))
+            return null;
+        return spec;
     }
 
     /** Where the first dot goes for this window, or null to not decorate it. */
     _placementFor(w) {
         const cls = wmClassOf(w);
         const app = (w.get_gtk_application_id?.() || '').toLowerCase();
-        const spec = PLACEMENT[cls] ?? PLACEMENT[app] ?? null;
+        let spec = PLACEMENT[cls] ?? PLACEMENT[app] ?? null;
+        // Its login and meeting windows have the desktop's title bar.
+        if (spec?.ownBarOnly && hasServerFrame(w))
+            spec = null;
         if (!spec) {
             if (hasServerFrame(w)) {
                 if (!_ssdHintLogged) {
@@ -1873,6 +1899,10 @@ export class MacOSWindowControls {
                 return false;
             const f = w.get_frame_rect();
             if (f.width < 160 || f.height < 100)
+                return false;
+            // A splash screen or floating thumbnail of an X11 app: no frame asked for, and small.
+            if (w.get_client_type?.() === Meta.WindowClientType.X11 && !isDecorated(w) && !isCsd(w) &&
+                (f.width < 400 || f.height < 300))
                 return false;
             // Floating always-on-top Picture-in-Picture / mini call windows (e.g. Meet PiP, YouTube PiP)
             // have their own compact header controls and must not be covered by macOS traffic lights.
@@ -2290,9 +2320,12 @@ export class MacOSWindowControls {
 
     _ensureCustomMasks(entry) {
         const spec = this._maskSpec(entry.w);
-        if (!spec)
-            return;
         entry.maskSpec = spec;
+        if (!spec) {
+            entry.leftMask?.hide();
+            entry.rightMask?.hide();
+            return;
+        }
         if (!entry.leftMask && spec.bg && spec.bg !== 'transparent') {
             const tlRad = spec.radiusTL ? ` border-radius: ${spec.radiusTL}px 0 0 0;` : '';
             entry.leftMask = new St.Widget({
@@ -2389,7 +2422,8 @@ export class MacOSWindowControls {
             const top = await this._pickColor(x, y + 3);
             if (!alive(mask))
                 return;
-            const usable = top && near(top, fallback);
+            // An app with a light and a dark theme: any colour will do while nothing can be in front of it.
+            const usable = top && (near(top, fallback) || (spec.themed && global.display.focus_window === entry.w));
             // A bad read keeps the last good one (the app's colour changes between #1f1f1f and #242424
             // with focus and updates, so a fixed colour is wrong half the time); with none yet, use the
             // fallback, which sits between the two so any mismatch stays invisible.
@@ -3178,7 +3212,7 @@ export class MacOSWindowControls {
         }
         if (!this._preview)
             this._preview = newTilePreview();
-        openTilePreview(this._preview, w, id === 'fill' ? this._workArea(w) : this._tileRect(this._workArea(w), region),
+        openTilePreview(this._preview, w, id === 'fill' ? global.display.get_monitor_geometry(w.get_monitor()) : this._tileRect(this._workArea(w), region),
             w.get_monitor());
         // the window it is for is in the way here, unlike in a drag
         global.window_group.set_child_above_sibling(this._preview, null);
@@ -3357,7 +3391,8 @@ export class MacOSWindowControls {
             full,
             displays: full ? [] : this._otherDisplays(w),
             canRestore: !full && (entry.tiled || isMaximized(w)) && Boolean(entry.floating),
-            onPick: id => id === 'fullscreen' ? this._toggleFullscreen(w)
+            // The filled thumbnail is the whole display too: under the top bar it looked like a failed fullscreen.
+            onPick: id => id === 'fullscreen' || id === 'fill' ? this._toggleFullscreen(w)
                 : id === 'zoom' ? this._toggleMaximize(w) : this._tile(w, id),
             onPoint: id => this._previewTile(w, id),
             onAnchorClick: () => this._toggleFullscreen(w),
