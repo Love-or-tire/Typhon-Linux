@@ -64,7 +64,8 @@ const TOP = 8;                // macOS: dot centre 14px below the frame top (top
 const GROUP_W = 3 * DOT + 2 * GAP;  // 52px: the box is exactly the dots, nothing more
 const GROUP_HOVER_GRACE_MS = 140;   // keep glyphs while the pointer crosses the 8px gaps
 const PRESS_HOLD_MS = 400;    // press-and-hold threshold on green button (macOS)
-const HOVER_HOLD_MS = 400;    // hover-hold threshold on green button (macOS)
+const HOVER_HOLD_MS = 300;    // hover-hold threshold on green button (macOS)
+const HIT_H = 26;             // each dot answers in its share of the row, not only on its 12px circle
 const ALT_POLL_MS = 80;       // while the group is hovered: watch Option/Alt for the "+" glyph
 // Typhon: the top bar stays down over fullscreen windows too (no auto-hide); the traffic
 // lights then sit right under it. Set false for the macOS slide-away bar.
@@ -182,6 +183,7 @@ const MAIN_MIN_H = 300;
 
 // Top-left corner guard: a window flush with the monitor's left edge and the work-area
 // top (right under the panel) must not have its dots inside the panel's 32px band.
+const CORNER_SAMPLE_X = 28;  // past the rounding of any app's corner
 const CORNER_SLACK = 4;       // px tolerance for "touching" the corner
 const PANEL_FALLBACK_H = 32;
 const PANEL_CLEARANCE = 6;    // min gap between the panel bottom and the dots' top edge
@@ -239,6 +241,11 @@ const TILE_REGIONS = new Map([
 ]);
 const THUMB_W = 44;
 const THUMB_H = 30;
+// Super stands for Globe / Command here. Ctrl+Super+F is what it is on a Mac.
+const TILE_KEYS = [
+    ['<Super>Left', 'left'], ['<Super>Right', 'right'], ['<Super>Up', 'fill'], ['<Super>Down', 'restore'],
+    ['<Super><Control>Up', 'top'], ['<Super><Control>Down', 'bottom'], ['<Super><Control>f', 'fullscreen'],
+];
 const ACCENT = '#0A84FF';
 const ACCENT_PRESSED = '#0064D2';
 
@@ -574,7 +581,7 @@ const installPopoverInput = pop => {
         }
         if (actorContains(pop._panel, sx, sy))
             return Clutter.EVENT_STOP; // panel background: keep the popover open
-        const onAnchor = actorContains(pop._anchor, sx, sy, 1);
+        const onAnchor = actorContains(pop._hit, sx, sy);
         let alt = false;
         try {
             alt = Boolean(ev.get_state() & Clutter.ModifierType.MOD1_MASK);
@@ -607,8 +614,9 @@ const popoverReleaseAt = (pop, sx, sy, src) => {
 };
 
 class TilePopover {
-    constructor({anchor, w, openedBy, displays, canRestore, onPick, onAnchorClick, onClosed}) {
+    constructor({anchor, hit, w, openedBy, full, displays, canRestore, onPick, onAnchorClick, onClosed}) {
         this._anchor = anchor;
+        this._hit = hit;
         this._openedBy = openedBy;
         this._onClosed = onClosed;
         this._onAnchorClick = onAnchorClick;
@@ -719,13 +727,12 @@ class TilePopover {
                 line.add_child(makeCell(id, caption, (cr, st) => drawThumb(cr, regions, st)));
             this._panel.add_child(line);
         }
-        // No "Full Screen" here: that is what a click on the green dot does.
-        if (canRestore || displays.length)
-            this._panel.add_child(new St.Widget({
-                height: 1,
-                x_expand: true,
-                style: `background-color: rgba(${fg}, ${dark ? 0.14 : 0.10}); margin: 3px 4px;`,
-            }));
+        this._panel.add_child(new St.Widget({
+            height: 1,
+            x_expand: true,
+            style: `background-color: rgba(${fg}, ${dark ? 0.14 : 0.10}); margin: 3px 4px;`,
+        }));
+        this._panel.add_child(makeRow('fullscreen', full ? 'Thoát toàn màn hình' : 'Toàn màn hình'));
         if (canRestore)
             this._panel.add_child(makeRow('restore', 'Về kích thước trước'));
         for (const {index, name} of displays)
@@ -1521,6 +1528,7 @@ export class MacOSWindowControls {
                 entry?.glide?.stop();
             },
         });
+        this._grabKeys();
         log('typhon-window-controls: enabled (absolute-positioned 12px dots + real tiling popover + fullscreen slide)');
     }
 
@@ -1535,6 +1543,9 @@ export class MacOSWindowControls {
         this._timers.clear();
         this._edgeTiling?.destroy();
         this._edgeTiling = null;
+        for (const action of this._keys.keys())
+            global.display.ungrab_accelerator(action);
+        this._keys.clear();
 
         for (const w of [...this._entries.keys()]) {
             const before = this._covers?.get(w);
@@ -1565,6 +1576,33 @@ export class MacOSWindowControls {
         if (globalThis.__typhonWindowControls === this)
             delete globalThis.__typhonWindowControls;
         log('typhon-window-controls: disabled');
+    }
+
+    /** The same places by keyboard. */
+    _grabKeys() {
+        this._keys = new Map();
+        for (const [keys, id] of TILE_KEYS) {
+            const action = global.display.grab_accelerator(keys, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT);
+            if (action === Meta.KeyBindingAction.NONE) { // taken by something the user set
+                log(`typhon-window-controls: ${keys} is taken, not used for ${id}`);
+                continue;
+            }
+            Main.wm.allowKeybinding(Meta.external_binding_name_for_action(action), Shell.ActionMode.NORMAL);
+            this._keys.set(action, id);
+        }
+        this._sigs.push([global.display, global.display.connect('accelerator-activated', (_d, action) => {
+            const id = this._keys.get(action);
+            const w = global.display.focus_window;
+            const entry = w && this._entries.get(w);
+            if (!id || !entry || !this._canTile(w))
+                return;
+            if (id === 'fullscreen' || (id === 'restore' && this._isFull(w)))
+                this._toggleFullscreen(w);
+            else if (id !== 'restore' || entry.tiled)
+                this._tile(w, id);
+            else if (isPartlyMaximized(w))
+                callMaxFn(w, 'unmaximize');
+        })]);
     }
 
     /** One-shot timer that is cleaned up on disable(). */
@@ -1927,8 +1965,7 @@ export class MacOSWindowControls {
         const lights = {};
         Object.entries(LIGHTS).forEach(([role, def], index) => {
             const area = new St.DrawingArea({
-                reactive: true,
-                track_hover: false,
+                reactive: false,
                 can_focus: false,
                 x_expand: false,
                 y_expand: false,
@@ -1945,8 +1982,11 @@ export class MacOSWindowControls {
                 }
             });
             box.add_child(area);
-            // `btn` kept as the name of the reactive dot actor (popover anchor etc.).
-            lights[role] = {btn: area, area, state, def, index, hover: false, pressed: false, enabled: true};
+            // Around the dot, what takes the pointer: a 12px circle alone is easily missed.
+            const hit = new St.Widget({name: 'typhon-tl-hit', reactive: true, style: BARE_BUTTON_STYLE});
+            box.add_child(hit);
+            // `btn` is what the popover hangs from.
+            lights[role] = {btn: area, area, hit, state, def, index, hover: false, pressed: false, enabled: true};
         });
 
         const entry = {
@@ -1978,34 +2018,35 @@ export class MacOSWindowControls {
             altClick: false,    // green pressed with Alt: release = zoom (maximize toggle)
         };
 
-        // Exact circular hit area: hover/press only count inside the 12px circle.
-        const inCircle = (a, event) => {
+        // Pressed on a dot and let go elsewhere: the release still comes here.
+        const isOver = (a, event) => {
             try {
-                const [sx, sy] = event.get_coords();
-                const [ok, lx, ly] = a.transform_stage_point(sx, sy);
-                if (!ok)
-                    return false;
-                const r = a.width / 2;
-                return (lx - r) ** 2 + (ly - r) ** 2 <= (r + 0.5) ** 2;
+                return actorContains(a, ...event.get_coords());
             } catch (_e) {
                 return false;
             }
         };
 
         for (const [role, light] of Object.entries(lights)) {
-            const a = light.area;
+            const a = light.hit;
             const setHover = inside => {
                 if (light.hover === inside)
                     return;
                 light.hover = inside;
+                // Let go off the dot, its release never comes: without this it stays pressed, and the menu shut.
+                if (inside && light.pressed && !(global.get_pointer()[2] & Clutter.ModifierType.BUTTON1_MASK)) {
+                    light.pressed = false;
+                    if (role === 'maximize')
+                        this._cancelPressHold(entry);
+                }
                 this._onDotHover(entry, role);
             };
             a.connect('enter-event', (_a, ev) => {
-                setHover(inCircle(a, ev));
+                setHover(isOver(a, ev)); // a held button left behind gets an enter too
                 return Clutter.EVENT_PROPAGATE;
             });
             a.connect('motion-event', (_a, ev) => {
-                setHover(inCircle(a, ev));
+                setHover(isOver(a, ev));
                 return Clutter.EVENT_PROPAGATE;
             });
             a.connect('leave-event', () => {
@@ -2015,7 +2056,7 @@ export class MacOSWindowControls {
                 return Clutter.EVENT_PROPAGATE;
             });
             a.connect('button-press-event', (_a, ev) => {
-                if (ev.get_button() !== 1 || !inCircle(a, ev) || !light.enabled)
+                if (ev.get_button() !== 1 || !light.enabled)
                     return Clutter.EVENT_STOP;
                 setHover(true);
                 this._onDotPress(entry, role);
@@ -2028,7 +2069,10 @@ export class MacOSWindowControls {
                 try {
                     coords = ev.get_coords();
                 } catch (_e) {}
-                this._onDotRelease(entry, role, inCircle(a, ev), coords);
+                const over = isOver(a, ev);
+                this._onDotRelease(entry, role, over, coords);
+                if (!over && this._entries.get(entry.w) === entry)
+                    setHover(false);
                 return Clutter.EVENT_STOP;
             });
         }
@@ -2119,14 +2163,10 @@ export class MacOSWindowControls {
         if (role === 'maximize') {
             this._cancelHoverHold(entry);
             this._cancelPressHold(entry);
+            entry.hoverArmed = false; // clicked: no menu until the pointer comes again
             // Option/Alt-click: zoom (maximize / restore) on release, no popover.
             entry.altClick = altHeld();
             if (entry.altClick) {
-                this._refreshVisuals(entry);
-                return;
-            }
-            // Fullscreen: nothing to arrange, so however long it is held, the release leaves fullscreen.
-            if (this._isFull(entry.w)) {
                 this._refreshVisuals(entry);
                 return;
             }
@@ -2230,6 +2270,9 @@ export class MacOSWindowControls {
     }
 
     _pickColor(x, y) {
+        // Off every display there is nothing to read, and GNOME Shell crashes trying (a window partly off screen).
+        if (!Main.layoutManager.monitors.some(m => x >= m.x && x < m.x + m.width && y >= m.y && y < m.y + m.height))
+            return Promise.resolve(null);
         // Shell.Screenshot.pick_color is a GIO async call. GNOME's own screenshot.js promisifies it, so
         // the promise form works; if that is missing, fall back to (x, y, cancellable, callback).
         const toColor = r => {
@@ -2242,7 +2285,7 @@ export class MacOSWindowControls {
             GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1500, () => { finish(null); return GLib.SOURCE_REMOVE; });
             try {
                 const shot = new Shell.Screenshot();
-                const px = Math.round(x), py = Math.round(y);
+                const px = Math.floor(x), py = Math.floor(y);
                 let p = null;
                 try { p = shot.pick_color(px, py); } catch (_e) { p = null; }
                 if (p && typeof p.then === 'function') {
@@ -2327,6 +2370,8 @@ export class MacOSWindowControls {
             light.area.set_size(DOT * sf, DOT * sf);
             light.area.set_position(Math.round(light.index * (DOT + GAP) * sf), 0);
             light.area.set_scale(1, 1);
+            light.hit.set_size((DOT + GAP) * sf, HIT_H * sf);
+            light.hit.set_position(Math.round((light.index * (DOT + GAP) - GAP / 2) * sf), Math.round((DOT - HIT_H) / 2 * sf));
             light.area.queue_repaint();
         }
     }
@@ -2825,10 +2870,40 @@ export class MacOSWindowControls {
         }
         if (!alive(entry.backdrop)) {
             entry.backdrop = new St.Widget({name: 'typhon-cover-backdrop', style: 'background-color: black;'});
+            for (let i = 0; i < 4; i++)
+                entry.backdrop.add_child(new St.Widget());
             entry.actor.insert_child_at_index(entry.backdrop, 0);
         }
+        const halfW = Math.round(frame.width / 2), halfH = Math.round(frame.height / 2);
         entry.backdrop.set_position(x, y);
         entry.backdrop.set_size(frame.width, frame.height);
+        entry.backdrop.get_children().forEach((part, i) => {
+            part.set_position(i % 2 * halfW, Math.floor(i / 2) * halfH);
+            part.set_size(halfW, halfH);
+        });
+        this._scheduleTint(entry);
+    }
+
+    /** The backdrop takes the window's own colours, at its top and its bottom, so the display has square corners:
+     * one part a corner, as a side bar has its own colour. */
+    _scheduleTint(entry) {
+        entry.tintId ??= this._later(350, async () => {
+            entry.tintId = null;
+            const {w} = entry;
+            for (const i of [0, 1, 2, 3]) {
+                if (!alive(entry.backdrop) || !this._coversNow(w))
+                    return;
+                if (Main.overview.visible || entry.glide || entry.menu) {
+                    this._scheduleTint(entry); // something else is in the way of its colours just now
+                    return;
+                }
+                const f = w.get_frame_rect();
+                const c = await this._pickColor(i % 2 ? f.x + f.width - 1 - CORNER_SAMPLE_X : f.x + CORNER_SAMPLE_X,
+                    i > 1 ? f.y + f.height - 3 : f.y + 2);
+                if (c && alive(entry.backdrop))
+                    entry.backdrop.get_child_at_index(i).set_style(`background-color: rgb(${c.red}, ${c.green}, ${c.blue});`);
+            }
+        });
     }
 
     /** Option/Alt-click on green (macOS "Zoom"): maximize <-> restore; in fullscreen just leave it. */
@@ -2939,6 +3014,13 @@ export class MacOSWindowControls {
             const now = global.get_current_time();
             const wa = this._workArea(w, monitor);
             const covered = this._covers.get(w);
+            const before = covered ?? entry?.ownBefore;
+            if (before) {
+                // Arranged straight from fullscreen: "former size" is the one before that.
+                entry.ownBefore = null;
+                if (!before.tiled && before.frame)
+                    entry.floating = before.frame;
+            }
             this._covers.remove(w);
             if (id === 'restore') {
                 const rect = entry?.floating;
@@ -2947,7 +3029,7 @@ export class MacOSWindowControls {
                 // dragged to an edge, it was half off the screen by then
                 const x = Math.max(wa.x, Math.min(rect.x, wa.x + wa.width - rect.width));
                 const y = Math.max(wa.y, Math.min(rect.y, wa.y + wa.height - rect.height));
-                this._applyFrame(w, id, {x, y, width: rect.width, height: rect.height}, true);
+                this._applyFrame(w, id, () => ({x, y, width: rect.width, height: rect.height}), true);
                 entry.tiled = false;
                 w.activate(now);
                 return;
@@ -2964,9 +3046,9 @@ export class MacOSWindowControls {
                     this._later(160, () => this._entries.has(w) && !this._isFull(w) && callMaxFn(w, 'maximize'));
                 } else if (w.can_maximize?.() !== false) {
                     callMaxFn(w, 'maximize');
-                    this._verifyTile(w, id, wa, () => isMaximized(w));
+                    this._verifyTile(w, id, () => wa, () => isMaximized(w));
                 } else {
-                    this._applyFrame(w, id, wa, false);
+                    this._applyFrame(w, id, () => this._workArea(w, monitor), false);
                 }
                 w.activate(now);
                 return;
@@ -2981,7 +3063,9 @@ export class MacOSWindowControls {
                 const e = this._entries.get(win);
                 e.floating ??= this._commonFrame(wa);
                 e.tiled = true;
-                this._applyFrame(win, i ? `${id}/${i + 1}` : id, this._tileRect(wa, regions[i]), true);
+                // measured when it is applied: out of fullscreen, the top bar takes its room back a moment later
+                this._applyFrame(win, i ? `${id}/${i + 1}` : id,
+                    () => this._tileRect(this._workArea(win, monitor), regions[i]), true, Boolean(before));
                 if (i)
                     win.raise();
             });
@@ -2998,22 +3082,25 @@ export class MacOSWindowControls {
             .filter(o => o !== w && !o.minimized && !this._isFull(o) && o.get_monitor() === monitor && this._canTile(o));
     }
 
-    _applyFrame(w, layout, rect, prepare, extraNote = '') {
+    /** `rectFor()` is where it goes. `settling`: the state it was in is still being left, so ask again. */
+    _applyFrame(w, layout, rectFor, prepare, settling = false) {
         const resizable = canResize(w);
-        const changed = prepare ? this._prepareTile(w) : false;
-        let {x, y, width, height} = rect;
-        if (!resizable) {
+        const changed = (prepare ? this._prepareTile(w) : false) || settling;
+        const target = () => {
+            const rect = rectFor();
+            if (resizable)
+                return rect;
             // can only move: keep the current size, place it at the target's corner
-            const cur = w.get_frame_rect();
-            width = cur.width;
-            height = cur.height;
-        }
+            const {width, height} = w.get_frame_rect();
+            return {x: rect.x, y: rect.y, width, height};
+        };
         const entry = this._entries.get(w);
         const request = entry ? entry.request = (entry.request ?? 0) + 1 : 0;
         const apply = () => {
             // moved by hand or arranged again meanwhile
             if (!entry || this._entries.get(w) !== entry || entry.request !== request)
                 return;
+            const {x, y, width, height} = target();
             w.move_resize_frame(true, x, y, width, height);
         };
         this._glide(entry, apply);
@@ -3026,6 +3113,7 @@ export class MacOSWindowControls {
         this._later(320, () => {
             if (!entry || this._entries.get(w) !== entry || entry.request !== request)
                 return;
+            const {x, y, width, height} = target();
             const f = w.get_frame_rect();
             if (f.width <= width + 4 && f.height <= height + 4)
                 return;
@@ -3033,8 +3121,7 @@ export class MacOSWindowControls {
             w.move_frame(true, Math.max(wa.x, Math.min(x, wa.x + wa.width - f.width)),
                 Math.max(wa.y, Math.min(y, wa.y + wa.height - f.height)));
         });
-        const note = [extraNote, resizable ? '' : 'not-resizable(move-only)'].filter(Boolean).join(' ');
-        this._verifyTile(w, layout, {x, y, width, height}, null, note);
+        this._verifyTile(w, layout, target, null, resizable ? '' : 'not-resizable(move-only)');
     }
 
     /** `apply` gives the window another place and size: let it glide there, as GNOME Shell does for maximizing. */
@@ -3112,13 +3199,14 @@ export class MacOSWindowControls {
         start();
     }
 
-    _verifyTile(w, layout, rect, check = null, note = '') {
+    _verifyTile(w, layout, target, check = null, note = '') {
         this._later(450, () => {
             if (!this._entries.has(w)) {
                 this._logAction(layout, false, 'err=window-gone-before-verify');
                 return;
             }
             const f = w.get_frame_rect();
+            const rect = target();
             const ok = check
                 ? check()
                 : Math.abs(f.x - rect.x) <= 4 && Math.abs(f.y - rect.y) <= 4 &&
@@ -3130,11 +3218,12 @@ export class MacOSWindowControls {
 
     _openMenu(entry, openedBy = 'press') {
         const {w, lights} = entry;
-        if (entry.menu || this._isFull(w) || !alive(lights.maximize.btn) || !entry.box.visible || !lights.maximize.enabled)
+        if (entry.menu || !alive(lights.maximize.btn) || !entry.box.visible || !lights.maximize.enabled)
             return;
         this._cancelHoverHold(entry);
         this._cancelPressHold(entry);
 
+        const full = this._isFull(w);
         let pop = null;
         const onClosed = () => {
             if (entry.menu === pop)
@@ -3142,7 +3231,7 @@ export class MacOSWindowControls {
             if (this._entries.get(w) !== entry)
                 return;
             // Closed over the dot, it must not open again at once; closed elsewhere, the next hover opens it.
-            entry.hoverArmed = !actorContains(lights.maximize.btn, ...global.get_pointer());
+            entry.hoverArmed = !actorContains(lights.maximize.hit, ...global.get_pointer());
             entry.groupHover = false;
             for (const l of Object.values(lights)) {
                 l.pressed = false;
@@ -3153,13 +3242,13 @@ export class MacOSWindowControls {
 
         pop = new TilePopover({
             anchor: lights.maximize.btn,
+            hit: lights.maximize.hit,
             w,
             openedBy,
-            displays: this._otherDisplays(w),
-            canRestore: (entry.tiled || isMaximized(w)) && Boolean(entry.floating),
-            onPick: id => {
-                this._tile(w, id);
-            },
+            full,
+            displays: full ? [] : this._otherDisplays(w),
+            canRestore: !full && (entry.tiled || isMaximized(w)) && Boolean(entry.floating),
+            onPick: id => id === 'fullscreen' ? this._toggleFullscreen(w) : this._tile(w, id),
             onAnchorClick: () => this._toggleFullscreen(w),
             onClosed,
         });

@@ -23,6 +23,7 @@ put_block() {
     if [[ -f $f.before-$STAMP ]] && cmp -s "$f" "$f.before-$STAMP"; then rm -f "$f.before-$STAMP"; fi
 }
 
+# Not .header-bar: that is Chrome, which asks for each button alone and so got a second red one under the desktop's.
 gtk_css() { # selector of a "close" that stands alone, its icon size property
     # a drawn circle, not a round background: the button itself is as tall as the title bar
     local dot='background-image: radial-gradient(circle 6px at center, %s 92%%, transparent 100%%);'
@@ -36,9 +37,9 @@ for v in 3 4; do
     f=$C/gtk-$v.0/gtk.css
     [[ -f $f ]] || continue
     if [[ $v == 4 ]]; then
-        gtk_css 'headerbar windowcontrols > button.close:only-child' '-gtk-icon-size: 8px;'
+        gtk_css 'headerbar:not(.header-bar) windowcontrols > button.close:only-child' '-gtk-icon-size: 8px;'
     else
-        gtk_css 'headerbar button.titlebutton.close:only-child' ''
+        gtk_css 'headerbar:not(.header-bar) button.titlebutton.close:only-child' ''
     fi | put_block "$f" TYPHON-DIALOG-CLOSE
 done
 

@@ -180,6 +180,9 @@ const DEFAULT_PAGE_ORDER = ['call', 'notifications', 'music', 'focus'];
 /** The AI agents Isle can hear from (see `Agents1` in the daemon). */
 const AGENT_PROVIDERS = ['claude', 'codex'];
 
+/** Whether windows are on screen, and with them any full-screen app: not in the overview, nor on their way there. */
+const windowsShown = () => global.window_group.visible && !Main.overview.visible;
+
 /** Whether `alert` waits on screen while no one is there, its time counted once they are back: a sticky reminder. */
 function waitsWhileAway(alert) {
     return Boolean(alert.sticky);
@@ -384,6 +387,7 @@ export class Controller {
         // A window that may now cover the island's display, or no longer: see `_syncScanout`. Again once its
         // animation (minimizing, say) is over, as some signals come as it starts.
         const sync = () => {
+            this._syncFullscreen();
             this._syncScanout();
             this._syncAutoHide();
             this._later('scanout', SCANOUT_SETTLE_MS, () => {
@@ -1116,13 +1120,15 @@ export class Controller {
     }
 
     _belowOn(monitor) {
-        return global.window_group.visible && monitor?.inFullscreen ? this._below.get(monitor.index) ?? 0 : 0;
+        return windowsShown() && monitor?.inFullscreen ? this._below.get(monitor.index) ?? 0 : 0;
     }
 
     _syncFullscreen() {
+        if (this._destroying || !this._island)
+            return;
         for (const mirror of this._mirrors)
             mirror.island.translation_y = this._belowOn(mirror.monitor);
-        const covered = global.window_group.visible && Boolean(this._monitor?.inFullscreen);
+        const covered = windowsShown() && Boolean(this._monitor?.inFullscreen);
         const overFullscreen = this._settings.get_boolean('alerts-over-fullscreen');
         if (covered && !overFullscreen && this._slide) {
             this._island.visible = true;
@@ -1144,7 +1150,7 @@ export class Controller {
 
     /** Whether `monitor` has a full-screen app that Settings show alerts over. */
     _overFullscreenOn(monitor) {
-        return this._settings.get_boolean('alerts-over-fullscreen') && global.window_group.visible &&
+        return this._settings.get_boolean('alerts-over-fullscreen') && windowsShown() &&
             Boolean(monitor?.inFullscreen);
     }
 
@@ -2626,7 +2632,9 @@ export class Controller {
     /** `inPlace` for a newer version of the alert on screen (the volume moving): it doesn't animate in again. */
     _showAlert(alert, {inPlace = false} = {}) {
         // Another alert on screen takes the other view; the same one (the volume moving) updates in place.
-        const sameNotification = this._alert?.kind === 'notification' && this._alert.key === alert.key;
+        // (one key per app or chat: a new message there is another notification, and gets its full time)
+        const sameNotification = this._alert?.kind === 'notification' && this._alert.key === alert.key &&
+            this._alert.item === alert.item;
         const turn = this._presentation === 'peek' && this._shownAlertKey !== alert.key;
         if (turn)
             this._peek = this._peeks[1 - this._peeks.indexOf(this._peek)];

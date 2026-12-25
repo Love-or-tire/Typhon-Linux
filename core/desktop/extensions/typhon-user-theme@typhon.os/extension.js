@@ -11,6 +11,7 @@ import Meta from 'gi://Meta';
 import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {MenuLeave} from './menu_leave.js';
 import {OverviewGestures} from './overview_gestures.js';
 import {getThemeDirs, getModeThemeDirs} from './util.js';
 
@@ -27,6 +28,7 @@ export default class ThemeManager extends Extension {
         this._initCursorFix();
         this._initRoundedCorners();
         this._gestures = new OverviewGestures();
+        this._menuLeave = new MenuLeave();
         import(`${this.dir.get_child('macos_unifier.js').get_uri()}?t=${Date.now()}`)
             .then(mod => {
                 if (!this._enabled)
@@ -41,6 +43,8 @@ export default class ThemeManager extends Extension {
         this._enabled = false;
         this._gestures?.destroy();
         this._gestures = null;
+        this._menuLeave?.destroy();
+        this._menuLeave = null;
         this._destroyRoundedCorners();
         this._destroyCursorFix();
         this._macosUnifier?.disable();

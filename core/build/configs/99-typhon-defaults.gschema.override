@@ -51,6 +51,23 @@ center-new-windows=true
 [org.gnome.mutter:ubuntu]
 center-new-windows=true
 
+# Super+arrows place windows (typhon-window-controls); GNOME's own would take the keys first.
+[org.gnome.mutter.keybindings]
+toggle-tiled-left=[]
+toggle-tiled-right=[]
+
+[org.gnome.desktop.wm.keybindings]
+maximize=[]
+unmaximize=['<Alt>F5']
+
+[org.gnome.mutter.keybindings:ubuntu]
+toggle-tiled-left=[]
+toggle-tiled-right=[]
+
+[org.gnome.desktop.wm.keybindings:ubuntu]
+maximize=[]
+unmaximize=['<Alt>F5']
+
 [org.gnome.desktop.peripherals.touchpad]
 tap-to-click=true
 natural-scroll=true
@@ -93,6 +110,7 @@ dock-position='BOTTOM'
 extend-height=false
 dock-fixed=false
 autohide=true
+autohide-in-fullscreen=true
 intellihide=false
 dash-max-icon-size=56
 always-center-icons=true
@@ -114,6 +132,7 @@ dock-position='BOTTOM'
 extend-height=false
 dock-fixed=false
 autohide=true
+autohide-in-fullscreen=true
 intellihide=false
 dash-max-icon-size=56
 always-center-icons=true

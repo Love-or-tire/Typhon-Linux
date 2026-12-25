@@ -1289,6 +1289,11 @@ export class MacOSWindowUnifier {
             [global.stage, global.stage.connect('before-paint', (_, view) => { paintedView = view; })],
             [global.stage, global.stage.connect('after-paint', () => { paintedView = null; })],
             [global.display, global.display.connect('window-created', (_d, w) => this._track(w))],
+            // A window put back over the whole display (after unlocking) keeps its size: no other signal tells.
+            [global.display, global.display.connect('in-fullscreen-changed', () => {
+                for (const [w, state] of this._tracked)
+                    state.effect.setCornerEnabled(this._shouldRoundState(w));
+            })],
             [global.window_manager, global.window_manager.connect('map', (_wm, actor) => {
                 if (actor?.meta_window)
                     this._track(actor.meta_window);
@@ -1317,7 +1322,7 @@ export class MacOSWindowUnifier {
 
     _shouldRoundState(w) {
         // Maximized and tiled windows keep all 4 rounded corners; only fullscreen is square.
-        if (!w || w.fullscreen)
+        if (!w || w.fullscreen || globalThis.__typhonWindowControls?._covers?.has(w))
             return false;
         const type = w.get_window_type();
         return type === Meta.WindowType.NORMAL ||
