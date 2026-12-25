@@ -40,9 +40,11 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {getPointerWatcher} from 'resource:///org/gnome/shell/ui/pointerWatcher.js';
+import {InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 // with this module's own query, so that a reload takes the new copy of both (see extension.js)
-const {EdgeTiling} = await import(`./edge-tiling.js?${import.meta.url.split('?')[1] ?? ''}`);
+const {EdgeTiling, newTilePreview, openTilePreview} = await import(`./edge-tiling.js?${import.meta.url.split('?')[1] ?? ''}`);
+const {Spaces} = await import(`./spaces.js?${import.meta.url.split('?')[1] ?? ''}`);
 const {Covers} = await import(`./covers.js?${import.meta.url.split('?')[1] ?? ''}`);
 
 const WM_SCHEMA = 'org.gnome.desktop.wm.preferences';
@@ -221,6 +223,11 @@ const TILE_SECTIONS = [
         ['right', 'Nửa phải', [[0.5, 0, 0.5, 1]]],
         ['top', 'Nửa trên', [[0, 0, 1, 0.5]]],
         ['bottom', 'Nửa dưới', [[0, 0.5, 1, 0.5]]],
+    ], [
+        ['top-left', 'Góc trên trái', [[0, 0, 0.5, 0.5]]],
+        ['top-right', 'Góc trên phải', [[0.5, 0, 0.5, 0.5]]],
+        ['bottom-left', 'Góc dưới trái', [[0, 0.5, 0.5, 0.5]]],
+        ['bottom-right', 'Góc dưới phải', [[0.5, 0.5, 0.5, 0.5]]],
     ]],
     ['Lấp đầy & sắp xếp', [
         ['fill', 'Lấp đầy', [[0, 0, 1, 1]]],
@@ -229,20 +236,15 @@ const TILE_SECTIONS = [
         ['quarters', 'Bốn góc', [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]]],
     ]],
 ];
-const TILE_REGIONS = new Map([
-    ...TILE_SECTIONS.flatMap(([, items]) => items.map(([id, , regions]) => [id, regions])),
-    // by dragging to a corner
-    ['top-left', [[0, 0, 0.5, 0.5]]],
-    ['top-right', [[0.5, 0, 0.5, 0.5]]],
-    ['bottom-left', [[0, 0.5, 0.5, 0.5]]],
-    ['bottom-right', [[0.5, 0.5, 0.5, 0.5]]],
-]);
+const TILE_REGIONS = new Map(TILE_SECTIONS.flatMap(([, ...lines]) =>
+    lines.flat().map(([id, , regions]) => [id, regions])));
 const THUMB_W = 44;
 const THUMB_H = 30;
 // Super stands for Globe / Command here. Ctrl+Super+F is what it is on a Mac.
 const TILE_KEYS = [
     ['<Super>Left', 'left'], ['<Super>Right', 'right'], ['<Super>Up', 'fill'], ['<Super>Down', 'restore'],
     ['<Super><Control>Up', 'top'], ['<Super><Control>Down', 'bottom'], ['<Super><Control>f', 'fullscreen'],
+    ['<Super>f', 'fullscreen'],
 ];
 const ACCENT = '#0A84FF';
 const ACCENT_PRESSED = '#0064D2';
@@ -612,13 +614,15 @@ const popoverReleaseAt = (pop, sx, sy, src) => {
 };
 
 class TilePopover {
-    constructor({anchor, hit, w, openedBy, full, displays, canRestore, onPick, onAnchorClick, onClosed}) {
+    constructor({anchor, hit, w, openedBy, full, displays, canRestore, onPick, onPoint, onAnchorClick, onClosed}) {
         this._anchor = anchor;
         this._hit = hit;
         this._openedBy = openedBy;
         this._onClosed = onClosed;
         this._onAnchorClick = onAnchorClick;
         this._onPick = onPick;
+        this._onPoint = onPoint;
+        this._w = w;
         this._leaveId = 0;
         this._grab = null;
         this._closed = false;
@@ -674,6 +678,7 @@ class TilePopover {
                 if (!st.hover)
                     st.pressed = false;
                 refresh();
+                this._point(id, st.hover);
             });
             // Presses / releases are handled by installPopoverInput (capture phase + hit-test).
             const setPressed = on => {
@@ -709,6 +714,7 @@ class TilePopover {
                 if (!st.hover)
                     st.pressed = false;
                 refresh();
+                this._point(id, st.hover);
             });
             const setPressed = on => {
                 st.pressed = on;
@@ -718,12 +724,14 @@ class TilePopover {
             return btn;
         };
 
-        for (const [title, items] of TILE_SECTIONS) {
+        for (const [title, ...lines] of TILE_SECTIONS) {
             this._panel.add_child(heading(title));
-            const line = new St.BoxLayout({style: 'spacing: 6px;', x_align: Clutter.ActorAlign.CENTER});
-            for (const [id, caption, regions] of items)
-                line.add_child(makeCell(id, caption, (cr, st) => drawThumb(cr, regions, st)));
-            this._panel.add_child(line);
+            for (const items of lines) {
+                const line = new St.BoxLayout({style: 'spacing: 6px;', x_align: Clutter.ActorAlign.CENTER});
+                for (const [id, caption, regions] of items)
+                    line.add_child(makeCell(id, caption, (cr, st) => drawThumb(cr, regions, st)));
+                this._panel.add_child(line);
+            }
         }
         this._panel.add_child(new St.Widget({
             height: 1,
@@ -735,10 +743,22 @@ class TilePopover {
             this._panel.add_child(makeRow('restore', 'Về kích thước trước'));
         for (const {index, name} of displays)
             this._panel.add_child(makeRow(`display-${index}`, `Chuyển sang ${name}`));
+        // With Option/Alt held, as on macOS.
+        this._altRows = [makeRow('zoom', 'Thu phóng'), makeRow('center', 'Căn giữa')];
+        this._altRows.forEach(row => this._panel.add_child(row));
+        this._syncAlt(altHeld());
 
         // Every press / release: capture phase on the catcher + hit-test (see installPopoverInput).
         installPopoverInput(this);
+        const isAlt = event => [Clutter.KEY_Alt_L, Clutter.KEY_Alt_R].includes(event.get_key_symbol());
+        this._catcher.connect('key-release-event', (_a, event) => {
+            if (isAlt(event))
+                this._syncAlt(false);
+            return Clutter.EVENT_PROPAGATE;
+        });
         this._catcher.connect('key-press-event', (_a, event) => {
+            if (isAlt(event))
+                this._syncAlt(true);
             if (event.get_key_symbol() === Clutter.KEY_Escape) {
                 this.close('escape');
                 return Clutter.EVENT_STOP;
@@ -780,6 +800,22 @@ class TilePopover {
         this._panel.opacity = 0;
         this._panel.translation_y = -4;
         this._panel.ease({opacity: 255, translation_y: 0, duration: 140, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+    }
+
+    _syncAlt(on) {
+        if (this._altRows[0].visible === on)
+            return;
+        this._altRows.forEach(row => (row.visible = on));
+        if (this._gap)
+            this._place(this._w);
+    }
+
+    /** The pointer is on the layout `id`, or has left it. */
+    _point(id, on) {
+        if (this._closed || (!on && this._pointed !== id))
+            return;
+        this._pointed = on ? id : null;
+        this._onPoint?.(this._pointed);
     }
 
     _activate(id) {
@@ -848,6 +884,7 @@ class TilePopover {
             return;
         this._closed = true;
         plog(`popover close reason=${reason}`);
+        this._onPoint?.(null);
         this._cancelLeave();
         if (this._grab) {
             try { Main.popModal(this._grab); } catch (_e) {}
@@ -1428,13 +1465,17 @@ export class MacOSWindowControls {
                 if (entry) {
                     entry.grabbed = false;
                     this._keepCovering(entry);
+                    this._syncAll(); // dragged out of fullscreen, it goes back to its desktop now
                 }
             }))],
             // The top bar gone or back, a covering window that is on top fills the display again.
-            [global.display, global.display.connect('workareas-changed', () => this._entries.forEach(entry => {
-                entry.coverTries = 0;
-                this._keepCovering(entry);
-            }))],
+            [global.display, global.display.connect('workareas-changed', () => {
+                this._spaces?.keepWhole(this._covers);
+                this._entries.forEach(entry => {
+                    entry.coverTries = 0;
+                    this._keepCovering(entry);
+                });
+            })],
             [Main.layoutManager, Main.layoutManager.connect('monitors-changed', () => this._later(300, () =>
                 this._entries.forEach(entry => this._keepCovering(entry))))],
             // An app can change the colour behind the dots with no focus or size change (Claude's sidebar
@@ -1449,12 +1490,15 @@ export class MacOSWindowControls {
             [global.display, global.display.connect('in-fullscreen-changed', () => this._syncAll())],
             [global.workspace_manager, global.workspace_manager.connect('active-workspace-changed', () => {
                 this._syncCovers();
+                // each space has the room beside the bar again, or all of it, see Spaces.keepWhole()
+                Main.layoutManager._queueUpdateRegions();
                 this._syncFullscreen();
             })],
             // UI scale change: every dot is re-sized / re-positioned in _syncEntry.
             [themeCtx, themeCtx.connect('notify::scale-factor', () => this._syncAll())]
         );
         this._covers = new Covers();
+        this._spaces = new Spaces();
         for (const actor of global.get_window_actors()) {
             if (actor.meta_window)
                 this._track(actor.meta_window);
@@ -1525,6 +1569,7 @@ export class MacOSWindowControls {
                 entry?.glide?.stop();
             },
         });
+        this._keepSuperFromInputMethod();
         this._grabKeys();
         log('typhon-window-controls: enabled (absolute-positioned 12px dots + real tiling popover + fullscreen slide)');
     }
@@ -1538,8 +1583,12 @@ export class MacOSWindowControls {
             try { GLib.Source.remove(id); } catch (_e) {}
         }
         this._timers.clear();
+        this._injections?.clear();
+        this._injections = null;
         this._edgeTiling?.destroy();
         this._edgeTiling = null;
+        this._preview?.destroy();
+        this._preview = null;
         for (const action of this._keys.keys())
             global.display.ungrab_accelerator(action);
         this._keys.clear();
@@ -1550,6 +1599,7 @@ export class MacOSWindowControls {
                 // Extensions are off while the screen is locked: _track() takes it from here after that.
                 w._typhonCover = before;
             } else if (before) {
+                this._spaces.leave(w);
                 const {x, y, width, height} = this._reachable(w, before.frame);
                 w.move_resize_frame(true, x, y, width, height);
                 if (before.maximized)
@@ -1560,6 +1610,10 @@ export class MacOSWindowControls {
         this._syncFullscreen();
         this._covers?.destroy();
         this._covers = null;
+        if (Main.sessionMode.isLocked)
+            this._spaces?.save();
+        this._spaces?.destroy();
+        this._spaces = null;
 
         this._topBar?.disable();
         this._topBar = null;
@@ -1575,6 +1629,18 @@ export class MacOSWindowControls {
     }
 
     /** The same places by keyboard. */
+    /** While text is typed, the input method gets each key first, and Unikey keeps letters and digits pressed
+     * with Super to itself: Super+F and the like did nothing there. Keys with Super are never text. */
+    _keepSuperFromInputMethod() {
+        const proto = Object.getPrototypeOf(Main.inputMethod);
+        this._injections = new InjectionManager();
+        this._injections.overrideMethod(proto, 'vfunc_filter_key_event', filter => function (event) {
+            // Super itself too: filtered, it would come after the key pressed with it
+            const superKey = [Clutter.KEY_Super_L, Clutter.KEY_Super_R].includes(event.get_key_symbol());
+            return superKey || event.get_state() & Clutter.ModifierType.MOD4_MASK ? false : filter.call(this, event);
+        });
+    }
+
     _grabKeys() {
         this._keys = new Map();
         for (const [keys, id] of TILE_KEYS) {
@@ -1631,6 +1697,7 @@ export class MacOSWindowControls {
             this._covers.add(w, before);
             this._keepCovering(entry);
         }
+        this._spaces?.restore(w);
         this._syncEntry(entry);
     }
 
@@ -2113,7 +2180,11 @@ export class MacOSWindowControls {
                 });
                 this._syncEntry(entry);
             }),
-            w.connect('notify::minimized', () => this._syncAll()),
+            w.connect('notify::minimized', () => {
+                this._syncAll();
+                if (w.minimized)
+                    this._spaces?.minimized(w);
+            }),
             w.connect('notify::appears-focused', () => !w.minimized && this._refreshVisuals(entry)),
             w.connect('notify::wm-class', () => this._syncEntry(entry)),
             w.connect('notify::title', () => entry.barOut && this._syncEntry(entry)),
@@ -2724,6 +2795,11 @@ export class MacOSWindowControls {
         this._syncAll();
         // Out of maximized, the app's own size can come after the one asked for.
         this._later(200, () => this._keepCovering(entry));
+        // Its own space once it fills the display: nothing is seen of the move then.
+        this._later(GLIDE_MS + 150, () => {
+            if (this._entries.get(w) === entry && this._coversNow(w) && !entry.grabbed && entry.request === request)
+                this._spaces.enter(w);
+        });
         // One that cannot take that size (a largest size, whole lines of text) goes fullscreen its own way.
         this._later(1200, () => {
             if (this._entries.get(w) !== entry || !this._coversNow(w) || w.fullscreen ||
@@ -2808,10 +2884,16 @@ export class MacOSWindowControls {
         return Boolean(this._covers?.has(w)) && this._covers.on(w.get_monitor()) === w;
     }
 
+    /** In its own space it keeps the size while the user is on another one, or it would change on the way back in. */
+    _staysCovering(w) {
+        return this._coversNow(w) || (Boolean(this._covers?.has(w)) && Boolean(this._spaces?.get(w)) &&
+            !w.minimized && !w.get_workspace()?.active);
+    }
+
     /** Something (another work area, another display, out of a video) moved a window that covers its display. */
     _keepCovering(entry) {
         const {w} = entry;
-        if (this._entries.get(w) !== entry || !this._coversNow(w) || entry.coverId || entry.grabbed)
+        if (this._entries.get(w) !== entry || !this._staysCovering(w) || entry.coverId || entry.grabbed)
             return;
         if (this._isCovering(w)) {
             entry.coverTries = 0;
@@ -2819,7 +2901,7 @@ export class MacOSWindowControls {
         }
         entry.coverId = this._later(40, () => {
             entry.coverId = 0;
-            if (this._entries.get(w) !== entry || !this._coversNow(w) || entry.grabbed || w.fullscreen ||
+            if (this._entries.get(w) !== entry || !this._staysCovering(w) || entry.grabbed || w.fullscreen ||
                 isPartlyMaximized(w) || this._isCovering(w) || (entry.coverTries ?? 0) >= COVER_TRIES)
                 return;
             entry.coverTries = (entry.coverTries ?? 0) + 1;
@@ -2846,6 +2928,11 @@ export class MacOSWindowControls {
         if (!this._covers)
             return;
         this._covers.sync();
+        for (const [w, entry] of this._entries) {
+            if (!this._covers.has(w) && !w.fullscreen && !entry.grabbed && !entry.ownBefore)
+                this._spaces.leave(w);
+        }
+        this._spaces.sync();
     }
 
     /** A window with rounded corners would show what is behind it in the corners of the display. */
@@ -3010,6 +3097,25 @@ export class MacOSWindowControls {
                     entry.floating = before.frame;
             }
             this._covers.remove(w);
+            // back on its desktop first: a layout for several windows takes the others from there
+            this._spaces.leave(w);
+            if (id === 'center') {
+                // a tile or the whole screen has nothing to centre: the size from before that
+                const arranged = Boolean(before) || entry.tiled || isPartlyMaximized(w);
+                const size = arranged ? entry.floating ?? this._commonFrame(wa) : w.get_frame_rect();
+                entry.tiled = false;
+                this._applyFrame(w, id, () => {
+                    const area = this._workArea(w, monitor); // see below
+                    const width = Math.min(size.width, area.width);
+                    const height = Math.min(size.height, area.height);
+                    return {
+                        x: Math.round(area.x + (area.width - width) / 2),
+                        y: Math.round(area.y + (area.height - height) / 2), width, height,
+                    };
+                }, true, Boolean(before));
+                w.activate(now);
+                return;
+            }
             if (id === 'restore') {
                 const rect = entry?.floating;
                 if (!rect)
@@ -3061,6 +3167,21 @@ export class MacOSWindowControls {
         } catch (e) {
             this._logAction(id, false, `err=${e.message}`);
         }
+    }
+
+    /** Shows where the layout `id` of the menu puts the window; null: nothing is pointed at. */
+    _previewTile(w, id) {
+        const region = TILE_REGIONS.get(id)?.[0];
+        if (!region) {
+            this._preview?.close();
+            return;
+        }
+        if (!this._preview)
+            this._preview = newTilePreview();
+        openTilePreview(this._preview, w, id === 'fill' ? this._workArea(w) : this._tileRect(this._workArea(w), region),
+            w.get_monitor());
+        // the window it is for is in the way here, unlike in a drag
+        global.window_group.set_child_above_sibling(this._preview, null);
     }
 
     /** Other windows on the same display and workspace that can be tiled, most recently used first. */
@@ -3236,7 +3357,9 @@ export class MacOSWindowControls {
             full,
             displays: full ? [] : this._otherDisplays(w),
             canRestore: !full && (entry.tiled || isMaximized(w)) && Boolean(entry.floating),
-            onPick: id => id === 'fullscreen' ? this._toggleFullscreen(w) : this._tile(w, id),
+            onPick: id => id === 'fullscreen' ? this._toggleFullscreen(w)
+                : id === 'zoom' ? this._toggleMaximize(w) : this._tile(w, id),
+            onPoint: id => this._previewTile(w, id),
             onAnchorClick: () => this._toggleFullscreen(w),
             onClosed,
         });
@@ -3251,6 +3374,8 @@ export class MacOSWindowControls {
         entry.glide?.stop();
         this._entries.delete(w);
         this._covers?.remove(w);
+        if (!Main.sessionMode.isLocked)
+            this._spaces?.closed(w);
         this._cancelPressHold(entry);
         this._cancelHoverHold(entry);
         this._cancelGroupLeave(entry);

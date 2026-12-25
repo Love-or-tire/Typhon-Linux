@@ -939,6 +939,7 @@ export class Controller {
         this._topBar.clockShown = !this._onBar && !this._mirrors.some(mirror => this._isOnBar(mirror.monitor));
         for (const mirror of this._mirrors) {
             mirror.island.topInset = this._blendsInOn(this._isOnBar(mirror.monitor)) ? this._topBar.height : 0;
+            mirror.island.setDrops(windowsShown() && Boolean(mirror.monitor?.inFullscreen));
             mirror.shown = mirror.monitor !== this._monitor;
         }
         this._render();
@@ -1109,6 +1110,8 @@ export class Controller {
     _syncFullscreen() {
         if (this._destroying || !this._island)
             return;
+        for (const {island, monitor} of this._mirrors)
+            island.setDrops(windowsShown() && Boolean(monitor?.inFullscreen));
         const covered = windowsShown() && Boolean(this._monitor?.inFullscreen);
         const overFullscreen = this._settings.get_boolean('alerts-over-fullscreen');
         if (covered && !overFullscreen && this._slide) {
@@ -1116,7 +1119,7 @@ export class Controller {
             this._island.translation_y = this._slide === 'parked' ? -(this._island.height + Math.ceil(24 * uiScale())) : 0;
             return;
         }
-        this._island.translation_y = 0;
+        this._island.setDrops(covered);
         if (this._island.visible !== (overFullscreen || !covered))
             log(`dynamic-island: visible -> ${overFullscreen || !covered} (covered=${covered} overFullscreen=${overFullscreen})`);
         this._island.visible = overFullscreen || !covered;

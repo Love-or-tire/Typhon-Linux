@@ -28,6 +28,21 @@ export function zoneAt(mon, x, y) {
     return y <= mon.y + EDGE_PX ? 'fill' : null;
 }
 
+export function newTilePreview() {
+    const preview = new TilePreview();
+    preview.set_style('background-color: rgba(255, 255, 255, 0.2); border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 12px;');
+    return preview;
+}
+
+export function openTilePreview(preview, w, {x, y, width, height}, monitor) {
+    // still fading out from a moment ago: it would stay away
+    if (!preview._showing) {
+        preview.remove_all_transitions();
+        preview._reset?.();
+    }
+    preview.open(w, new Mtk.Rectangle({x, y, width, height}), monitor);
+}
+
 export class EdgeTiling {
     /**
      * @param {object} hooks what the drag needs to know and do
@@ -88,16 +103,8 @@ export class EdgeTiling {
             this._preview?.close();
             return;
         }
-        if (!this._preview) {
-            this._preview = new TilePreview();
-            this._preview.set_style('background-color: rgba(255, 255, 255, 0.2); border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 12px;');
-        }
-        // still fading out from a moment ago: it would stay away
-        if (!this._preview._showing) {
-            this._preview.remove_all_transitions();
-            this._preview._reset?.();
-        }
-        this._preview.open(drag.w, new Mtk.Rectangle(this._hooks.rectFor(drag.w, zone, drag.monitor)), drag.monitor);
+        this._preview ??= newTilePreview();
+        openTilePreview(this._preview, drag.w, this._hooks.rectFor(drag.w, zone, drag.monitor), drag.monitor);
     }
 
     _giveSizeBack(drag) {
