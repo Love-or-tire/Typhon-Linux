@@ -940,7 +940,7 @@ export class Controller {
         this._topBar.clockShown = !this._onBar && !this._mirrors.some(mirror => this._isOnBar(mirror.monitor));
         for (const mirror of this._mirrors) {
             mirror.island.topInset = this._blendsInOn(this._isOnBar(mirror.monitor)) ? this._topBar.height : 0;
-            mirror.island.translation_y = this._belowOn(mirror.monitor);
+            mirror.island.setBelow(this._belowOn(mirror.monitor));
             mirror.shown = mirror.monitor !== this._monitor;
         }
         this._render();
@@ -1127,7 +1127,7 @@ export class Controller {
         if (this._destroying || !this._island)
             return;
         for (const mirror of this._mirrors)
-            mirror.island.translation_y = this._belowOn(mirror.monitor);
+            mirror.island.setBelow(this._belowOn(mirror.monitor));
         const covered = windowsShown() && Boolean(this._monitor?.inFullscreen);
         const overFullscreen = this._settings.get_boolean('alerts-over-fullscreen');
         if (covered && !overFullscreen && this._slide) {
@@ -1135,7 +1135,7 @@ export class Controller {
             this._island.translation_y = this._slide === 'parked' ? -(this._island.height + Math.ceil(24 * uiScale())) : 0;
             return;
         }
-        this._island.translation_y = this._belowOn(this._monitor);
+        this._island.setBelow(this._belowOn(this._monitor));
         if (this._island.visible !== (overFullscreen || !covered))
             log(`dynamic-island: visible -> ${overFullscreen || !covered} (covered=${covered} overFullscreen=${overFullscreen})`);
         this._island.visible = overFullscreen || !covered;

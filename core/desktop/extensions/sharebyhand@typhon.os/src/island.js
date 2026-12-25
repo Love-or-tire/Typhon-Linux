@@ -158,6 +158,9 @@ const FADE_OUT = 120;
 const FADE_IN = 200;
 /** Auto-hide draws the closed island up into the top edge (ms), and back down; it fades over the last part of
  * going, so nothing is left at the edge, and over the first part of coming. */
+// Down from the display's edge to below a title bar, and back (see `_drop`).
+const DROP_DOWN = 340;
+const DROP_UP = 260;
 const AUTO_HIDE_UP = 180;
 const AUTO_HIDE_DOWN = 220;
 const AUTO_HIDE_FADE_SHARE = 0.35;
@@ -485,6 +488,70 @@ export const Island = GObject.registerClass({
      * (see `vfunc_pick`). */
     setAutoHidden(hidden, band = 0) {
         this._band = band;
+        this._autoHideTo(hidden);
+    }
+
+    /** Its place `y` px down, below the title bar of a window that covers the display. On its way there or back up
+     * it is left to finish. */
+    setBelow(y) {
+        const same = this._below === y;
+        this._below = y;
+        if (y > 0 && (this._dropping || (same && this.get_transition('translation-y'))))
+            return;
+        // On screen it goes there; told to hide next, it goes up from where it is.
+        if (y > 0 && this.translation_y !== y && !this._autoHidden && this.mapped &&
+            St.Settings.get().enable_animations) {
+            this.ease({translation_y: y, duration: DROP_DOWN, mode: Clutter.AnimationMode.EASE_OUT_CUBIC});
+            return;
+        }
+        this.remove_transition('translation-y');
+        this.translation_y = y;
+    }
+
+    /** Below a title bar it comes down from the display's own edge, and goes back up there: drawn into its own top
+     * as elsewhere, it would come out of nowhere in the middle of the app. */
+    _drop(hidden, done) {
+        const above = -Math.ceil(this.height + 24);
+        const duration = hidden ? DROP_UP : DROP_DOWN;
+        const turning = Boolean(this._dropping);
+        // Before the old way is ended: that calls its `onStopped`, which must see it is over.
+        const drop = this._dropping = {};
+        this.remove_transition('translation-y');
+        if (!hidden) {
+            this._setLift(0);
+            this.opacity = 255;
+            if (!turning)
+                this.translation_y = above;
+        }
+        // Cut at its display's top: another one may be above.
+        this._cut ||= this.connect('notify::translation-y', () => this._cutAtEdge());
+        this._cutAtEdge();
+        this.ease({
+            translation_y: hidden ? above : this._below,
+            duration,
+            mode: hidden ? Clutter.AnimationMode.EASE_IN_CUBIC : Clutter.AnimationMode.EASE_OUT_CUBIC,
+            onStopped: () => {
+                if (this._dropping !== drop)
+                    return; // turned round half way
+                this._dropping = null;
+                this.disconnect(this._cut);
+                this._cut = 0;
+                this.remove_clip();
+                if (hidden)
+                    this.opacity = 0;
+                this.translation_y = this._below;
+                done();
+            },
+        });
+    }
+
+    _cutAtEdge() {
+        const room = Math.max(this._room?.width ?? 0, this.width) + 2 * SHAPE_PAD;
+        const top = (this._monitor?.y ?? 0) - this.y - this.translation_y;
+        this.set_clip(-room, top, 3 * room, 4 * room);
+    }
+
+    _autoHideTo(hidden) {
         if (hidden === this._autoHidden)
             return;
         this._autoHidden = hidden;
@@ -509,6 +576,21 @@ export const Island = GObject.registerClass({
             }
             return;
         }
+        const settled = () => {
+            if (!this._autoHidden)
+                return;
+            this._view?.hide();
+            this._tucked = true;
+            this.emit('auto-hide-settled');
+        };
+        if (this._below > 0) {
+            this._drop(hidden, () => {
+                if (this._autoHidden)
+                    this._setLift(out);
+                settled();
+            });
+            return;
+        }
         const duration = hidden ? AUTO_HIDE_UP : AUTO_HIDE_DOWN;
         const fade = Math.round(duration * AUTO_HIDE_FADE_SHARE);
         // Going: it speeds up into the edge, and fades only at the end. Coming: in at once, slowing as it lands.
@@ -519,13 +601,7 @@ export const Island = GObject.registerClass({
             mode: hidden ? Clutter.AnimationMode.EASE_IN_QUAD : Clutter.AnimationMode.EASE_OUT_QUAD,
         });
         this._liftTo(hidden ? out : 0, duration,
-            hidden ? Clutter.AnimationMode.EASE_IN_CUBIC : Clutter.AnimationMode.EASE_OUT_CUBIC, () => {
-                if (!this._autoHidden)
-                    return;
-                this._view?.hide();
-                this._tucked = true;
-                this.emit('auto-hide-settled');
-            });
+            hidden ? Clutter.AnimationMode.EASE_IN_CUBIC : Clutter.AnimationMode.EASE_OUT_CUBIC, settled);
     }
 
     /** Back from auto-hide, the view as it should be now (#40): placed for the width the island took meanwhile (a
