@@ -18,7 +18,13 @@ kept_opens() { # not in a variable: straight from the TPM to the check
 }
 
 case ${1:-} in
---check) if kept_opens; then echo "OK: vân tay mở được keyring"; exit 0; else echo "CHƯA: khóa đang giữ không mở được keyring"; exit 1; fi;;
+--check)
+    if [[ ! -f $D/sealed.pub ]]; then echo "CHƯA: chưa cất khóa keyring lần nào"; exit 1; fi
+    if [[ $("$LIB/keyring-unseal" --force "$U" | wc -c) -eq 0 ]]; then
+        echo "CHƯA: TPM không trả khóa ra (Secure Boot hay TPM đã đổi từ lúc cất)"; exit 1
+    fi
+    if kept_opens; then echo "OK: vân tay mở được keyring"; exit 0; fi
+    echo "CHƯA: khóa đang giữ không phải mật khẩu keyring hiện nay"; exit 1;;
 --forget) rm -f "$D/sealed.pub" "$D/sealed.priv"; echo "đã xóa khóa đang giữ"; exit 0;;
 '') ;;
 *) echo "dùng: typhon-keyring-seal [--check|--forget]" >&2; exit 2;;

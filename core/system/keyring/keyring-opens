@@ -17,13 +17,16 @@ run=(env -i "HOME=$T" "XDG_RUNTIME_DIR=$T/run" "XDG_DATA_HOME=$T/data" PATH=/usr
     exec 3<&0
     gnome-keyring-daemon --foreground --unlock --components=secrets <&3 >/dev/null 2>&1 &
     P=$!; exec 3<&-; R=1
-    for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-        sleep 0.2
-        case $(gdbus call --session --timeout 2 --dest org.freedesktop.secrets \
-            --object-path /org/freedesktop/secrets/collection/login \
-            --method org.freedesktop.DBus.Properties.Get org.freedesktop.Secret.Collection Locked 2>/dev/null) in
-        *false*) R=0; break;;
-        esac
-    done
+    # Waits for this one: a call too early makes the bus start a second service, which stays locked.
+    if gdbus wait --session --timeout 8 org.freedesktop.secrets; then
+        for i in 1 2 3 4 5; do
+            case $(gdbus call --session --timeout 2 --dest org.freedesktop.secrets \
+                --object-path /org/freedesktop/secrets/collection/login \
+                --method org.freedesktop.DBus.Properties.Get org.freedesktop.Secret.Collection Locked 2>/dev/null) in
+            *false*) R=0; break;;
+            esac
+            sleep 0.2
+        done
+    fi
     kill $P; wait $P 2>/dev/null; exit $R')
 if [[ $EUID -eq 0 ]]; then runuser -u "$U" -- "${run[@]}"; else "${run[@]}"; fi
