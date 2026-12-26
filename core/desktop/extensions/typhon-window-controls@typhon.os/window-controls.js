@@ -268,7 +268,8 @@ const ACCENT_PRESSED = '#0064D2';
 // Custom-titlebar apps (Electron/Flutter) whose native right/left drawn buttons need a clean background mask
 // underneath our 12px pixel-accurate macOS traffic lights.
 const CUSTOM_TITLEBAR_MASKS = {
-    'com.anthropic.claude': {x: 0, y: 0, w: 108, h: 40, bg: '#222222', radiusTL: 16},  // fallback only: the real colour is sampled beside the mask
+    // Live pixels, as in Chrome: the app darkens its title bar behind a picture, and a colour stands out there.
+    'com.anthropic.claude': {live: [{x: 6, y: 5, w: 102, h: 32, from: [112, 5, 4, 32]}], viewer: true},
     // Chrome: no coloured mask, see CHROME_BUTTONS.
     'antigravity': {x: 0, y: 0, w: 113, h: 30, bg: '#19191c', radiusTL: 16},
     // Zoom's home window: its logo is where the dots go, its own buttons are on the right. Not its meetings.
@@ -1637,6 +1638,7 @@ export class MacOSWindowControls {
             try { GLib.Source.remove(id); } catch (_e) {}
         }
         this._timers.clear();
+        this._keyboard = null;
         this._injections?.clear();
         this._injections = null;
         this._edgeTiling?.destroy();
@@ -2347,13 +2349,35 @@ export class MacOSWindowControls {
             }
         } else if (wasPressed && inside && light.enabled) {
             if (role === 'close') {
-                w.delete(global.get_current_time());
+                this._closeWindow(entry).catch(e => logError(e, 'typhon-window-controls: close'));
             } else if (role === 'minimize') {
                 if (w.can_minimize?.() !== false)
                     w.minimize();
             }
         }
         this._refreshVisuals(entry);
+    }
+
+    /** Red. With a picture open over the whole app (its title bar is almost black then) it closes that first. */
+    async _closeWindow(entry) {
+        const {w} = entry;
+        const again = GLib.get_monotonic_time() - (entry.viewerClosedAt ?? -Infinity) < 3 * GLib.USEC_PER_SEC;
+        if (entry.maskSpec?.viewer && !again) {
+            const f = w.get_frame_rect();
+            const c = await this._pickColor(f.x + 114, f.y + 3).catch(() => null);
+            if (!this._entries.has(w))
+                return;
+            if (c && Math.max(c.red, c.green, c.blue) <= 10) {
+                entry.viewerClosedAt = GLib.get_monotonic_time();
+                w.activate(global.get_current_time());
+                this._keyboard ??= global.stage.get_context().get_backend().get_default_seat()
+                    .create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+                for (const state of [Clutter.KeyState.PRESSED, Clutter.KeyState.RELEASED])
+                    this._keyboard.notify_keyval(GLib.get_monotonic_time(), Clutter.KEY_Escape, state);
+                return;
+            }
+        }
+        w.delete(global.get_current_time());
     }
 
     _ensureCustomMasks(entry) {
@@ -2415,18 +2439,18 @@ export class MacOSWindowControls {
         bar.show();
     }
 
-    /** Covers the buttons Chrome draws itself, see CHROME_BUTTONS. */
-    _syncChromeButtons(entry, on, ox, oy, sf) {
+    /** Covers the buttons an app draws itself with live pixels of its window, see CHROME_BUTTONS. */
+    _syncChromeButtons(entry, pieces, ox, oy, sf) {
         // The window's own surfaces: whatever is not one of ours.
         const ours = [entry.box, entry.plate, entry.backdrop, entry.leftMask, entry.rightMask, entry.chromeCover, entry.helloBar];
-        const source = on ? entry.actor.get_children().find(c => !ours.includes(c)) : null;
+        const source = pieces ? entry.actor.get_children().find(c => !ours.includes(c)) : null;
         if (!source) {
             entry.chromeCover?.hide();
             return;
         }
         if (!entry.chromeCover) {
             entry.chromeCover = new Clutter.Actor({name: 'typhon-tl-mask'});
-            CHROME_BUTTONS.forEach((_piece, i) => {
+            pieces.forEach((_piece, i) => {
                 // The first one also keeps clicks from the hidden buttons.
                 const piece = new Clutter.Actor({clip_to_allocation: true, reactive: i === 0});
                 piece.add_child(new Clutter.Clone());
@@ -2434,7 +2458,7 @@ export class MacOSWindowControls {
             });
             entry.actor.insert_child_below(entry.chromeCover, entry.box);
         }
-        CHROME_BUTTONS.forEach(({x, y, w, h, from: [fx, fy, fw, fh]}, i) => {
+        pieces.forEach(({x, y, w, h, from: [fx, fy, fw, fh]}, i) => {
             const piece = entry.chromeCover.get_child_at_index(i);
             const clone = piece.get_first_child();
             piece.set_position(x * sf, y * sf);
@@ -2445,6 +2469,8 @@ export class MacOSWindowControls {
             clone.set_position(-Math.round(ox + fx * sf) * w / fw, -Math.round(oy + fy * sf) * h / fh);
         });
         entry.chromeCover.set_position(Math.round(ox), Math.round(oy));
+        // An X11 window puts its surface back on top when it gets a new one. The dots go above this in _syncEntry().
+        entry.actor.set_child_above_sibling(entry.chromeCover, null);
         entry.chromeCover.show();
     }
 
@@ -2664,7 +2690,8 @@ export class MacOSWindowControls {
         }
 
         this._syncHelloBar(entry, hello && !wmClassOf(w).startsWith('typhon-'), ox, oy, frame, sf);
-        this._syncChromeButtons(entry, show && !full && place === CHROME_TABSTRIP, ox, oy, sf);
+        const pieces = place === CHROME_TABSTRIP ? CHROME_BUTTONS : entry.maskSpec?.live;
+        this._syncChromeButtons(entry, show && !full && pieces, ox, oy, sf);
 
         box.visible = show || leaving;
         if (show) {
