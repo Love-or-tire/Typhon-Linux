@@ -5,6 +5,8 @@ set -euo pipefail
 C="$(cd "$(dirname "$(readlink -f "$0")")/../core/desktop/chrome" && pwd)"
 KEY=${TYPHON_HELLO_KEY:-$HOME/.config/typhon/typhon-hello-chrome.pem}
 [[ -e $KEY ]] || { echo "no signing key at $KEY" >&2; exit 1; }
+# Typhon Office runs the same scripts from its own copies.
+cp "$C"/hello-extension/{background,bridge,platform,dialog}.js "$C"/hello-extension/dialog.{html,css} "$C/../../../apps/typhon-office/hello/"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 cp -r "$C/hello-extension" "$T/typhon-hello"
 timeout 25 google-chrome-stable --headless=new --user-data-dir="$T/profile" --pack-extension="$T/typhon-hello" --pack-extension-key="$KEY" >/dev/null 2>&1 || true

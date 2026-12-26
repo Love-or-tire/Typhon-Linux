@@ -6,6 +6,7 @@ const { app, BrowserWindow, dialog, net, session, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { fileURLToPath } = require('url');
+const hello = require('./hello');
 
 const APPS = {
   word: { title: 'Word', url: 'https://word.cloud.microsoft/' },
@@ -124,9 +125,9 @@ function openApp(key, file = null) {
 // It looks at the address itself: a script sent during a page change runs in the next page.
 const PRESS_UPLOAD = `(() => {
   if (!${JSON.stringify(HOME_HOSTS)}.includes(location.hostname)) return true;
-  const label = e => (e.getAttribute('aria-label') || e.innerText || '').trim();
+  const label = e => (e.getAttribute('aria-label') || e.innerText || '').normalize('NFC').replace(/\\s+/g, ' ').trim();
   const shown = [...document.querySelectorAll('button, [role=button], [role=menuitem], a')].filter(e => e.getClientRects().length);
-  const target = shown.find(e => /^(upload( a)?( file| document| workbook| presentation)?|tải( tệp| tập tin| tài liệu)? lên)$/i.test(label(e))) ||
+  const target = shown.find(e => /^(upload( a)?( file| document| workbook| presentation)?|tải( tệp| tập tin| tài liệu)? lên|tải lên( một)?( tệp| tập tin| tài liệu| sổ làm việc| bản trình bày)?)$/i.test(label(e))) ||
     document.querySelector('input[type=file]');
   if (!target) return false;
   target.click();
@@ -361,6 +362,15 @@ if (!app.requestSingleInstanceLock(request)) {
     session.defaultSession.webRequest.onErrorOccurred(({ error }) => {
       if (error === 'net::ERR_NETWORK_CHANGED')
         networkChangedAt = Date.now();
+    });
+    hello.start({
+      isKnownSite: site => MICROSOFT_HOSTS.some(d => site === d || site.endsWith(`.${d}`)) || site === 'github.com',
+      openPage: (url, parent) => {
+        const key = windowKeys.get(parent) ?? 'word';
+        const win = new BrowserWindow(windowOptions(key));
+        adopt(win, key);
+        win.loadURL(url).catch(() => {});
+      },
     });
     open(request);
   });
