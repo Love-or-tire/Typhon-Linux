@@ -181,8 +181,9 @@ class Request {
         }
     }
 
-    cancel() {
-        if (!this.done && this.kind === 'create' && recent(offered.get(this.site), 300e3))
+    // `refused`: said no, and not only clicked elsewhere.
+    cancel(refused = true) {
+        if (refused && !this.done && this.kind === 'create' && recent(offered.get(this.site), 300e3))
             chrome.storage.local.set({[`declined:${this.site}`]: Date.now()});
         this.finish({error: {name: 'NotAllowedError', message: 'The user cancelled the request.'}});
     }
@@ -219,10 +220,12 @@ function dialogOpened(port) {
         return port.disconnect();
     request.port = port;
     port.postMessage(request.state());
-    port.onDisconnect.addListener(() => request.cancel());
+    port.onDisconnect.addListener(() => request.cancel(false));
     port.onMessage.addListener(({action, account, page}) => {
         if (action === 'cancel')
             request.cancel();
+        else if (action === 'leave')
+            request.cancel(false);
         else if (action === 'other' && !request.platformOnly)
             request.native();
         else if (action === 'add' && request.stage === 'none' && Object.hasOwn(addPages(request.site), page))

@@ -325,6 +325,11 @@ const nearlyFills = (frame, area) => frame.width >= area.width * 0.95 && frame.h
 
 /** allows_resize() alone says no for a window that is maximized or fullscreen right now. */
 const canResize = w => Boolean(w.fullscreen) || isPartlyMaximized(w) || w.allows_resize?.() !== false;
+/** The fingerprint dialog of Typhon Hello, a small window of Chrome or of Typhon Office: a card with its name only. */
+const HELLO_TITLE = 'Typhon Hello';
+const HELLO_BAR_H = 36;
+const isHelloDialog = w => w.get_title() === HELLO_TITLE && w.get_frame_rect().width <= 520 &&
+    /^(google-chrome|chrome-|crx_|typhon-(word|excel|powerpoint))/.test(wmClassOf(w));
 const wmClassOf = w => (w.get_wm_class?.() || '').toLowerCase();
 /** Client-side decorated? (Mutter API varies; falls back to buffer > frame on Wayland.) */
 const isCsd = w => {
@@ -1520,6 +1525,13 @@ export class MacOSWindowControls {
                 return Clutter.EVENT_PROPAGATE;
             })],
             [global.display, global.display.connect('in-fullscreen-changed', () => this._syncAll())],
+            // A click on the desktop, the Dock or the top bar closes the fingerprint dialog. One on another window
+            // never comes here: the dialog itself notices that it lost the focus.
+            [global.stage, global.stage.connect('captured-event', (_stage, event) => {
+                if (event.type() === Clutter.EventType.BUTTON_PRESS || event.type() === Clutter.EventType.TOUCH_BEGIN)
+                    this._leaveHello(event);
+                return Clutter.EVENT_PROPAGATE;
+            })],
             // What opened in the overview (at login) could not have the place of the top bar until now.
             [Main.overview, Main.overview.connect('hidden', () => {
                 this._entries.forEach(entry => {
@@ -2243,7 +2255,7 @@ export class MacOSWindowControls {
             }),
             w.connect('notify::appears-focused', () => !w.minimized && this._refreshVisuals(entry)),
             w.connect('notify::wm-class', () => this._syncEntry(entry)),
-            w.connect('notify::title', () => entry.barOut && this._syncEntry(entry)),
+            w.connect('notify::title', () => (entry.barOut || entry.hello !== isHelloDialog(w)) && this._syncEntry(entry)),
             w.connect('workspace-changed', () => this._syncAll()),
             w.connect('unmanaging', () => this._untrack(w)),
         ];
@@ -2376,10 +2388,37 @@ export class MacOSWindowControls {
         }
     }
 
+    _leaveHello(event) {
+        const target = global.stage.get_event_actor(event);
+        for (const {w, hello, actor} of [...this._entries.values()]) {
+            if (hello && alive(actor) && !(target && actor.contains(target)))
+                w.delete(global.get_current_time());
+        }
+    }
+
+    /** Chrome's title bar on the fingerprint dialog: covered by the dialog's own colour, with the name in the middle. */
+    _syncHelloBar(entry, on, ox, oy, frame, sf) {
+        if (!on) {
+            entry.helloBar?.hide();
+            return;
+        }
+        // It takes the clicks: the buttons below it are not to be hit.
+        entry.helloBar ??= new St.Label({name: 'typhon-tl-hello', text: HELLO_TITLE, reactive: true});
+        const bar = entry.helloBar;
+        if (!bar.get_parent())
+            entry.actor.add_child(bar);
+        bar.set_style(`background-color: ${this._dark ? '#1e1e20' : '#f6f6f8'}; color: #ff375f; font-size: 13px; ` +
+            `font-weight: 700; text-align: center; padding-top: 11px; border-radius: 12px 12px 0 0;`);
+        bar.set_position(Math.round(ox), Math.round(oy));
+        bar.set_size(frame.width, HELLO_BAR_H * sf);
+        entry.actor.set_child_above_sibling(bar, null);
+        bar.show();
+    }
+
     /** Covers the buttons Chrome draws itself, see CHROME_BUTTONS. */
     _syncChromeButtons(entry, on, ox, oy, sf) {
         // The window's own surfaces: whatever is not one of ours.
-        const ours = [entry.box, entry.plate, entry.backdrop, entry.leftMask, entry.rightMask, entry.chromeCover];
+        const ours = [entry.box, entry.plate, entry.backdrop, entry.leftMask, entry.rightMask, entry.chromeCover, entry.helloBar];
         const source = on ? entry.actor.get_children().find(c => !ours.includes(c)) : null;
         if (!source) {
             entry.chromeCover?.hide();
@@ -2569,7 +2608,9 @@ export class MacOSWindowControls {
         const place = this._placementFor(w);
         const covers = this._covers.has(w) && !full;
         this._syncBackdrop(entry, covers, ox, oy, frame);
-        let show = !skipped && place !== null && this._eligible(w) &&
+        const hello = isHelloDialog(w);
+        entry.hello = hello;
+        let show = !hello && !skipped && place !== null && this._eligible(w) &&
             !this._shadowed(entry) && this._isMainOfClass(entry);
 
         // Fullscreen: no title bar of the window's own, so the dots come with a piece of it, and only on demand.
@@ -2622,6 +2663,7 @@ export class MacOSWindowControls {
             }
         }
 
+        this._syncHelloBar(entry, hello && !wmClassOf(w).startsWith('typhon-'), ox, oy, frame, sf);
         this._syncChromeButtons(entry, show && !full && place === CHROME_TABSTRIP, ox, oy, sf);
 
         box.visible = show || leaving;
@@ -3516,7 +3558,7 @@ export class MacOSWindowControls {
             GLib.source_remove(entry.fsRestId);
             entry.fsRestId = 0;
         }
-        for (const actor of [entry.box, entry.plate, entry.backdrop, entry.leftMask, entry.rightMask, entry.chromeCover]) {
+        for (const actor of [entry.box, entry.plate, entry.backdrop, entry.leftMask, entry.rightMask, entry.chromeCover, entry.helloBar]) {
             if (alive(actor)) {
                 try { actor.get_parent()?.remove_child(actor); } catch (_e) {}
                 try { actor.destroy(); } catch (_e) {}

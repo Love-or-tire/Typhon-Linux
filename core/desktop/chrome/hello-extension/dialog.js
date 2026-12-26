@@ -11,6 +11,9 @@ $('other').textContent = t('Dùng điện thoại hoặc khóa USB', 'Use a phon
 for (const id of ['cancel', 'retry', 'other'])
     $(id).onclick = send(id);
 addEventListener('keydown', e => e.key === 'Escape' && send('cancel')());
+// A click outside closes it. The focus can also leave for a moment while the window opens: look again.
+addEventListener('blur', () => setTimeout(() => document.hasFocus() || send('leave')(), 200));
+$('name').hidden = location.protocol !== 'file:';  // in Chrome the name is in the title bar
 
 port.onMessage.addListener(s => {
     const create = s.kind === 'create';

@@ -173,7 +173,7 @@ function start({ isKnownSite, openPage }) {
         const parent = lastParent = windowOf(requests.get(Number(hash))?.wc);
         const win = new BrowserWindow({
           width, height, parent: parent ?? undefined, title: 'Typhon Hello', show: true,
-          resizable: false, minimizable: false, maximizable: false, fullscreenable: false, autoHideMenuBar: true,
+          frame: false, transparent: true, resizable: false, minimizable: false, maximizable: false, fullscreenable: false, autoHideMenuBar: true,
           webPreferences: {
             session: dialogs, preload: path.join(__dirname, 'hello-dialog-preload.js'),
             sandbox: true, contextIsolation: false, nodeIntegration: false,
@@ -181,6 +181,9 @@ function start({ isKnownSite, openPage }) {
         });
         win.webContents.on('will-navigate', e => e.preventDefault());
         win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+        win.webContents.on('dom-ready', () => win.webContents.insertCSS(
+          'html { background: transparent; } body { border-radius: 14px; overflow: hidden; ' +
+          'box-shadow: inset 0 0 0 1px var(--line); } header { -webkit-app-region: drag; }'));
         win.loadFile(path.join(HERE, 'dialog.html'), { hash }).catch(() => {});
         return { id: win.id };
       },

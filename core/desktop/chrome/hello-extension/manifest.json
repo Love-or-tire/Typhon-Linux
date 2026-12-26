@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Typhon Hello",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Sign in to sites with the fingerprint sensor: saves passkeys on this computer and suggests them in the sign-in box.",
   "minimum_chrome_version": "120",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwj0yV0wEwGRKVbLO6gKcTg1SBx0fFXKvU+vcYpktXpkNBoE0mfEKYN/2LR72n1v3l8M8C+gh+PNpsC7tce61a3sz0Xsm776YQdm5rji3OR4BES+b4swg8NczVI0+oIu/ulKBqq8Ik6L+oJtm7EeGHy4Sp0CjPOHBQL0RoXkyk7n9JheIFXN0UDpL0JB2yXOahqwrC/P2QMs2ivbaDnwCKHIP/2IvlUG04Sf3dPLsnhe/RjhXhjTNzaLdhsfu3LKxU4e6P4hyplKTI6idruSv4XJYkMZm7p8y8181boIomVTCC/dS19ftTq343juXmH5XssauGkeoC87BGCJN11mTxwIDAQAB",
