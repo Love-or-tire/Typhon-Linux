@@ -158,6 +158,8 @@
             ports.get(id)?.stop();
         else if (what === 'offer')
             answer(id, await ask('offer', {site}) === true);
+        else if (what === 'has')  // a page may learn this only for a click, as in Chrome
+            answer(id, navigator.userActivation.isActive && (await ask('accounts', {site, allow}))?.length > 0);
         else if (what === 'suggest') {
             const mine = current = {id, site, accounts: null};
             const accounts = await ask('accounts', {site, allow});

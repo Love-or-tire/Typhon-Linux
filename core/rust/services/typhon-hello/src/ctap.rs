@@ -489,12 +489,7 @@ impl Authenticator {
 
         // up: false is the browser asking silently whether this key knows the site: no finger, and the flags say so.
         // A request that also wants user verification still gets the full check.
-        let option = |name: &str| {
-            req.get_int(5)
-                .and_then(|opts| opts.get_str(name))
-                .and_then(|v| v.as_bool())
-        };
-        let silent = option("up") == Some(false) && option("uv") != Some(true);
+        let silent = is_silent(req);
         let flags = if silent {
             0
         } else {
@@ -534,6 +529,17 @@ impl Authenticator {
         };
         self.build_assertion(&cred, &client_hash, &rp_hash, flags != 0, flags, salts.as_deref(), None)
     }
+}
+
+/// getAssertion with up: false and no user verification.
+fn is_silent(req: &Cbor) -> bool {
+    let option = |name: &str| req.get_int(5).and_then(|opts| opts.get_str(name)).and_then(|v| v.as_bool());
+    option("up") == Some(false) && option("uv") != Some(true)
+}
+
+/// True for the answer "no passkey here" to a request that was meant for the user, see `Hid`.
+pub fn missed(request: &[u8], reply: &[u8]) -> bool {
+    reply == [ERR_NO_CREDENTIALS] && !cbor::decode(&request[1..]).is_ok_and(|req| is_silent(&req))
 }
 
 fn is_empty_pin_probe(req: &Cbor, key: i64) -> bool {

@@ -17,6 +17,7 @@ pub const HID_DESCRIPTOR: [u8; 34] = [
 ];
 
 pub const UHID_DESTROY: u32 = 1;
+pub const UHID_CLOSE: u32 = 5;
 pub const UHID_OUTPUT: u32 = 6;
 pub const UHID_GET_REPORT: u32 = 9;
 pub const UHID_GET_REPORT_REPLY: u32 = 10;
@@ -180,6 +181,7 @@ pub fn run_device(auth: Arc<Authenticator>) -> Result<(), String> {
                     hid.packet(&report[..slice_end]);
                 }
             }
+            UHID_CLOSE => hid.cancel_all(),
             UHID_GET_REPORT => {
                 // struct uhid_get_report_reply_req { __u32 id; __u16 err; __u16 size; ... }
                 let rid = [ev_buf[4], ev_buf[5], ev_buf[6], ev_buf[7]];

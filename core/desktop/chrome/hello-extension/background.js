@@ -4,6 +4,20 @@
 const proxy = chrome.webAuthenticationProxy;
 const GO_NATIVE = 'typhon-hello:native';   // platform.js repeats the request in Chrome's own dialog
 const DECLINED_FOR = 30 * 24 * 3600e3;
+// Where an account gets a passkey, for the dialog of a site that has none here. Each page asks to sign in first.
+const ADD_PAGES = {
+    'login.microsoft.com': {
+        personal: 'https://account.live.com/proofs/manage/additional',
+        work: 'https://mysignins.microsoft.com/security-info',
+    },
+    'google.com': {any: 'https://myaccount.google.com/signinoptions/passkeys'},
+    'github.com': {any: 'https://github.com/settings/security'},
+    'paypal.com': {any: 'https://www.paypal.com/myaccount/security/passkeyLogin/createPasskey'},
+    'tiktok.com': {any: 'https://www.tiktok.com/ucenter_web/passkey_wizard'},
+    'adobe.com': {any: 'https://account.adobe.com/security?addPasskey'},
+    'ebay.com': {any: 'https://accounts.ebay.com/acctsec/manage/passkeys/create'},
+};
+const addPages = site => Object.entries(ADD_PAGES).find(([s]) => site === s || site.endsWith(`.${s}`))?.[1] ?? {};
 
 // --- the service -----------------------------------------------------------------------------------------------
 let service = null, lastId = 0;
@@ -88,15 +102,15 @@ class Request {
                 await call('accounts', {rpId: this.site}).promise;  // is the service there?
             } else {
                 this.accounts = await call('accounts', {rpId: this.site, allow: this.options.allowCredentials}).promise;
-                if (!this.accounts.length)
-                    return this.native();
                 const choice = picked.get(this.site);
                 picked.delete(this.site);
                 if (choice && recent(choice.at, 5000))
                     this.account = this.accounts.find(a => a.id === choice.account) ?? null;
                 if (this.accounts.length === 1)
                     [this.account] = this.accounts;
-                if (!this.account)
+                if (!this.accounts.length)
+                    this.stage = 'none';
+                else if (!this.account)
                     this.stage = 'choose';
             }
         } catch (e) {
@@ -134,6 +148,7 @@ class Request {
         return {
             kind: this.kind, site: this.site, stage: this.stage, account: this.account, accounts: this.accounts,
             user: this.options.user?.name || this.options.user?.displayName || '', other: !this.platformOnly,
+            add: this.stage === 'none' ? Object.keys(addPages(this.site)) : [],
         };
     }
 
@@ -172,6 +187,16 @@ class Request {
         this.finish({error: {name: 'NotAllowedError', message: 'The user cancelled the request.'}});
     }
 
+    // The site hears "cancelled" and offers its other ways to sign in; the page to add a passkey opens beside it.
+    async add(url) {
+        if (this.done || this.adding)
+            return;
+        this.adding = true;
+        const window = await chrome.windows.getLastFocused({windowTypes: ['normal']}).catch(() => null);
+        this.cancel();
+        await chrome.tabs.create({url, ...window && {windowId: window.id}});
+    }
+
     native() {
         granted.set(this.origin, Date.now());
         this.finish({error: {name: 'NotAllowedError', message: GO_NATIVE}});
@@ -195,11 +220,13 @@ function dialogOpened(port) {
     request.port = port;
     port.postMessage(request.state());
     port.onDisconnect.addListener(() => request.cancel());
-    port.onMessage.addListener(({action, account}) => {
+    port.onMessage.addListener(({action, account, page}) => {
         if (action === 'cancel')
             request.cancel();
         else if (action === 'other' && !request.platformOnly)
             request.native();
+        else if (action === 'add' && request.stage === 'none' && Object.hasOwn(addPages(request.site), page))
+            request.add(addPages(request.site)[page]);
         else if (action === 'retry' && request.stage === 'failed')
             request.verify();
         else if (action === 'pick' && request.stage === 'choose') {

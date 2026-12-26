@@ -119,12 +119,24 @@
         }
     }
 
+    // "Only if there is a passkey right here": the site shows its own sign-in form otherwise, so no dialog.
+    async function immediate(target, self, options) {
+        const {mediation: _, uiMode: __, ...modal} = options;
+        const allow = Array.from(options.publicKey.allowCredentials ?? [], c => ({id: base64url(c.id)}));
+        if (!await ask('has', {site: options.publicKey.rpId ?? location.hostname, allow}).promise)
+            throw new DOMException('The operation either timed out or was not allowed.', 'NotAllowedError');
+        return request(target, self, [modal]);
+    }
+
     wrap(container, 'get', (target, self, args) => {
         const options = args[0];
         if (!options?.publicKey)
             return apply(target, self, args);
-        return options.mediation === 'conditional' && options.publicKey.challenge
-            ? suggest(target, self, options) : request(target, self, args);
+        if (options.mediation === 'conditional' && options.publicKey.challenge)
+            return suggest(target, self, options);
+        if (options.mediation === 'immediate' || options.uiMode === 'immediate')
+            return immediate(target, self, options);
+        return request(target, self, args);
     });
 
     wrap(container, 'create', (target, self, args) => {

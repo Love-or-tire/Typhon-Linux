@@ -176,6 +176,13 @@ const CHROME_TABSTRIP = {
     y: Math.round(CHROME_TAB_ROW_H / 2 - DOT / 2),
     yMax: Math.round(CHROME_TAB_ROW_H / 2 - DOT / 2),
 };
+// In its GTK theme Chrome's own buttons are clear (the Typhon GTK theme draws them so). A profile with a colour of its own
+// and an incognito window draw real ones, so they are covered with empty pixels of the same window, stretched over them:
+// any colour fits and follows. [x, y, w, h] is covered, `from` is the piece shown there.
+const CHROME_BUTTONS = [
+    {x: 9, y: 8, w: 75, h: 22, from: [7, 8, 1, 22]},     // the frame left of the buttons
+    {x: 82, y: 11, w: 8, h: 17, from: [82, 28, 8, 1]},   // end of the third one, where the GTK layout has the tab search
+];
 const CHROME_TITLEBAR = {x: LEFT, y: TOP, yMax: TOP};
 const _chromeHintLogged = new Set();
 
@@ -258,8 +265,7 @@ const ACCENT_PRESSED = '#0064D2';
 // underneath our 12px pixel-accurate macOS traffic lights.
 const CUSTOM_TITLEBAR_MASKS = {
     'com.anthropic.claude': {x: 0, y: 0, w: 108, h: 40, bg: '#222222', radiusTL: 16},  // fallback only: the real colour is sampled beside the mask
-    // Chrome: no mask. It runs in its GTK theme, so its own buttons are drawn by the Typhon GTK
-    // theme as clear slots and the dots sit straight on them (a mask showed as a mis-coloured box).
+    // Chrome: no coloured mask, see CHROME_BUTTONS.
     'antigravity': {x: 0, y: 0, w: 113, h: 30, bg: '#19191c', radiusTL: 16},
     // Zoom's home window: its logo is where the dots go, its own buttons are on the right. Not its meetings.
     'zoom': {x: 0, y: 0, w: 112, h: 49, bg: '#dfe3e8', radiusTL: 16, rx: 172, ry: 0, rw: 172, rh: 49, rbg: '#dfe3e8',
@@ -2090,6 +2096,7 @@ export class MacOSWindowControls {
             sf: 0,
             leftMask: null,
             rightMask: null,
+            chromeCover: null,
             maskSpec: null,
             pressHoldId: 0,
             hoverHoldId: 0,
@@ -2350,6 +2357,39 @@ export class MacOSWindowControls {
         }
     }
 
+    /** Covers the buttons Chrome draws itself, see CHROME_BUTTONS. */
+    _syncChromeButtons(entry, on, ox, oy, sf) {
+        // The window's own surfaces: whatever is not one of ours.
+        const ours = [entry.box, entry.plate, entry.backdrop, entry.leftMask, entry.rightMask, entry.chromeCover];
+        const source = on ? entry.actor.get_children().find(c => !ours.includes(c)) : null;
+        if (!source) {
+            entry.chromeCover?.hide();
+            return;
+        }
+        if (!entry.chromeCover) {
+            entry.chromeCover = new Clutter.Actor({name: 'typhon-tl-mask'});
+            CHROME_BUTTONS.forEach((_piece, i) => {
+                // The first one also keeps clicks from the hidden buttons.
+                const piece = new Clutter.Actor({clip_to_allocation: true, reactive: i === 0});
+                piece.add_child(new Clutter.Clone());
+                entry.chromeCover.add_child(piece);
+            });
+            entry.actor.insert_child_below(entry.chromeCover, entry.box);
+        }
+        CHROME_BUTTONS.forEach(({x, y, w, h, from: [fx, fy, fw, fh]}, i) => {
+            const piece = entry.chromeCover.get_child_at_index(i);
+            const clone = piece.get_first_child();
+            piece.set_position(x * sf, y * sf);
+            piece.set_size(w * sf, h * sf);
+            if (clone.source !== source)
+                clone.source = source;
+            clone.set_scale(w / fw, h / fh);
+            clone.set_position(-Math.round(ox + fx * sf) * w / fw, -Math.round(oy + fy * sf) * h / fh);
+        });
+        entry.chromeCover.set_position(Math.round(ox), Math.round(oy));
+        entry.chromeCover.show();
+    }
+
     // A mask takes the app's real title-bar colour, read from the pixels right beside it, so it blends
     // in instead of showing as a dark box (themes, focus and app updates change that colour).
     // An app repaints its title bar a little after a focus or theme change, so one early sample can
@@ -2562,6 +2602,8 @@ export class MacOSWindowControls {
                     actor.set_child_above_sibling(entry.rightMask, null);
             }
         }
+
+        this._syncChromeButtons(entry, show && !full && place === CHROME_TABSTRIP, ox, oy, sf);
 
         box.visible = show || leaving;
         if (show) {
@@ -3439,7 +3481,7 @@ export class MacOSWindowControls {
             GLib.source_remove(entry.fsRestId);
             entry.fsRestId = 0;
         }
-        for (const actor of [entry.box, entry.plate, entry.backdrop, entry.leftMask, entry.rightMask]) {
+        for (const actor of [entry.box, entry.plate, entry.backdrop, entry.leftMask, entry.rightMask, entry.chromeCover]) {
             if (alive(actor)) {
                 try { actor.get_parent()?.remove_child(actor); } catch (_e) {}
                 try { actor.destroy(); } catch (_e) {}

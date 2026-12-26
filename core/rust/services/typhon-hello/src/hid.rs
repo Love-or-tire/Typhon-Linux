@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! CTAPHID 64-byte packet framing, reassembly, channel allocation, CANCEL, and async CBOR worker.
 
-use crate::ctap::Authenticator;
+use crate::ctap::{missed, Authenticator, ERR_KEEPALIVE_CANCEL};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -25,6 +25,9 @@ pub const HID_ERR_INVALID_CMD: u8 = 0x01;
 pub const HID_ERR_INVALID_SEQ: u8 = 0x04;
 pub const HID_ERR_CHANNEL_BUSY: u8 = 0x06;
 pub const HID_ERR_INVALID_CHANNEL: u8 = 0x0B;
+
+/// How long "no passkey here" is held back: time enough to use a phone instead.
+const MISSED_WAIT: Duration = Duration::from_secs(120);
 
 pub type WritePacketFn = dyn Fn([u8; 64]) + Send + Sync;
 
@@ -68,6 +71,12 @@ impl Hid {
                 busy: AtomicBool::new(false),
             }),
         }
+    }
+
+    /// The last program that had the key open has gone, perhaps without a word.
+    pub fn cancel_all(&self) {
+        let cancels = self.inner.cancels.lock().unwrap_or_else(|e| e.into_inner());
+        cancels.values().for_each(|c| c.store(true, Ordering::Relaxed));
     }
 
     #[allow(dead_code)]
@@ -262,14 +271,26 @@ impl HidInner {
             }
         };
 
-        let response = self.auth.handle(data, &cancel, &keepalive);
+        let mut response = self.auth.handle(data, &cancel, &keepalive);
+        self.busy.store(false, Ordering::Release);
+        // A real key waits for a touch before it says so. An answer at once makes Chrome drop the whole request, along
+        // with the phone or the other key the user was about to use. Neither the sensor nor the key is held meanwhile.
+        if missed(data, &response) {
+            let until = Instant::now() + MISSED_WAIT;
+            while Instant::now() < until && !cancel.load(Ordering::Relaxed) {
+                keepalive();
+                thread::sleep(Duration::from_millis(50));
+            }
+            if cancel.load(Ordering::Relaxed) {
+                response = vec![ERR_KEEPALIVE_CANCEL];
+            }
+        }
         self.send(cid, CMD_CBOR, &response);
 
         self.cancels
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .remove(&cid);
-        self.busy.store(false, Ordering::Release);
     }
 }
 
@@ -292,6 +313,41 @@ mod tests {
             Arc::new(|_c, _ka| true),
         ));
         (auth, dir)
+    }
+
+    #[test]
+    fn a_missing_passkey_is_not_reported_at_once() {
+        use crate::cbor::{encode, Cbor};
+        let (auth, dir) = make_test_auth();
+        let sent: Arc<Mutex<Vec<[u8; 64]>>> = Arc::default();
+        let out = Arc::clone(&sent);
+        let hid = Hid::new(Arc::new(move |p| out.lock().unwrap().push(p)), auth);
+        let ask = |cid: [u8; 4], up: bool| {
+            let body = encode(&Cbor::Map(vec![
+                (Cbor::Int(1), Cbor::Text("x.t".into())),
+                (Cbor::Int(2), Cbor::Bytes(vec![0; 32])),
+                (Cbor::Int(5), Cbor::Map(vec![(Cbor::Text("up".into()), Cbor::Bool(up))])),
+            ]));
+            let mut p = [0u8; 64];
+            p[..4].copy_from_slice(&cid);
+            p[4] = 0x80 | CMD_CBOR;
+            p[6] = body.len() as u8 + 1;
+            p[7] = 0x02;
+            p[8..8 + body.len()].copy_from_slice(&body);
+            hid.packet(&p);
+            thread::sleep(Duration::from_millis(300));
+        };
+        let answer = |cid: [u8; 4]| {
+            sent.lock().unwrap().iter().find(|p| p[..4] == cid && p[4] != (0x80 | CMD_KEEPALIVE)).map(|p| (p[4] & 0x7f, p[7]))
+        };
+        ask([0, 0, 0, 1], true);
+        assert_eq!(answer([0, 0, 0, 1]), None);
+        ask([0, 0, 0, 2], false); // a probe is answered at once, also while the other one waits
+        assert_eq!(answer([0, 0, 0, 2]), Some((CMD_CBOR, crate::ctap::ERR_NO_CREDENTIALS)));
+        hid.cancel_all();
+        thread::sleep(Duration::from_millis(300));
+        assert_eq!(answer([0, 0, 0, 1]), Some((CMD_CBOR, ERR_KEEPALIVE_CANCEL)));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
