@@ -103,6 +103,7 @@ cat > "$R/etc/dconf/db/local.d/98-typhon-dock" <<'DOCK'
 [org/gnome/shell/extensions/dash-to-dock]
 require-pressure-to-show=false
 show-delay=0.22
+show-dock-urgent-notify=false
 DOCK
 chroot_do dconf update
 chroot_do pam-auth-update --enable fprintd || true     # fingerprint for sudo, polkit and the lock screen
