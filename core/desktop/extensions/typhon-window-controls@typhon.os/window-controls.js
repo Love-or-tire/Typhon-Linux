@@ -747,8 +747,7 @@ class TilePopover {
 
         this._altLines = [];
         this._plainLines = [];
-        // In fullscreen there is only the way out, as on macOS.
-        for (const [title, ...lines] of full ? [] : TILE_SECTIONS) {
+        for (const [title, ...lines] of TILE_SECTIONS) {
             this._panel.add_child(heading(title));
             for (const [n, items] of lines.entries()) {
                 const line = new St.BoxLayout({style: 'spacing: 6px;', x_align: Clutter.ActorAlign.CENTER});
@@ -765,14 +764,13 @@ class TilePopover {
             x_expand: true,
             style: `background-color: rgba(${fg}, ${dark ? 0.14 : 0.10}); margin: 3px 4px;`,
         });
+        this._panel.add_child(line);
         if (full)
             this._panel.add_child(makeRow('fullscreen', 'Thoát toàn màn hình'));
-        else
-            this._panel.add_child(line);
         for (const {index, name} of displays)
             this._panel.add_child(makeRow(`display-${index}`, `Chuyển sang ${name}`));
         // With Option/Alt held, as on macOS.
-        this._altRows = full ? [] : [makeRow('center', 'Căn giữa')];
+        this._altRows = [makeRow('center', 'Căn giữa')];
         this._altRows.forEach(row => this._panel.add_child(row));
         if (!full && !displays.length)
             this._altRows.push(line); // nothing below it otherwise
@@ -1522,6 +1520,16 @@ export class MacOSWindowControls {
                 return Clutter.EVENT_PROPAGATE;
             })],
             [global.display, global.display.connect('in-fullscreen-changed', () => this._syncAll())],
+            // What opened in the overview (at login) could not have the place of the top bar until now.
+            [Main.overview, Main.overview.connect('hidden', () => {
+                this._entries.forEach(entry => {
+                    if (!this._coversNow(entry.w) || this._isCovering(entry.w))
+                        return;
+                    entry.coverTries = 0;
+                    this._keepCovering(entry);
+                    this._checkCovering(entry);
+                });
+            })],
             [global.workspace_manager, global.workspace_manager.connect('active-workspace-changed', () => {
                 this._syncCovers();
                 // each space has the room beside the bar again, or all of it, see Spaces.keepWhole()
@@ -2890,17 +2898,27 @@ export class MacOSWindowControls {
         this._checkCovering(entry);
     }
 
-    /** One that cannot take that size (a largest size, whole lines of text) goes fullscreen its own way. */
-    _checkCovering(entry) {
+    /** One that cannot take that size (a largest size, whole lines of text) goes fullscreen its own way. That can hide
+     * its title bar, so only after a second round, and never for the room the top bar has in the overview. */
+    _checkCovering(entry, again = false) {
         const {w, request} = entry;
         this._later(1200, () => {
-            if (this._entries.get(w) === entry && this._coversNow(w) && !w.fullscreen && !entry.grabbed &&
-                entry.request === request && !this._isCovering(w))
+            if (this._entries.get(w) !== entry || !this._coversNow(w) || w.fullscreen || entry.grabbed ||
+                entry.request !== request || this._isCovering(w) || Main.overview.visible)
+                return;
+            if (again) {
                 this._ownFullscreen(entry);
+                return;
+            }
+            entry.coverTries = 0;
+            this._keepCovering(entry);
+            this._checkCovering(entry, true);
         });
     }
 
     _ownFullscreen(entry) {
+        const f = entry.w.get_frame_rect();
+        this._logAction('cover', false, `own fullscreen instead, got=${f.x},${f.y} ${f.width}x${f.height}`);
         entry.ownBefore = this._covers.get(entry.w);
         this._covers.remove(entry.w);
         entry.w.make_fullscreen();
@@ -3451,7 +3469,7 @@ export class MacOSWindowControls {
             full,
             displays: full ? [] : this._otherDisplays(w),
             // The filled thumbnail is the whole display too: under the top bar it looked like a failed fullscreen.
-            onPick: id => id === 'fullscreen' || id === 'fill' ? this._toggleFullscreen(w)
+            onPick: id => id === 'fullscreen' || (id === 'fill' && !full) ? this._toggleFullscreen(w)
                 : this._tile(w, id),
             onPoint: id => this._previewTile(w, id),
             onAnchorClick: () => this._toggleFullscreen(w),
