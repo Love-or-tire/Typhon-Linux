@@ -2,7 +2,7 @@
 // A file opened from the Files app goes to the web app's own Upload button, so it opens there directly.
 // Microsoft keeps what is uploaded in the signed-in person's OneDrive; signing in is asked once for all three.
 
-const { app, BrowserWindow, dialog, shell } = require('electron');
+const { app, BrowserWindow, dialog, net, session, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { fileURLToPath } = require('url');
@@ -26,6 +26,10 @@ const MICROSOFT_HOSTS = [
 
 const UPLOAD_ATTEMPTS = 4; // page loads on which Upload is pressed: before signing in, after, and spares
 const UPLOAD_WAIT_MS = 30000;
+
+const STUCK_MS = [20000, 30000, 45000, 60000]; // how long the logo may stay before the page is loaded again, by try
+const NETWORK_CHANGED_MS = 3000; // after a change of network its open requests are dead: no long wait
+const OFFLINE_RETRY_MS = 3000;
 
 const hostOf = url => {
   try {
@@ -110,8 +114,8 @@ function adopt(win, key) {
 function openApp(key, file = null) {
   const win = new BrowserWindow(windowOptions(key));
   adopt(win, key);
-  if (file)
-    uploadWhenReady(win, file);
+  const handedOver = file ? uploadWhenReady(win, file) : () => false;
+  keepLoading(win, key, handedOver);
   win.loadURL(APPS[key].url).catch(() => {}); // a redirect during loading is no failure
   return win;
 }
@@ -140,7 +144,107 @@ function showHint(wc, text) {
   })()`).catch(() => {});
 }
 
-/** Hands the file to the page's own upload, again after a sign-in on the way. */
+const waitingPage = title => `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><title>${title}</title>
+<style>:root{color-scheme:light dark}body{height:90vh;display:grid;place-content:center;text-align:center;
+font:15px/1.6 system-ui,sans-serif}b{font-size:18px}</style>
+<b>Chưa kết nối được tới ${title}</b>Mạng đang chập chờn hoặc bị ngắt. App sẽ tự vào ngay khi có mạng.`)}`;
+
+let networkChangedAt = 0;
+
+/**
+ * Office shows its logo until the sign-in service answers, and waits for ever when the network drops that request.
+ * Loads the home page again then. A document, or a sign-in being typed, is never loaded again.
+ */
+function keepLoading(win, key, handedOver) {
+  const wc = win.webContents;
+  let page = ''; // the address of the page on show
+  let moving = true; // on the way to another page
+  let since = Date.now();
+  let tries = 0;
+  let checking = false;
+
+  const restart = () => {
+    since = Date.now();
+    moving = true;
+  };
+  const showWaiting = () => {
+    restart();
+    wc.loadURL(waitingPage(APPS[key].title)).catch(() => {});
+  };
+  wc.on('did-start-navigation', details => {
+    if (details.isMainFrame && !details.isSameDocument)
+      restart();
+  });
+  wc.on('did-navigate', (_event, url) => {
+    page = url;
+    moving = false;
+    since = Date.now();
+  });
+  wc.on('did-fail-load', (_event, code, _text, _url, isMainFrame) => {
+    if (!isMainFrame)
+      return;
+    moving = false;
+    if (code !== -3 && (page === '' || page.startsWith('data:') || isAppHome(page))) // -3: given up for another page
+      showWaiting();
+  });
+
+  const isStuck = async () => {
+    if (page === '')
+      return true;
+    if (!isAppHome(page))
+      return false;
+    if (moving)
+      return true;
+    // Only the logo: no text yet. Asked of the frame, since the page itself answers only once it is loaded.
+    const text = await Promise.race([
+      wc.mainFrame.executeJavaScript('Boolean(document.body?.innerText.trim())').catch(() => false),
+      new Promise(resolve => setTimeout(resolve, 2000, true)), // busy with a script: at work
+    ]);
+    return !text;
+  };
+
+  const timer = setInterval(async () => {
+    if (checking || handedOver())
+      return;
+    checking = true;
+    try {
+      const waited = Date.now() - since;
+      if (page.startsWith('data:')) {
+        if (!moving && waited > OFFLINE_RETRY_MS && net.isOnline())
+          wc.loadURL(APPS[key].url).catch(() => {});
+        else if (moving && waited > STUCK_MS[0])
+          showWaiting();
+        return;
+      }
+      const began = since;
+      const stuck = await isStuck();
+      if (win.isDestroyed() || since !== began || handedOver())
+        return;
+      if (!stuck) {
+        tries = 0;
+        since = Date.now();
+        return;
+      }
+      const changed = networkChangedAt > since && Date.now() - networkChangedAt > NETWORK_CHANGED_MS;
+      if (!changed && waited < STUCK_MS[Math.min(tries, STUCK_MS.length - 1)])
+        return;
+      tries++;
+      console.log(`[typhon-office] ${key}: no answer after ${Math.round(waited / 1000)} s, loading again (${tries})`);
+      wc.stop();
+      if (page === '') {
+        showWaiting();
+      } else {
+        restart();
+        wc.loadURL(APPS[key].url).catch(() => {});
+      }
+    } finally {
+      checking = false;
+    }
+  }, 1000);
+  win.on('closed', () => clearInterval(timer));
+}
+
+/** Hands the file to the page's own upload, again after a sign-in on the way. Returns whether the page has it. */
 function uploadWhenReady(win, file) {
   const wc = win.webContents;
   const send = (method, params) => wc.debugger.sendCommand(method, params);
@@ -154,7 +258,7 @@ function uploadWhenReady(win, file) {
     wc.debugger.attach('1.3');
   } catch (error) {
     console.error('[typhon-office] cannot attach the file:', error.message);
-    return;
+    return () => false;
   }
   const intercept = enabled => send('Page.setInterceptFileChooserDialog', { enabled }).catch(() => {});
 
@@ -187,7 +291,6 @@ function uploadWhenReady(win, file) {
       return;
     await send('Page.enable').catch(() => {});
     await intercept(true);
-    attempts++;
     const until = Date.now() + UPLOAD_WAIT_MS;
     let pressed = false;
     while (!done && !win.isDestroyed() && load === thisLoad && Date.now() < until && !pressed) {
@@ -196,6 +299,8 @@ function uploadWhenReady(win, file) {
       if (!pressed)
         await new Promise(resolve => setTimeout(resolve, 700));
     }
+    if (pressed)
+      attempts++; // a page that stayed at its logo was no attempt
     await new Promise(resolve => setTimeout(resolve, 4000));
     if (!done && !win.isDestroyed() && load === thisLoad && !failed)
       showHint(wc, `Bấm Upload (Tải lên): ${path.basename(file)} sẽ tự được chọn.`);
@@ -219,6 +324,7 @@ function uploadWhenReady(win, file) {
     child.webContents.on('did-finish-load', check);
     child.webContents.on('page-title-updated', check);
   });
+  return () => done;
 }
 
 function open({ key, files }) {
@@ -251,5 +357,11 @@ if (!app.requestSingleInstanceLock(request)) {
 } else {
   app.on('second-instance', (_event, _argv, _cwd, other) => open(other));
   app.on('window-all-closed', () => app.quit());
-  app.whenReady().then(() => open(request));
+  app.whenReady().then(() => {
+    session.defaultSession.webRequest.onErrorOccurred(({ error }) => {
+      if (error === 'net::ERR_NETWORK_CHANGED')
+        networkChangedAt = Date.now();
+    });
+    open(request);
+  });
 }
