@@ -23,6 +23,7 @@ COMPONENTS=(
   sharebyhand@typhon.os
   typhon-window-controls@typhon.os
   typhon-user-theme@typhon.os
+  typhon-greeter-island@typhon.os
   blur-my-shell@aunetx
   tilingshell@ferrarodomenico.com
   ubuntu-appindicators@ubuntu.com

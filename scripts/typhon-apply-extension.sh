@@ -6,7 +6,7 @@ set -euo pipefail
 REPO="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 D=/usr/share/gnome-shell/typhon
 BK=/var/backups/typhon-extensions-$(date +%Y%m%d-%H%M%S); mkdir -p "$BK"
-for e in sharebyhand@typhon.os typhon-window-controls@typhon.os typhon-user-theme@typhon.os blur-my-shell@aunetx; do
+for e in sharebyhand@typhon.os typhon-window-controls@typhon.os typhon-user-theme@typhon.os typhon-greeter-island@typhon.os blur-my-shell@aunetx; do
     [[ -d $D/$e ]] && cp -a "$D/$e" "$BK/"
     rm -rf "$D/$e"; cp -a "$REPO/core/desktop/extensions/$e" "$D/$e"; chown -R root:root "$D/$e"
     if [[ -d $D/$e/schemas ]]; then glib-compile-schemas "$D/$e/schemas"; fi

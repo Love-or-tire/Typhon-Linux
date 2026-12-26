@@ -1,0 +1,8 @@
+{
+  "uuid": "typhon-greeter-island@typhon.os",
+  "name": "Dynamic Island on the login screen",
+  "description": "The time in a Dynamic Island at the top of GDM's login screen.",
+  "shell-version": ["50", "51"],
+  "session-modes": ["gdm"],
+  "url": "https://github.com/Love-or-tire/Typhon-Linux"
+}

@@ -1,0 +1,29 @@
+#!/bin/bash
+# Whether the password on stdin opens the login keyring of user $1: tried on a copy, with a keyring service and a bus
+# of its own, so the real one is not touched. Runs as root.  0 = opens, 1 = does not, 2 = there is no login keyring.
+set -euo pipefail
+U=$1
+K=$(getent passwd "$U" | cut -d: -f6)/.local/share/keyrings/login.keyring
+[[ -f $K ]] || exit 2
+umask 077
+T=$(mktemp -d /run/typhon-keyring-check.XXXXXX)
+trap 'rm -rf "$T"' EXIT
+mkdir -p "$T/run" "$T/data/keyrings"
+cp "$K" "$T/data/keyrings/login.keyring"
+echo -n login > "$T/data/keyrings/default"
+chown -R "$U:" "$T"
+run=(env -i "HOME=$T" "XDG_RUNTIME_DIR=$T/run" "XDG_DATA_HOME=$T/data" PATH=/usr/bin:/bin
+    timeout 20 dbus-run-session -- sh -c '
+    exec 3<&0
+    gnome-keyring-daemon --foreground --unlock --components=secrets <&3 >/dev/null 2>&1 &
+    P=$!; exec 3<&-; R=1
+    for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+        sleep 0.2
+        case $(gdbus call --session --timeout 2 --dest org.freedesktop.secrets \
+            --object-path /org/freedesktop/secrets/collection/login \
+            --method org.freedesktop.DBus.Properties.Get org.freedesktop.Secret.Collection Locked 2>/dev/null) in
+        *false*) R=0; break;;
+        esac
+    done
+    kill $P; wait $P 2>/dev/null; exit $R')
+if [[ $EUID -eq 0 ]]; then runuser -u "$U" -- "${run[@]}"; else "${run[@]}"; fi

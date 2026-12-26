@@ -182,26 +182,13 @@ phase_5_performance_and_boot_optimization() {
 
 phase_6_safe_pam_fingerprint_check() {
   log "=== [Phase 1.5] Kiểm tra an toàn mô-đun PAM vân tay & TPM Keyring ==="
-  # Chỉ kích hoạt pam_typhon_keyring.so trong gdm-fingerprint khi cả module .so lẫn helper keyring-unseal tồn tại và hợp lệ
-  if [ -f "/usr/lib/x86_64-linux-gnu/security/pam_typhon_keyring.so" ] && \
-     [ -x "/usr/libexec/typhon/keyring-unseal" ] && \
-     [ -f "/etc/pam.d/gdm-fingerprint" ]; then
-    if ! grep -q "pam_typhon_keyring.so" /etc/pam.d/gdm-fingerprint; then
-      backup_path "/etc/pam.d/gdm-fingerprint"
-      if [ "$DRY_RUN" -eq 1 ]; then
-        log "DRY-RUN: chèn 'auth optional pam_typhon_keyring.so' ngay sau pam_fprintd.so trong /etc/pam.d/gdm-fingerprint"
-      else
-        python3 - <<'PY'
-p = "/etc/pam.d/gdm-fingerprint"
-s = open(p, encoding="utf-8").read()
-target = "auth\trequired\tpam_fprintd.so max-tries=5\n"
-if target in s and "pam_typhon_keyring.so" not in s:
-    s = s.replace(target, target + "auth\toptional\tpam_typhon_keyring.so\n", 1)
-    open(p, "w", encoding="utf-8").write(s)
-PY
-        log "Đã gắn an toàn pam_typhon_keyring.so (optional) vào /etc/pam.d/gdm-fingerprint"
-      fi
-    fi
+  # Quét vân tay xong thì keyring tự mở (khóa do TPM giữ); tự sao lưu /etc/pam.d, mật khẩu vẫn dùng được như cũ.
+  local installer
+  installer="$(dirname "$(readlink -f "$0")")/typhon-keyring-install.sh"
+  if [ "$DRY_RUN" -eq 1 ]; then
+    log "DRY-RUN: $installer --pam"
+  else
+    bash "$installer" --pam || log "Bỏ qua keyring vân tay (không cài được)"
   fi
 }
 

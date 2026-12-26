@@ -1,0 +1,54 @@
+#!/bin/bash
+# Lets the fingerprint open the login keyring: its password is typed once, at a hidden prompt, checked, and kept
+# sealed by the TPM. Run it again after changing the login password or the Secure Boot setting.
+#   sudo typhon-keyring-seal            type the password
+#   sudo typhon-keyring-seal --check    only say whether what is kept still opens the keyring
+#   sudo typhon-keyring-seal --forget   remove what is kept
+set -euo pipefail
+export TPM2TOOLS_TCTI=device:/dev/tpmrm0
+[[ $EUID -eq 0 ]] || { echo "chạy bằng sudo" >&2; exit 1; }
+U=${SUDO_USER:-}
+[[ -n $U && $U != root ]] || { echo "chạy bằng sudo từ tài khoản của bạn" >&2; exit 1; }
+LIB=/usr/libexec/typhon
+D=/var/lib/typhon/keyring/$(id -u "$U")
+
+kept_opens() { # not in a variable: straight from the TPM to the check
+    [[ -f $D/sealed.pub && -f $D/sealed.priv ]] || return 1
+    "$LIB/keyring-unseal" --force "$U" | "$LIB/keyring-opens" "$U"
+}
+
+case ${1:-} in
+--check) if kept_opens; then echo "OK: vân tay mở được keyring"; exit 0; else echo "CHƯA: khóa đang giữ không mở được keyring"; exit 1; fi;;
+--forget) rm -f "$D/sealed.pub" "$D/sealed.priv"; echo "đã xóa khóa đang giữ"; exit 0;;
+'') ;;
+*) echo "dùng: typhon-keyring-seal [--check|--forget]" >&2; exit 2;;
+esac
+[[ -c /dev/tpmrm0 ]] || { echo "máy không có TPM" >&2; exit 1; }
+
+for _ in 1 2 3; do
+    IFS= read -rsp "Mật khẩu đăng nhập của $U (không hiện khi gõ): " PW </dev/tty; echo
+    if [[ -n $PW ]]; then
+        rc=0; printf %s "$PW" | "$LIB/keyring-opens" "$U" || rc=$?
+        [[ $rc -ne 1 ]] && break
+    fi
+    PW=; echo "Mật khẩu này không mở được keyring."
+done
+[[ -n $PW ]] || exit 1
+
+umask 077
+mkdir -p "$D" /run/typhon-keyring
+W=$(mktemp -d /run/typhon-keyring/seal.XXXXXX)
+trap 'tpm2_flushcontext "$W/sess.ctx" >/dev/null 2>&1 || true; rm -rf "$W"' EXIT
+tpm2_createprimary -C o -c "$W/prim.ctx" >/dev/null
+tpm2_startauthsession -S "$W/sess.ctx" >/dev/null
+tpm2_policypcr -S "$W/sess.ctx" -l sha256:7 -L "$W/policy.dat" >/dev/null
+printf %s "$PW" | tpm2_create -C "$W/prim.ctx" -L "$W/policy.dat" -i - -u "$W/sealed.pub" -r "$W/sealed.priv" >/dev/null
+PW=
+install -m 600 "$W/sealed.pub" "$W/sealed.priv" "$D/"
+if kept_opens; then
+    echo "OK: từ giờ quét vân tay là keyring tự mở"
+else
+    rm -f "$D/sealed.pub" "$D/sealed.priv"
+    echo "KHÔNG ĐƯỢC: TPM không trả lại đúng khóa, đã xóa" >&2
+    exit 1
+fi

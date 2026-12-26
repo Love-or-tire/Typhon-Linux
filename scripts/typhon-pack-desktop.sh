@@ -10,7 +10,7 @@ mkdir -p "$OUT"
 echo "unpacking $OLD"; tar --zstd -xf "$OLD" -C "$T" --no-same-owner
 
 X=$T/usr/share/gnome-shell/extensions
-for e in sharebyhand@typhon.os typhon-window-controls@typhon.os typhon-user-theme@typhon.os typhon-system-monitor@typhon.os; do
+for e in sharebyhand@typhon.os typhon-window-controls@typhon.os typhon-user-theme@typhon.os typhon-greeter-island@typhon.os typhon-system-monitor@typhon.os; do
     if [[ -d "$REPO/core/desktop/extensions/$e" ]]; then
         rm -rf "$X/$e"; cp -a "$REPO/core/desktop/extensions/$e" "$X/$e"
     fi

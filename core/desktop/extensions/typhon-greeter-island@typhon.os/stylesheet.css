@@ -1,0 +1,16 @@
+/* The look of the desktop's closed island (sharebyhand@typhon.os/stylesheet.css, .isle-compact-in-bar). */
+#panel .typhon-greeter-slot, #panel .typhon-greeter-slot:hover { padding: 0; background: none; box-shadow: none; border: none; }
+#typhonGreeterIsland {
+  height: 28px;
+  min-width: 112px;
+  padding: 0 16px;
+  border-radius: 14px;
+  background-color: #000000;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.10);
+  color: #ffffff;
+  font-family: "Inter Variable", "Inter", sans-serif;
+  font-feature-settings: "tnum";
+}
+.typhon-greeter-row { spacing: 6px; }
+.typhon-greeter-time { font-size: 15px; font-weight: 600; letter-spacing: -0.1px; color: #ffffff; }
+.typhon-greeter-date { font-size: 15px; font-weight: 500; letter-spacing: -0.1px; color: rgba(255, 255, 255, 0.7); }

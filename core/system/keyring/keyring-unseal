@@ -1,0 +1,27 @@
+#!/bin/sh
+# Prints the login keyring password of user $1, unsealed by the TPM (bound to PCR 7, the Secure Boot state).
+# Runs as root from pam_typhon_keyring.so. --force: also when the user is logged in already.
+set -eu
+export TPM2TOOLS_TCTI=device:/dev/tpmrm0
+FORCE=
+[ "$1" = --force ] && { FORCE=1; shift; }
+U=$(id -u -- "$1")
+D=/var/lib/typhon/keyring/$U
+[ -f "$D/sealed.pub" ] && [ -f "$D/sealed.priv" ] || exit 1
+
+# The lock screen: the keyring is open since the login, so there is nothing to wait for.
+if [ -z "$FORCE" ]; then
+    S=$(sed -n 's/^DISPLAY=//p' "/run/systemd/users/$U" 2>/dev/null || true)
+    if [ -n "$S" ] && grep -qE '^TYPE=(wayland|x11|mir)$' "/run/systemd/sessions/$S" 2>/dev/null; then exit 1; fi
+fi
+
+umask 077
+R=/run/typhon-keyring
+mkdir -p "$R"
+W=$(mktemp -d "$R/unseal.XXXXXX")
+trap 'tpm2_flushcontext "$W/sess.ctx" >/dev/null 2>&1; rm -rf "$W"' EXIT
+tpm2_createprimary -C o -c "$W/prim.ctx" >/dev/null 2>&1
+tpm2_load -C "$W/prim.ctx" -u "$D/sealed.pub" -r "$D/sealed.priv" -c "$W/obj.ctx" >/dev/null 2>&1
+tpm2_startauthsession --policy-session -S "$W/sess.ctx" >/dev/null 2>&1
+tpm2_policypcr -S "$W/sess.ctx" -l sha256:7 >/dev/null 2>&1
+tpm2_unseal -c "$W/obj.ctx" -p "session:$W/sess.ctx"
