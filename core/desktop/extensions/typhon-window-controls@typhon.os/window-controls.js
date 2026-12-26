@@ -269,7 +269,8 @@ const ACCENT_PRESSED = '#0064D2';
 // underneath our 12px pixel-accurate macOS traffic lights.
 const CUSTOM_TITLEBAR_MASKS = {
     // Live pixels, as in Chrome: the app darkens its title bar behind a picture, and a colour stands out there.
-    'com.anthropic.claude': {live: [{x: 6, y: 5, w: 102, h: 32, from: [112, 5, 4, 32]}], viewer: true},
+    // It draws its buttons on a box of 113 x 44 with a colour that does not follow: all of that is covered, from beside it.
+    'com.anthropic.claude': {live: [{x: 0, y: 0, w: 114, h: 44, from: [117, 0, 4, 44]}], viewer: true},
     // Chrome: no coloured mask, see CHROME_BUTTONS.
     'antigravity': {x: 0, y: 0, w: 113, h: 30, bg: '#19191c', radiusTL: 16},
     // Zoom's home window: its logo is where the dots go, its own buttons are on the right. Not its meetings.
@@ -2364,7 +2365,7 @@ export class MacOSWindowControls {
         const again = GLib.get_monotonic_time() - (entry.viewerClosedAt ?? -Infinity) < 3 * GLib.USEC_PER_SEC;
         if (entry.maskSpec?.viewer && !again) {
             const f = w.get_frame_rect();
-            const c = await this._pickColor(f.x + 114, f.y + 3).catch(() => null);
+            const c = await this._pickColor(f.x + 118, f.y + 3).catch(() => null);
             if (!this._entries.has(w))
                 return;
             if (c && Math.max(c.red, c.green, c.blue) <= 10) {
