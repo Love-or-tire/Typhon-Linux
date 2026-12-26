@@ -342,6 +342,11 @@ fn socket_path() -> PathBuf {
     run.join("typhon-hello/browser.sock")
 }
 
+/// Whether another service answers on the socket. A second one would take it away and leave Chrome with neither.
+pub fn is_served() -> bool {
+    UnixStream::connect(socket_path()).is_ok()
+}
+
 /// Serves the extension in the background. Without it the virtual security key still works.
 pub fn listen(browser: Arc<Browser>) -> io::Result<()> {
     let path = socket_path();

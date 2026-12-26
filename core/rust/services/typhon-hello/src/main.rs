@@ -585,6 +585,15 @@ fn main() {
         std::process::exit(0); // the reader of stdin may still be waiting
     }
 
+    if let Some(unknown) = args.first() {
+        log(&format!("unknown argument {unknown} (known: --selftest, --browser)"));
+        std::process::exit(2);
+    }
+    if browser::is_served() {
+        log("already running");
+        std::process::exit(1);
+    }
+
     let store = match Store::open_with(data_dir(), |dir| seal::load_master(dir, &seal::SystemdCreds)) {
         Ok(s) => Arc::new(s),
         Err(e) => {
