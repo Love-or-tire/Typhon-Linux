@@ -8,7 +8,7 @@
 // - Inactive/unfocused window: solid macOS grey (#DDDDDD light, #4D4D52 dark), no coloured edge.
 // - Pressed feedback: ~20% darker fill (#CC4C46, #CB9625, #20A033) and darker glyph.
 // - Glyphs 1px, ink #4C0102 / #5A3A00 / #0B4D0D; green = two solid opposite triangles,
-//   Option/Alt held while hovering = "+" and Alt-click zooms (maximize / restore).
+//   Option/Alt held while hovering = "+"; an Alt-click toggles fullscreen with no menu.
 // - State-aware group hover symbols:
 //   * Windowed mode: hovering any button shows ALL 3 symbols simultaneously (× on red, − on yellow, outward diagonal arrows on green).
 //   * Fullscreen mode: yellow button is disabled/grayed-out (#4D4D52, unclickable, shows NO symbol);
@@ -82,6 +82,10 @@ const FS_HIDE_MS = 350;
 const FS_PLATE_H = 28;        // height of the title bar that slides down over a fullscreen app
 const FS_REST_MS = 120;       // how long the pointer rests at the top edge to bring it
 const GLIDE_MS = 250;         // a window on its way to its tile
+const USER_ASKED_MS = 600;    // maximized this soon after the mouse was used on its title bar, it was not the app itself
+const TITLE_BAR_H = 60;
+const REMAX_TRIES = 4;        // an app that maximizes itself again this often in REMAX_MS gets its own fullscreen
+const REMAX_MS = 5000;
 const COVER_TRIES = 4;        // put back this often in a row when something moves a window off the display it covers
 const TILE_GAP = 8;           // macOS: margins around tiled windows
 const REVEAL_STRIP_PX = 3;    // top-edge hover detection strip height in fullscreen
@@ -316,6 +320,9 @@ const callMaxFn = (w, name) => {
         w[name](Meta.MaximizeFlags.BOTH);
     }
 };
+/** A window of this size looks like one whose fullscreen failed, so it is no size to go back to. */
+const nearlyFills = (frame, area) => frame.width >= area.width * 0.95 && frame.height >= area.height * 0.95;
+
 /** allows_resize() alone says no for a window that is maximized or fullscreen right now. */
 const canResize = w => Boolean(w.fullscreen) || isPartlyMaximized(w) || w.allows_resize?.() !== false;
 const wmClassOf = w => (w.get_wm_class?.() || '').toLowerCase();
@@ -447,7 +454,7 @@ const drawGlyph = (cr, state) => {
         cr.lineTo(9, 6);
         cr.stroke();
     } else if (state.kind === 'maximize' && state.plus) {
-        // Option/Alt held: "+" = zoom (maximize / restore), like Option-click on macOS
+        // Option/Alt held: "+", like Option-click on macOS
         cr.moveTo(6, 3);
         cr.lineTo(6, 9);
         cr.moveTo(3, 6);
@@ -628,7 +635,7 @@ const popoverReleaseAt = (pop, sx, sy, src) => {
 };
 
 class TilePopover {
-    constructor({anchor, hit, w, openedBy, full, displays, canRestore, onPick, onPoint, onAnchorClick, onClosed}) {
+    constructor({anchor, hit, w, openedBy, full, displays, onPick, onPoint, onAnchorClick, onClosed}) {
         this._anchor = anchor;
         this._hit = hit;
         this._openedBy = openedBy;
@@ -753,21 +760,22 @@ class TilePopover {
                     (n ? this._altLines : this._plainLines).push(line);
             }
         }
-        if (!full) {
-            this._panel.add_child(new St.Widget({
-                height: 1,
-                x_expand: true,
-                style: `background-color: rgba(${fg}, ${dark ? 0.14 : 0.10}); margin: 3px 4px;`,
-            }));
-        }
-        this._panel.add_child(makeRow('fullscreen', full ? 'Thoát toàn màn hình' : 'Toàn màn hình'));
-        if (canRestore)
-            this._panel.add_child(makeRow('restore', 'Về kích thước trước'));
+        const line = new St.Widget({
+            height: 1,
+            x_expand: true,
+            style: `background-color: rgba(${fg}, ${dark ? 0.14 : 0.10}); margin: 3px 4px;`,
+        });
+        if (full)
+            this._panel.add_child(makeRow('fullscreen', 'Thoát toàn màn hình'));
+        else
+            this._panel.add_child(line);
         for (const {index, name} of displays)
             this._panel.add_child(makeRow(`display-${index}`, `Chuyển sang ${name}`));
         // With Option/Alt held, as on macOS.
-        this._altRows = full ? [] : [makeRow('zoom', 'Thu phóng'), makeRow('center', 'Căn giữa')];
+        this._altRows = full ? [] : [makeRow('center', 'Căn giữa')];
         this._altRows.forEach(row => this._panel.add_child(row));
+        if (!full && !displays.length)
+            this._altRows.push(line); // nothing below it otherwise
         this._syncAlt(altHeld());
 
         // Every press / release: capture phase on the catcher + hit-test (see installPopoverInput).
@@ -1541,7 +1549,7 @@ export class MacOSWindowControls {
             canTile: w => this._canTile(w),
             rectFor: (w, layout, monitor) => {
                 const {x, y, width, height} = this._workArea(w, monitor);
-                return layout === 'fill' ? {x, y, width, height}
+                return layout === 'fill' ? global.display.get_monitor_geometry(monitor)
                     : this._tileRect({x, y, width, height}, TILE_REGIONS.get(layout)[0]);
             },
             tile: (w, layout, monitor) => this._tile(w, layout, monitor),
@@ -1628,8 +1636,6 @@ export class MacOSWindowControls {
                 this._spaces.leave(w);
                 const {x, y, width, height} = this._reachable(w, before.frame);
                 w.move_resize_frame(true, x, y, width, height);
-                if (before.maximized)
-                    callMaxFn(w, 'maximize');
             }
             this._untrack(w);
         }
@@ -1725,6 +1731,7 @@ export class MacOSWindowControls {
         }
         this._spaces?.restore(w);
         this._syncEntry(entry);
+        this._onMaximized(entry);
     }
 
     _maskSpec(w) {
@@ -2115,7 +2122,7 @@ export class MacOSWindowControls {
             tiled: false,
             alt: false,         // Option/Alt currently held while the group is hovered
             altPollId: 0,
-            altClick: false,    // green pressed with Alt: release = zoom (maximize toggle)
+            altClick: false,    // green pressed with Alt: release = fullscreen, no menu
         };
 
         // Pressed on a dot and let go elsewhere: the release still comes here.
@@ -2186,12 +2193,16 @@ export class MacOSWindowControls {
             w.connect('size-changed', () => {
                 this._noteFloating(entry);
                 this._keepCovering(entry);
+                if (!this._covers?.has(w))
+                    this._onMaximized(entry); // maximized before it had a size
                 this._syncAll();
             }),
             w.connect('notify::fullscreen', () => {
                 entry.fsShown = false;
                 entry.menu?.close('fullscreen-changed');
                 this._keepCovering(entry);
+                if (!entry.ownBefore)
+                    this._onMaximized(entry);
                 this._syncEntry(entry);
                 const before = entry.ownBefore;
                 if (before && !w.fullscreen) {
@@ -2210,7 +2221,7 @@ export class MacOSWindowControls {
                 // Tiled to a half by the keyboard: that ends fullscreen. A whole maximize is for _onMaximized().
                 this._later(0, () => {
                     if (this._covers?.has(w) && isPartlyMaximized(w) && !isMaximized(w)) {
-                        entry.floating = this._covers.get(w).frame ?? entry.floating;
+                        entry.floating = this._formerOfCovering(entry);
                         this._covers.remove(w);
                         this._syncAll();
                     }
@@ -2268,7 +2279,7 @@ export class MacOSWindowControls {
             this._cancelHoverHold(entry);
             this._cancelPressHold(entry);
             entry.hoverArmed = false; // clicked: no menu until the pointer comes again
-            // Option/Alt-click: zoom (maximize / restore) on release, no popover.
+            // Option/Alt-click: fullscreen on release, no popover.
             entry.altClick = altHeld();
             if (entry.altClick) {
                 this._refreshVisuals(entry);
@@ -2297,7 +2308,7 @@ export class MacOSWindowControls {
             if (entry.altClick) {
                 entry.altClick = false;
                 if (wasPressed && inside)
-                    this._toggleMaximize(w);
+                    this._toggleFullscreen(w);
             } else if (entry.pressHoldId) {
                 this._cancelPressHold(entry);
                 if (entry.menu)
@@ -2852,7 +2863,7 @@ export class MacOSWindowControls {
     _cover(entry, before = null) {
         const {w} = entry;
         const maximized = isPartlyMaximized(w);
-        before ??= {frame: maximized ? entry.floating ?? null : w.get_frame_rect(), maximized, tiled: Boolean(entry.tiled)};
+        before ??= {frame: maximized ? entry.floating ?? null : w.get_frame_rect(), tiled: Boolean(entry.tiled)};
         entry.uncovered = null;
         entry.ownBefore = null;
         const request = entry.request = (entry.request ?? 0) + 1;
@@ -2863,7 +2874,7 @@ export class MacOSWindowControls {
         const apply = () => {
             if (!this._covers?.has(w) || !this._entries.has(w) || w.fullscreen)
                 return;
-            const m = global.display.get_monitor_geometry(w.get_monitor());
+            const m = this._staysCovering(w) ? global.display.get_monitor_geometry(w.get_monitor()) : this._workArea(w);
             // as if by hand: only then may it lie under the place of the top bar
             w.move_resize_frame(true, m.x, m.y, m.width, m.height);
         };
@@ -2876,15 +2887,23 @@ export class MacOSWindowControls {
             if (this._entries.get(w) === entry && this._coversNow(w) && !entry.grabbed && entry.request === request)
                 this._spaces.enter(w);
         });
-        // One that cannot take that size (a largest size, whole lines of text) goes fullscreen its own way.
+        this._checkCovering(entry);
+    }
+
+    /** One that cannot take that size (a largest size, whole lines of text) goes fullscreen its own way. */
+    _checkCovering(entry) {
+        const {w, request} = entry;
         this._later(1200, () => {
-            if (this._entries.get(w) !== entry || !this._coversNow(w) || w.fullscreen ||
-                entry.grabbed || entry.request !== request || this._isCovering(w))
-                return;
-            entry.ownBefore = this._covers.get(w);
-            this._covers.remove(w);
-            w.make_fullscreen();
+            if (this._entries.get(w) === entry && this._coversNow(w) && !w.fullscreen && !entry.grabbed &&
+                entry.request === request && !this._isCovering(w))
+                this._ownFullscreen(entry);
         });
+    }
+
+    _ownFullscreen(entry) {
+        entry.ownBefore = this._covers.get(entry.w);
+        this._covers.remove(entry.w);
+        entry.w.make_fullscreen();
     }
 
     /** For a window maximized since it opened: no former size is known, so a common one. */
@@ -2898,13 +2917,13 @@ export class MacOSWindowControls {
     /** The frame a window that covers its display had as an ordinary, untiled one. */
     _formerOfCovering(entry) {
         const before = this._covers.get(entry.w);
-        return (before.tiled ? null : before.frame) ?? entry.floating ?? this._commonFrame(this._workArea(entry.w));
+        return this._reachable(entry.w, (before.tiled ? null : before.frame) ?? entry.floating);
     }
 
     /** The place `frame`, or one within reach if the display it was on is gone. */
     _reachable(w, frame) {
         const wa = this._workArea(w);
-        if (!frame)
+        if (!frame || nearlyFills(frame, wa))
             return this._commonFrame(wa);
         const cx = frame.x + frame.width / 2;
         const cy = frame.y + frame.height / 2;
@@ -2932,6 +2951,8 @@ export class MacOSWindowControls {
         const {w} = entry;
         const {x, y, width, height} = this._reachable(w, before.frame);
         entry.tiled = before.tiled;
+        if (isPartlyMaximized(w))
+            callMaxFn(w, 'unmaximize');
         const request = entry.request = (entry.request ?? 0) + 1;
         const apply = () => w.move_resize_frame(true, x, y, width, height);
         // The size from before the app's own fullscreen can come after this one.
@@ -2941,16 +2962,7 @@ export class MacOSWindowControls {
                     apply();
             });
         }
-        if (before.maximized) {
-            // Its own size first, for the next time it leaves maximized.
-            apply();
-            this._later(own ? 300 : 160, () => {
-                if (this._entries.get(w) === entry && entry.request === request && !this._isFull(w))
-                    callMaxFn(w, 'maximize');
-            });
-        } else {
-            this._glide(entry, apply);
-        }
+        this._glide(entry, apply);
         this._syncAll();
     }
 
@@ -2960,10 +2972,9 @@ export class MacOSWindowControls {
         return Boolean(this._covers?.has(w)) && this._covers.on(w.get_monitor()) === w;
     }
 
-    /** In its own space it keeps the size while the user is on another one, or it would change on the way back in. */
+    /** On another workspace it keeps the size too, or it would change on the way back in. */
     _staysCovering(w) {
-        return this._coversNow(w) || (Boolean(this._covers?.has(w)) && Boolean(this._spaces?.get(w)) &&
-            !w.minimized && !w.get_workspace()?.active);
+        return Boolean(this._covers?.has(w)) && !w.minimized && this._covers.isOnTop(w);
     }
 
     /** Something (another work area, another display, out of a video) moved a window that covers its display. */
@@ -2986,17 +2997,47 @@ export class MacOSWindowControls {
         });
     }
 
-    /** Maximized from fullscreen (a double click on its title bar): it goes back to the place it had instead. */
+    /** Maximized, a window would stop below the top bar. There is no such state here: it covers its display, however it
+     * was asked for (opened that way, a double click on its title bar, the app itself). From there it goes back. */
     _onMaximized(entry) {
         const {w} = entry;
-        if (!this._covers?.has(w) || !isMaximized(w))
+        if (!isMaximized(w))
             return;
         this._later(0, () => {
-            if (this._entries.get(w) !== entry || !this._covers?.has(w) || !isPartlyMaximized(w))
+            if (this._entries.get(w) !== entry || !this._covers || !isMaximized(w) || w.fullscreen || entry.grabbed)
                 return;
+            if (!this._covers.has(w)) {
+                // always on top or a dialog, the top bar would lie over it
+                if (this._canTile(w) && this._covers.canCover(w)) {
+                    entry.tiled = false;
+                    this._cover(entry);
+                }
+                return;
+            }
+            const now = GLib.get_monotonic_time();
+            const byUser = this._onTitleBar(w);
+            if (!byUser) {
+                entry.remaxed = (entry.remaxed ?? []).filter(at => now - at < REMAX_MS * 1000);
+                entry.remaxed.push(now);
+                if (entry.remaxed.length > REMAX_TRIES) {
+                    this._ownFullscreen(entry);
+                    return;
+                }
+            }
             callMaxFn(w, 'unmaximize');
-            this._uncover(entry);
+            if (byUser)
+                this._uncover(entry);
+            else
+                this._later(200, () => this._keepCovering(entry));
         });
+    }
+
+    /** Whether the user is at the title bar of `w` right now. Clicks on a window never reach the shell's stage. */
+    _onTitleBar(w) {
+        const [px, py] = global.get_pointer();
+        const {x, y, width} = w.get_frame_rect();
+        return px >= x && px < x + width && py >= y && py < y + TITLE_BAR_H * uiScale() &&
+            global.backend.get_core_idle_monitor().get_idletime() < USER_ASKED_MS;
     }
 
     /** Which displays are covered now. */
@@ -3005,6 +3046,14 @@ export class MacOSWindowControls {
             return;
         this._covers.sync();
         for (const [w, entry] of this._entries) {
+            // It was sized for below the top bar while another window was over it.
+            const covering = this._staysCovering(w);
+            if (covering && !entry.covering) {
+                entry.coverTries = 0;
+                this._keepCovering(entry);
+                this._checkCovering(entry);
+            }
+            entry.covering = covering;
             if (!this._covers.has(w) && !w.fullscreen && !entry.grabbed && !entry.ownBefore)
                 this._spaces.leave(w);
         }
@@ -3054,34 +3103,6 @@ export class MacOSWindowControls {
                 if (c && alive(entry.backdrop))
                     entry.backdrop.get_child_at_index(i).set_style(`background-color: rgb(${c.red}, ${c.green}, ${c.blue});`);
             }
-        });
-    }
-
-    /** Option/Alt-click on green (macOS "Zoom"): maximize <-> restore; in fullscreen just leave it. */
-    _toggleMaximize(w) {
-        if (this._isFull(w)) {
-            this._toggleFullscreen(w);
-            return;
-        }
-        const target = !isMaximized(w);
-        try {
-            if (target) {
-                if (w.can_maximize?.() === false) {
-                    this._logAction('zoom', false, 'err=cannot-maximize');
-                    return;
-                }
-                callMaxFn(w, 'maximize');
-            } else {
-                callMaxFn(w, 'unmaximize');
-            }
-        } catch (e) {
-            this._logAction('zoom', false, `err=${e.message}`);
-            return;
-        }
-        this._later(400, () => {
-            if (!this._entries.has(w))
-                return;
-            this._logAction('zoom', isMaximized(w) === target, `maximized=${isMaximized(w)}`);
         });
     }
 
@@ -3143,7 +3164,7 @@ export class MacOSWindowControls {
             return;
         const f = w.get_frame_rect();
         const wa = this._workArea(w);
-        if (f.width > 0 && f.height > 0 && !(f.width >= wa.width && f.height >= wa.height))
+        if (f.width > 0 && f.height > 0 && !nearlyFills(f, wa))
             entry.floating = f;
     }
 
@@ -3166,11 +3187,17 @@ export class MacOSWindowControls {
             const wa = this._workArea(w, monitor);
             const covered = this._covers.get(w);
             const before = covered ?? entry?.ownBefore;
+            if (id === 'fill' && covered && w.get_monitor() === monitor) {
+                entry.coverTries = 0;
+                this._keepCovering(entry);
+                w.activate(now);
+                return;
+            }
             if (before) {
                 // Arranged straight from fullscreen: "former size" is the one before that.
                 entry.ownBefore = null;
                 if (!before.tiled && before.frame)
-                    entry.floating = before.frame;
+                    entry.floating = this._reachable(w, before.frame);
             }
             this._covers.remove(w);
             // back on its desktop first: a layout for several windows takes the others from there
@@ -3209,17 +3236,10 @@ export class MacOSWindowControls {
                     w.unmake_fullscreen();
                 if (w.get_monitor() !== monitor)
                     w.move_to_monitor(monitor);
-                if (covered?.frame) {
-                    // Dragged up out of fullscreen: its own size first, for when it leaves maximized.
-                    const {x, y, width, height} = covered.frame;
-                    w.move_resize_frame(true, x, y, width, height);
-                    this._later(160, () => this._entries.has(w) && !this._isFull(w) && callMaxFn(w, 'maximize'));
-                } else if (w.can_maximize?.() !== false) {
-                    callMaxFn(w, 'maximize');
-                    this._verifyTile(w, id, () => wa, () => isMaximized(w));
-                } else {
-                    this._applyFrame(w, id, () => this._workArea(w, monitor), false);
-                }
+                // from a tile or dragged up out of fullscreen: the size it had before that
+                const frame = (covered?.tiled ? null : covered?.frame) ?? entry.floating ?? w.get_frame_rect();
+                entry.tiled = false;
+                this._cover(entry, {frame, tiled: false});
                 w.activate(now);
                 return;
             }
@@ -3306,7 +3326,7 @@ export class MacOSWindowControls {
             w.move_frame(true, Math.max(wa.x, Math.min(x, wa.x + wa.width - f.width)),
                 Math.max(wa.y, Math.min(y, wa.y + wa.height - f.height)));
         });
-        this._verifyTile(w, layout, target, null, resizable ? '' : 'not-resizable(move-only)');
+        this._verifyTile(w, layout, target, resizable ? '' : 'not-resizable(move-only)');
     }
 
     /** `apply` gives the window another place and size: let it glide there, as GNOME Shell does for maximizing. */
@@ -3384,7 +3404,7 @@ export class MacOSWindowControls {
         start();
     }
 
-    _verifyTile(w, layout, target, check = null, note = '') {
+    _verifyTile(w, layout, target, note = '') {
         this._later(450, () => {
             if (!this._entries.has(w)) {
                 this._logAction(layout, false, 'err=window-gone-before-verify');
@@ -3392,11 +3412,9 @@ export class MacOSWindowControls {
             }
             const f = w.get_frame_rect();
             const rect = target();
-            const ok = check
-                ? check()
-                : Math.abs(f.x - rect.x) <= 4 && Math.abs(f.y - rect.y) <= 4 &&
-                  Math.abs(f.width - rect.width) <= 48 && Math.abs(f.height - rect.height) <= 48;
-            this._logAction(layout, Boolean(ok),
+            const ok = Math.abs(f.x - rect.x) <= 4 && Math.abs(f.y - rect.y) <= 4 &&
+                Math.abs(f.width - rect.width) <= 48 && Math.abs(f.height - rect.height) <= 48;
+            this._logAction(layout, ok,
                 `want=${rect.x},${rect.y} ${rect.width}x${rect.height} got=${f.x},${f.y} ${f.width}x${f.height}${note ? ` ${note}` : ''}`);
         });
     }
@@ -3432,10 +3450,9 @@ export class MacOSWindowControls {
             openedBy,
             full,
             displays: full ? [] : this._otherDisplays(w),
-            canRestore: !full && (entry.tiled || isMaximized(w)) && Boolean(entry.floating),
             // The filled thumbnail is the whole display too: under the top bar it looked like a failed fullscreen.
             onPick: id => id === 'fullscreen' || id === 'fill' ? this._toggleFullscreen(w)
-                : id === 'zoom' ? this._toggleMaximize(w) : this._tile(w, id),
+                : this._tile(w, id),
             onPoint: id => this._previewTile(w, id),
             onAnchorClick: () => this._toggleFullscreen(w),
             onClosed,

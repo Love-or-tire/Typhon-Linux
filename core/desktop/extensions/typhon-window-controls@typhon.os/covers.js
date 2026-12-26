@@ -8,7 +8,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 export class Covers {
     constructor() {
-        /** Each window that covers its display: its frame before, and whether it was maximized then. */
+        /** Each window that covers its display: its frame before, and whether it was a tile then. */
         this._windows = new Map();
         this._monitors = new Map();
         const {display} = global;
@@ -45,10 +45,14 @@ export class Covers {
         return this._monitors.get(index) ?? null;
     }
 
+    /** Dialogs and windows that are always on top never count as covering, nor as lying over one that does. */
+    canCover(w) {
+        return w.get_window_type() === Meta.WindowType.NORMAL && !w.is_above();
+    }
+
     _onTop(index, stack) {
         for (const w of stack) {
-            if (w.get_monitor() !== index || w.minimized || !w.showing_on_its_workspace() || w.is_above() ||
-                w.get_window_type() !== Meta.WindowType.NORMAL)
+            if (w.get_monitor() !== index || w.minimized || !w.showing_on_its_workspace() || !this.canCover(w))
                 continue;
             if (this._windows.has(w))
                 return w;
@@ -62,12 +66,21 @@ export class Covers {
         return null;
     }
 
+    /** Whether nothing lies over `w` on its own workspace, also while that is not the one in view. */
+    isOnTop(w) {
+        const workspace = w.get_workspace();
+        return Boolean(workspace) && this._onTop(w.get_monitor(), this._stack(workspace)) === w;
+    }
+
+    _stack(workspace) {
+        return global.display.sort_windows_by_stacking(workspace.list_windows()).reverse();
+    }
+
     /** Looks again which displays are covered, and tells the shell if that changed. */
     sync() {
         const now = new Map();
         if (this._windows.size) {
-            const workspace = global.workspace_manager.get_active_workspace();
-            const stack = global.display.sort_windows_by_stacking(workspace.list_windows()).reverse();
+            const stack = this._stack(global.workspace_manager.get_active_workspace());
             for (const {index} of Main.layoutManager.monitors) {
                 const w = this._onTop(index, stack);
                 if (w)
