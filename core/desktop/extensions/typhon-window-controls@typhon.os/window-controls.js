@@ -158,6 +158,8 @@ const PLACEMENT = {
     'clamtk': {y: 14},
     'org.gnome.logs': {y: 22},
     'zoom': {y: 18, ownBarOnly: true},
+    // Its tool bar leaves the room itself, see antigravity-titlebar.py. Centred on it.
+    'antigravity': {y: 19},
     // Typhon emoji picker (Super+.): an undecorated fixed-size popup, never gets dots.
     'os.typhon.emojipicker': {skip: true},
     'typhon-emoji-picker': {skip: true},
@@ -273,7 +275,6 @@ const CUSTOM_TITLEBAR_MASKS = {
     // It draws its buttons on a box of 113 x 44 with a colour that does not follow: all of that is covered, from beside it.
     'com.anthropic.claude': {live: [{x: 0, y: 0, w: 114, h: 44, from: [117, 0, 4, 44]}], viewer: true},
     // Chrome: no coloured mask, see CHROME_BUTTONS.
-    'antigravity': {x: 0, y: 0, w: 113, h: 30, bg: '#19191c', radiusTL: 16},
     // Zoom's home window: its logo is where the dots go, its own buttons are on the right. Not its meetings.
     'zoom': {x: 0, y: 0, w: 112, h: 49, bg: '#dfe3e8', radiusTL: 16, rx: 172, ry: 0, rw: 172, rh: 49, rbg: '#dfe3e8',
         radiusTR: 16, title: 'zoom workplace', themed: true},
