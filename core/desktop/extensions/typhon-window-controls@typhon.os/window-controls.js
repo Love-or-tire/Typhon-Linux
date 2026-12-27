@@ -183,13 +183,16 @@ const CHROME_TABSTRIP = {
     y: Math.round(CHROME_TAB_ROW_H / 2 - DOT / 2),
     yMax: Math.round(CHROME_TAB_ROW_H / 2 - DOT / 2),
 };
-// In its GTK theme Chrome's own buttons are clear (the Typhon GTK theme draws them so). A profile with a colour of its own
-// and an incognito window draw real ones, so they are covered with empty pixels of the same window, stretched over them:
-// any colour fits and follows. [x, y, w, h] is covered, `from` is the piece shown there.
-const CHROME_BUTTONS = [
-    {x: 9, y: 8, w: 75, h: 22, from: [7, 8, 1, 22]},     // the frame left of the buttons
-    {x: 82, y: 11, w: 8, h: 17, from: [82, 28, 8, 1]},   // end of the third one, where the GTK layout has the tab search
-];
+// A window with no tabs (a sign-in pop-up) has a lower title bar: the dots are centred on that one.
+const CHROME_POPUP = {x: CHROME_EDGE_X, y: 7, yMax: 7};
+// In its GTK theme Chrome's own buttons are clear (the Typhon GTK theme draws them so), and the icon of a pop-up is right
+// after them. A profile with a colour of its own draws real ones, wider: they are covered with empty pixels of the same
+// window, stretched over them: any colour fits and follows. [x, y, w, h] is covered, `from` is the piece shown there.
+const CHROME_CLEAR_BUTTONS = [{x: 9, y: 7, w: 68, h: 23, from: [7, 7, 1, 23]}];
+const CHROME_DRAWN_BUTTONS = [{x: 9, y: 7, w: 80, h: 23, from: [7, 7, 1, 23]}];
+const CHROME_LOOK_W = 72;      // the corner that tells which of these a window is, see _lookAtChrome()
+const CHROME_LOOK_H = 34;
+const CHROME_LOOK_MS = [40, 200, 800, 2500];   // it paints its first frame, or another colour, a little late
 const CHROME_TITLEBAR = {x: LEFT, y: TOP, yMax: TOP};
 const _chromeHintLogged = new Set();
 
@@ -274,7 +277,7 @@ const CUSTOM_TITLEBAR_MASKS = {
     // Live pixels, as in Chrome: the app darkens its title bar behind a picture, and a colour stands out there.
     // It draws its buttons on a box of 113 x 44 with a colour that does not follow: all of that is covered, from beside it.
     'com.anthropic.claude': {live: [{x: 0, y: 0, w: 114, h: 44, from: [117, 0, 4, 44]}], viewer: true},
-    // Chrome: no coloured mask, see CHROME_BUTTONS.
+    // Chrome: no coloured mask, see CHROME_DRAWN_BUTTONS.
     // Zoom's home window: its logo is where the dots go, its own buttons are on the right. Not its meetings.
     'zoom': {x: 0, y: 0, w: 112, h: 49, bg: '#dfe3e8', radiusTL: 16, rx: 172, ry: 0, rw: 172, rh: 49, rbg: '#dfe3e8',
         radiusTR: 16, title: 'zoom workplace', themed: true},
@@ -1866,7 +1869,7 @@ export class MacOSWindowControls {
                 `x=${CHROME_TABSTRIP.x}, tâm y=${CHROME_TAB_ROW_H / 2}. Giải pháp tốt nhất: bật ` +
                 '"Use system title bar and borders" (chrome://settings/appearance) để chấm có hàng tiêu đề riêng, không đè tab.');
         }
-        return CHROME_TABSTRIP;
+        return this._entries.get(w)?.look?.popup ? CHROME_POPUP : CHROME_TABSTRIP;
     }
 
     /** One journal line per window (real numbers for tuning PLACEMENT / masks). */
@@ -2174,6 +2177,9 @@ export class MacOSWindowControls {
             leftMask: null,
             rightMask: null,
             chromeCover: null,
+            look: null,         // Chrome: {drawn, popup}, see _lookAtChrome()
+            lookKey: '',
+            lookId: 0,
             maskSpec: null,
             pressHoldId: 0,
             hoverHoldId: 0,
@@ -2487,7 +2493,68 @@ export class MacOSWindowControls {
         bar.show();
     }
 
-    /** Covers the buttons an app draws itself with live pixels of its window, see CHROME_BUTTONS. */
+    /** Looks at a Chrome window when it is new, and after a change of focus or theme. */
+    _scheduleLook(entry, isChrome) {
+        const key = isChrome ? `${entry.w.appears_focused} ${this._dark}` : '';
+        if (key === entry.lookKey)
+            return;
+        entry.lookKey = key;
+        if (entry.lookId)
+            GLib.source_remove(entry.lookId);
+        entry.lookId = 0;
+        const next = i => {
+            entry.lookId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, CHROME_LOOK_MS[i], () => {
+                entry.lookId = 0;
+                this._lookAtChrome(entry).catch(() => {});
+                if (i + 1 < CHROME_LOOK_MS.length)
+                    next(i + 1);
+                return GLib.SOURCE_REMOVE;
+            });
+        };
+        if (isChrome)
+            next(0);
+    }
+
+    /**
+     * Nothing but its pixels tells a Chrome pop-up from a window with tabs, or whether its own buttons are drawn or clear.
+     * Read from the buffer it hands in itself, so the dots and the cover are not in the picture.
+     */
+    async _lookAtChrome(entry) {
+        const {w, actor} = entry;
+        if (!alive(actor) || !actor.mapped || w.minimized)
+            return;
+        const texture = actor.get_texture()?.get_texture()?.get_plane(0);
+        if (!texture)
+            return;
+        const frame = w.get_frame_rect(), buf = w.get_buffer_rect();
+        const scale = texture.get_width() / buf.width;
+        const stream = Gio.MemoryOutputStream.new_resizable();
+        const pixbuf = await Shell.Screenshot.composite_to_stream(texture,
+            Math.round((frame.x - buf.x) * scale), Math.round((frame.y - buf.y) * scale),
+            Math.ceil(CHROME_LOOK_W * scale), Math.ceil(CHROME_LOOK_H * scale), 1, null, 0, 0, 1, stream);
+        stream.close(null);
+        if (this._entries.get(w) !== entry || !alive(actor))
+            return;
+        const data = pixbuf.get_pixels(), row = pixbuf.get_rowstride(), n = pixbuf.get_n_channels();
+        const at = (px, py) => data.subarray(Math.floor(py * scale) * row + Math.floor(px * scale) * n).subarray(0, n);
+        const differ = (a, b) => Math.max(...[0, 1, 2].map(i => Math.abs(a[i] - b[i])));
+        const bar = at(7, 14);
+        if (n === 4 && bar[3] < 255)
+            return;     // nothing painted yet
+        let drawn = false;
+        for (let py = 11; py < 23 && !drawn; py++) {
+            for (let px = 9; px < 66 && !drawn; px++)
+                drawn = differ(at(px, py), bar) > 40;
+        }
+        // The title bar of a pop-up ends 27 px down, a row of tabs reaches beyond 34.
+        const look = {drawn, popup: differ(at(7, 31), bar) > 3};
+        if (look.drawn === entry.look?.drawn && look.popup === entry.look?.popup)
+            return;
+        entry.look = look;
+        this._syncEntry(entry);
+    }
+
+    /** Covers the buttons an app draws itself with live pixels of its window, see CHROME_DRAWN_BUTTONS. */
     _syncChromeButtons(entry, pieces, ox, oy, sf) {
         // The window's own surfaces: whatever is not one of ours.
         const ours = [entry.box, entry.plate, entry.backdrop, entry.leftMask, entry.rightMask, entry.chromeCover, entry.helloBar];
@@ -2738,7 +2805,9 @@ export class MacOSWindowControls {
         }
 
         this._syncHelloBar(entry, hello && !wmClassOf(w).startsWith('typhon-'), ox, oy, frame, sf);
-        const pieces = place === CHROME_TABSTRIP ? CHROME_BUTTONS : entry.maskSpec?.live;
+        const chrome = place === CHROME_TABSTRIP || place === CHROME_POPUP;
+        this._scheduleLook(entry, chrome && show && !full);
+        const pieces = !chrome ? entry.maskSpec?.live : entry.look?.drawn ? CHROME_DRAWN_BUTTONS : CHROME_CLEAR_BUTTONS;
         this._syncChromeButtons(entry, show && !full && pieces, ox, oy, sf);
 
         box.visible = show || leaving;
@@ -3624,6 +3693,10 @@ export class MacOSWindowControls {
         if (entry.sampleId) {
             GLib.source_remove(entry.sampleId);
             entry.sampleId = 0;
+        }
+        if (entry.lookId) {
+            GLib.source_remove(entry.lookId);
+            entry.lookId = 0;
         }
         if (entry.fsHideId) {
             GLib.source_remove(entry.fsHideId);
