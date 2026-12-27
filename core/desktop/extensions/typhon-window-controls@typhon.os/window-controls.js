@@ -40,6 +40,7 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {getPointerWatcher} from 'resource:///org/gnome/shell/ui/pointerWatcher.js';
+import {WindowPreview} from 'resource:///org/gnome/shell/ui/windowPreview.js';
 import {InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 // with this module's own query, so that a reload takes the new copy of both (see extension.js)
@@ -1626,6 +1627,7 @@ export class MacOSWindowControls {
             },
         });
         this._keepSuperFromInputMethod();
+        this._stillPreviews();
         this._grabKeys();
         log('typhon-window-controls: enabled (absolute-positioned 12px dots + real tiling popover + fullscreen slide)');
     }
@@ -1639,6 +1641,7 @@ export class MacOSWindowControls {
             try { GLib.Source.remove(id); } catch (_e) {}
         }
         this._timers.clear();
+        this._releasePreview();
         this._keyboard = null;
         this._injections?.clear();
         this._injections = null;
@@ -1694,6 +1697,49 @@ export class MacOSWindowControls {
             const superKey = [Clutter.KEY_Super_L, Clutter.KEY_Super_R].includes(event.get_key_symbol());
             return superKey || event.get_state() & Clutter.ModifierType.MOD4_MASK ? false : filter.call(this, event);
         });
+    }
+
+    /** The overview's windows stay still under the pointer, as in Mission Control. GNOME grows the one pointed at and
+     * shrinks it a moment after: one that fills the screen jumped each time the pointer went to the island and back.
+     * While the pointer is on the island, that window also keeps its name and close button. */
+    _stillPreviews() {
+        const controls = this;
+        const proto = WindowPreview.prototype;
+        this._injections.overrideMethod(proto, 'showOverlay', show => function (animate) {
+            show.call(this, animate);
+            const container = this.window_container;
+            container.remove_transition('scale-x');
+            container.remove_transition('scale-y');
+            container.set_scale(1, 1);
+        });
+        this._injections.overrideMethod(proto, 'hideOverlay', hide => function (animate) {
+            const island = findIslandController()?._island;
+            if (!animate || !this._overlayShown || !island?.hovered) {
+                hide.call(this, animate);
+                return;
+            }
+            controls._releasePreview();
+            const id = island.connect('notify::hovered', () => {
+                // Once the pointer has arrived where it went.
+                controls._later(50, () => {
+                    if (controls._keptPreview?.id !== id || island.hovered)
+                        return;
+                    controls._releasePreview();
+                    const parts = [this, this._closeButton, this._icon, this._title];
+                    if (!this._destroyed && !parts.some(part => part['has-pointer']))
+                        this.hideOverlay(true);
+                });
+            });
+            controls._keptPreview = {island, id};
+        });
+    }
+
+    /** Waits no more for the pointer to leave the island. */
+    _releasePreview() {
+        const kept = this._keptPreview;
+        this._keptPreview = null;
+        if (kept && alive(kept.island))
+            kept.island.disconnect(kept.id);
     }
 
     _grabKeys() {
