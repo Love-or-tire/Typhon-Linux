@@ -1,12 +1,12 @@
 use std::env;
 use std::fs;
-use std::io;
+use std::io::{self, Write};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const OUTPUT_PATH: &str = "/dev/shm/typhon-sysmon.json";
-const TMP_PATH: &str = "/dev/shm/.typhon-sysmon.json.tmp";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct CpuTimes {
@@ -120,6 +120,28 @@ fn read_ram_percent() -> u64 {
         .unwrap_or(0)
 }
 
+/// /dev/shm is open to everybody and this runs as root. A temporary name that can be guessed can be taken
+/// in advance: by a link (written through) or by a directory (in the way for good). So it is random.
+fn write_new(output: &Path, data: &[u8]) -> io::Result<()> {
+    let random = fs::read_to_string("/proc/sys/kernel/random/uuid")?;
+    let tmp = output.with_extension(random.trim());
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o644)
+        .open(&tmp)?;
+    let mut done = file.write_all(data).and_then(|()| fs::rename(&tmp, output));
+    if done.is_err() && fs::symlink_metadata(output).is_ok_and(|m| m.is_dir()) {
+        // Somebody's directory has our name: aside with it, whatever it holds.
+        let aside = output.with_extension(format!("{}.aside", random.trim()));
+        done = fs::rename(output, aside).and_then(|()| fs::rename(&tmp, output));
+    }
+    if done.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    done
+}
+
 fn write_atomic_json(cpu: u64, ram: u64, temp: i64) -> io::Result<()> {
     let ts_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -132,8 +154,7 @@ fn write_atomic_json(cpu: u64, ram: u64, temp: i64) -> io::Result<()> {
     );
 
     if Path::new("/dev/shm").exists() {
-        fs::write(TMP_PATH, json.as_bytes())?;
-        fs::rename(TMP_PATH, OUTPUT_PATH)?;
+        write_new(Path::new(OUTPUT_PATH), json.as_bytes())?;
     }
     Ok(())
 }
@@ -198,6 +219,28 @@ mod tests {
         assert_eq!(t2, CpuTimes { total: 1100, idle: 875 });
         // active diff = (1100-1000) - (875-850) = 100 - 25 = 75%
         assert_eq!(calc_cpu_percent(t1, t2), 75);
+    }
+
+    #[test]
+    fn neither_a_link_nor_a_directory_stops_it() {
+        let dir = env::temp_dir().join(format!("sysmond-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let (victim, out) = (dir.join("victim"), dir.join("out.json"));
+        fs::write(&victim, "safe").unwrap();
+        std::os::unix::fs::symlink(&victim, &out).unwrap();
+        write_new(&out, b"one").unwrap();
+        assert_eq!(fs::read_to_string(&victim).unwrap(), "safe");
+        assert_eq!(fs::read_to_string(&out).unwrap(), "one");
+
+        // Twice, and with the name that the first version of this moved it to: that one could be guessed too.
+        fs::create_dir_all(dir.join("out.aside/full")).unwrap();
+        for _ in 0..2 {
+            fs::remove_file(&out).unwrap();
+            fs::create_dir_all(out.join("full")).unwrap();
+            write_new(&out, b"two").unwrap();
+            assert_eq!(fs::read_to_string(&out).unwrap(), "two");
+        }
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

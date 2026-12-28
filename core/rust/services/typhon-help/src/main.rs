@@ -575,7 +575,7 @@ fn run_grub_boot_mode(ctx: &mut RepairContext) -> ExitCode {
                     b'l' | b'L' => {
                         if let Some(ref lp) = ctx.log_path {
                             if which("less").is_some() {
-                                let _ = Command::new("less").arg(lp).status();
+                                let _ = Command::new("less").env("LESSSECURE", "1").arg(lp).status();
                             } else if let Ok(txt) = fs::read_to_string(lp) {
                                 println!("{txt}");
                                 print!("Nhấn Enter để tiếp tục...");
@@ -590,6 +590,10 @@ fn run_grub_boot_mode(ctx: &mut RepairContext) -> ExitCode {
                     b'm' | b'M' => {
                         run_interactive_menu(ctx, true);
                         break;
+                    }
+                    // Whoever allowed "diagnose and repair" through pkexec did not allow a root shell.
+                    b's' | b'S' if env::var_os("PKEXEC_UID").is_some() => {
+                        println!("\nCửa sổ dòng lệnh cứu hộ chỉ mở khi khởi động từ menu GRUB.");
                     }
                     b's' | b'S' => {
                         println!(

@@ -9,6 +9,7 @@
 #              TYPHON_REL (release URL holding typhon-desktop.tar.zst and typhon-debs.tar)
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "Run with sudo" >&2; exit 1; }
+{ # read to the end before anything runs: this is root, and the file belongs to a user who could change it meanwhile
 # apt must never wait for the terminal (a stopped apt hangs the build)
 exec </dev/null
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
@@ -312,3 +313,5 @@ grub-mkrescue -o "$OUT" "$ISO" -- -volid "TYPHON_${VER//./_}" 2>&1 | tail -3
 chown "${SUDO_USER:-root}:" "$OUT" "$OUT.sha256"
 ls -la "$OUT"
 echo "DONE: $OUT"
+exit
+}

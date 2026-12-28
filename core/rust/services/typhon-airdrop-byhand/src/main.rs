@@ -3,7 +3,7 @@ use std::env;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
-use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -26,6 +26,9 @@ const TRUST_TTL: Duration = Duration::from_secs(30 * 60);
 // vn.typhon.airdrop, classes in vn.isle.connect). The old ".AirDropCamService"
 // short form resolved to vn.typhon.airdrop.AirDropCamService, which does not exist.
 const PHONE_CAM_SERVICE: &str = "vn.typhon.airdrop/vn.isle.connect.AirDropCamService";
+
+// The Share ByHand extension for Chrome (core/desktop/chrome/dist/updates.xml): the only web origin served.
+const EXTENSION_ORIGIN: &str = "chrome-extension://aechlimadfcpfgokpklknpcanlddkklb";
 
 static ACTIVE_CONNS: AtomicUsize = AtomicUsize::new(0);
 static PAIRING_IN_PROGRESS: AtomicBool = AtomicBool::new(false);
@@ -768,6 +771,66 @@ fn open_url_on_pc(target: &str) {
         .spawn();
 }
 
+/// An address and port as /proc/net/tcp and tcp6 write them.
+fn proc_net_forms(a: SocketAddr) -> Vec<String> {
+    let words = |b: &[u8]| -> String {
+        b.chunks(4).map(|w| format!("{:08X}", u32::from_ne_bytes([w[0], w[1], w[2], w[3]]))).collect()
+    };
+    match a.ip().to_canonical() {
+        IpAddr::V4(v4) => vec![
+            format!("{}:{:04X}", words(&v4.octets()), a.port()),
+            format!("{}:{:04X}", words(&v4.to_ipv6_mapped().octets()), a.port()),
+        ],
+        IpAddr::V6(v6) => vec![format!("{}:{:04X}", words(&v6.octets()), a.port())],
+    }
+}
+
+/// The user at the other end of a connection inside this machine. A socket that its program has closed has
+/// no inode and shows uid 0, whoever it was: that is "unknown", not root.
+fn owner_of(table: &str, theirs: SocketAddr, ours: SocketAddr) -> Option<u32> {
+    let (theirs, ours) = (proc_net_forms(theirs), proc_net_forms(ours));
+    table.lines().find_map(|line| {
+        let f: Vec<&str> = line.split_whitespace().collect();
+        let same = f.len() > 9 && theirs.iter().any(|a| a == f[1]) && ours.iter().any(|a| a == f[2]);
+        (same && f[9] != "0").then(|| f[7].parse().ok())?
+    })
+}
+
+/// Loopback alone is every account of the machine; only our own user and root give orders here.
+fn is_own_user(stream: &TcpStream) -> bool {
+    let (Ok(theirs), Ok(ours)) = (stream.peer_addr(), stream.local_addr()) else {
+        return false;
+    };
+    let me = fs::metadata("/proc/self").map(|m| m.uid()).ok();
+    is_loopback(theirs.ip())
+        && ["/proc/net/tcp", "/proc/net/tcp6"]
+            .iter()
+            .filter_map(|p| fs::read_to_string(p).ok())
+            .find_map(|table| owner_of(&table, theirs, ours))
+            .is_some_and(|uid| uid == 0 || Some(uid) == me)
+}
+
+/// A browser is a loopback peer too, so any web page could give orders here. Local tools and the phone
+/// send no Origin and call us by address; a page has a foreign Origin or Sec-Fetch-Site, or, after DNS
+/// rebinding (its own name now points at 127.0.0.1), a Host that is a name.
+fn from_web_page(host: Option<&str>, origin: Option<&str>, fetch_site: Option<&str>) -> bool {
+    let by_address = host.is_none_or(|h| {
+        let name = match h.strip_prefix('[') {
+            Some(v6) => v6.split(']').next().unwrap_or(""),
+            None => h.rsplit_once(':').map_or(h, |(name, _)| name),
+        };
+        name.eq_ignore_ascii_case("localhost") || name.parse::<IpAddr>().is_ok()
+    });
+    if !by_address {
+        return true;
+    }
+    match origin {
+        Some(origin) => origin != EXTENSION_ORIGIN,
+        // "none" is an address the user typed.
+        None => fetch_site.is_some_and(|site| site != "none"),
+    }
+}
+
 fn send_json(stream: &mut TcpStream, code: u16, body: &str) {
     let status = match code {
         200 => "200 OK",
@@ -798,6 +861,8 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
         return;
     }
     // Loopback (local tools, phone over USB) is not a network, so it is always served.
+    // Asked at once, while the other end is surely still there.
+    let local = is_own_user(&stream);
     if !is_loopback(peer) && stream.local_addr().is_ok_and(|a| on_public_network(a.ip())) {
         return;
     }
@@ -826,6 +891,7 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
 
     let mut content_length: Option<u64> = None;
     let mut is_chunked = false;
+    let (mut host, mut origin, mut fetch_site) = (None, None, None);
     let mut headers_ok = false;
     for _ in 0..MAX_HEADERS {
         let mut h = String::new();
@@ -842,10 +908,20 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
             content_length = v.trim().parse().ok();
         } else if low.starts_with("transfer-encoding:") && low.contains("chunked") {
             is_chunked = true;
+        } else if let Some(v) = low.strip_prefix("host:") {
+            host = Some(v.trim().to_string());
+        } else if let Some(v) = low.strip_prefix("origin:") {
+            origin = Some(v.trim().to_string());
+        } else if let Some(v) = low.strip_prefix("sec-fetch-site:") {
+            fetch_site = Some(v.trim().to_string());
         }
     }
     if !headers_ok {
         send_json(&mut stream, 400, "{\"ok\":false,\"error\":\"bad_headers\"}");
+        return;
+    }
+    if from_web_page(host.as_deref(), origin.as_deref(), fetch_site.as_deref()) {
+        send_json(&mut stream, 403, "{\"ok\":false,\"error\":\"web_origin\"}");
         return;
     }
 
@@ -854,7 +930,6 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
     // ---- Authorization ----
     // loopback: local tools, the camera worker and the phone over USB (adb reverse).
     // LAN: must present / have recently presented a pair key (unless disabled).
-    let local = is_loopback(peer);
     let key = query_param(query, "key").unwrap_or_default();
     if !local && !key.is_empty() && path != "/api/pair" {
         if is_valid_pair_key(&key) {
@@ -1462,7 +1537,33 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::uuid_for_ip;
+    use super::{from_web_page, is_own_user, owner_of, uuid_for_ip, EXTENSION_ORIGIN};
+
+    #[test]
+    fn knows_who_is_at_the_other_end() {
+        let table = "  sl  local_address rem_address\n\
+            0: 0100007F:1702 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000 0 11 1\n\
+            1: 0200007F:9C40 0100007F:1702 01 00000000:00000000 00:00000000 00000000  1000 0 12 1\n\
+            2: 0100007F:9C40 0100007F:1702 01 00000000:00000000 00:00000000 00000000  1001 0 13 1\n\
+            3: 0100007F:9C41 0100007F:1702 04 00000000:00000000 00:00000000 00000000     0 0 0 1\n";
+        let who = |a: &str| owner_of(table, a.parse().unwrap(), "127.0.0.1:5890".parse().unwrap());
+        assert_eq!(who("127.0.0.1:40000"), Some(1001)); // not the 1000 of the same port at 127.0.0.2
+        assert_eq!(who("127.0.0.1:40001"), None); // closed: uid 0 is not root
+        assert_eq!(who("127.0.0.1:40002"), None);
+    }
+
+    #[test]
+    fn our_own_connection_is_ours() {
+        for bind in ["127.0.0.1:0", "[::]:0"] {
+            let server = std::net::TcpListener::bind(bind).unwrap();
+            let port = server.local_addr().unwrap().port();
+            let client = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+            let (stream, _) = server.accept().unwrap();
+            assert!(is_own_user(&stream), "{bind}");
+            drop(client);
+            assert!(!is_own_user(&stream), "{bind}, closed");
+        }
+    }
 
     const DEVICES: &str = "GENERAL.CON-UUID:aaaa\nIP4.ADDRESS[1]:10.0.0.5/24\nIP6.ADDRESS[1]:fe80::1/64\n\nGENERAL.CON-UUID:\n\nGENERAL.CON-UUID:bbbb\nIP4.ADDRESS[1]:192.168.1.7/24\n";
 
@@ -1473,5 +1574,27 @@ mod tests {
         assert_eq!(find("fe80::1"), Some("aaaa"));
         assert_eq!(find("192.168.1.7"), Some("bbbb"));
         assert_eq!(find("10.0.0.50"), None);
+    }
+
+    #[test]
+    fn serves_local_tools_the_phone_and_our_extension() {
+        for host in ["127.0.0.1:5890", "localhost:5890", "192.168.1.7:5890", "[::1]:5890", "10.0.0.5"] {
+            assert!(!from_web_page(Some(host), None, None), "{host}");
+        }
+        assert!(!from_web_page(None, None, None));
+        assert!(!from_web_page(Some("127.0.0.1:5890"), Some(EXTENSION_ORIGIN), Some("cross-site")));
+        assert!(!from_web_page(Some("127.0.0.1:5890"), None, Some("none")));
+    }
+
+    #[test]
+    fn refuses_web_pages() {
+        let here = Some("127.0.0.1:5890");
+        assert!(from_web_page(here, Some("https://evil.example"), None));
+        assert!(from_web_page(here, Some("null"), None));
+        assert!(from_web_page(here, None, Some("cross-site"))); // <img src>, which has no Origin
+        assert!(from_web_page(here, Some("chrome-extension://aaaabbbbccccddddeeeeffffgggghhhh"), None));
+        assert!(from_web_page(Some("evil.example:5890"), None, Some("same-origin"))); // DNS rebinding
+        assert!(from_web_page(Some("127.0.0.1.evil.example"), None, None));
+        assert!(from_web_page(Some(""), None, None));
     }
 }

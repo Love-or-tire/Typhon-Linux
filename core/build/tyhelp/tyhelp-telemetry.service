@@ -9,3 +9,13 @@ Type=oneshot
 Restart=on-failure
 RestartSec=15min
 ExecStart=/usr/libexec/typhon/tyhelp-report send
+# It reads the journal and sends a summary: nothing to write, no home to see.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes

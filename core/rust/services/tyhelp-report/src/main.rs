@@ -6,7 +6,8 @@
 mod redact;
 
 use std::fs;
-use std::process::{Command, ExitCode};
+use std::io::Write;
+use std::process::{Command, ExitCode, Stdio};
 
 const CONF: &str = "/etc/typhon/telemetry.conf";
 const DEFAULT_ENDPOINT: &str = "https://script.google.com/macros/s/AKfycbzdoV7l5T0B23ArwtNDDx17sGr6-yVXnxJOg-0LTCETMFHkxsWbbpbi568IObeb8kbbYg/exec";
@@ -68,7 +69,31 @@ fn json_escape(s: &str) -> String {
     out
 }
 
-fn build_payload(user: &str, host: &str) -> String {
+/// Login and full names of the people on this machine. As a system service $USER is not theirs.
+fn account_names(passwd: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    for line in passwd.lines() {
+        let f: Vec<&str> = line.split(':').collect();
+        let person = f.get(2).and_then(|u| u.parse::<u32>().ok()).is_some_and(|u| (1000..60000).contains(&u));
+        if person {
+            names.push(f[0].to_string());
+            names.extend(f.get(4).and_then(|g| g.split(',').next()).map(str::to_string));
+        }
+    }
+    names.retain(|n| n.len() > 1);
+    // The longest first: "ann" inside "annabel" must not leave a rest of it behind.
+    names.sort_by_key(|n| std::cmp::Reverse(n.len()));
+    names.dedup();
+    names
+}
+
+fn redact_log(log: &str, host: &str) -> String {
+    let names = account_names(&fs::read_to_string("/etc/passwd").unwrap_or_default());
+    let secrets: Vec<&str> = names.iter().map(String::as_str).chain([host.trim()]).collect();
+    redact::redact(log, &secrets)
+}
+
+fn build_payload(host: &str) -> String {
     let virt = cmd_out("systemd-detect-virt", &[]);
     let machine_type = if virt.is_empty() || virt == "none" {
         "Máy thật"
@@ -99,7 +124,7 @@ fn build_payload(user: &str, host: &str) -> String {
         })
         .unwrap_or_else(|| "Unknown CPU".to_string());
     let raw_errors = errors_of_this_boot();
-    let redacted = redact::redact(&raw_errors, &[user, host.trim()]);
+    let redacted = redact_log(&raw_errors, host);
     let has_errors = !redacted.trim().is_empty();
     let status = if has_errors { "Cảnh báo" } else { "Bình thường" };
     let details = if has_errors {
@@ -121,8 +146,27 @@ fn build_payload(user: &str, host: &str) -> String {
     )
 }
 
+/// Posts the report, over https only, redirects included. No "-X POST": Apps Script takes the report and
+/// answers with a redirect that has to be fetched with GET. A second POST there gives 405, which looked like
+/// a failure, so the same report went out again every 15 minutes. The text goes through stdin: arguments
+/// can be read by everybody in ps.
+fn send(url: &str, payload: &str) -> bool {
+    let child = Command::new("curl")
+        .args(["-fsSL", "--proto", "=https", "--proto-redir", "=https", "-m", "20"])
+        .args(["-H", "Content-Type: text/plain; charset=utf-8", "--data-binary", "@-", "--url", url])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn();
+    let Ok(mut child) = child else {
+        return false;
+    };
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(payload.as_bytes());
+    }
+    child.wait().is_ok_and(|s| s.success())
+}
+
 fn main() -> ExitCode {
-    let user = std::env::var("USER").unwrap_or_default();
     let host = fs::read_to_string("/etc/hostname").unwrap_or_else(|_| "typhon".to_string());
     let conf = fs::read_to_string(CONF).unwrap_or_default();
 
@@ -133,21 +177,17 @@ fn main() -> ExitCode {
         }
         Some("preview") => {
             let log = errors_of_this_boot();
-            print!("{}", redact::redact(&log, &[&user, host.trim()]));
+            print!("{}", redact_log(&log, &host));
             ExitCode::SUCCESS
         }
         Some("send") => {
             if !enabled(&conf) {
                 return ExitCode::SUCCESS;
             }
-            let payload = build_payload(&user, &host);
-            let url = endpoint(&conf);
-            let status = Command::new("curl")
-                .args(["-fsSL", "-m", "20", "-X", "POST", "-H", "Content-Type: text/plain; charset=utf-8", "--data", &payload, &url])
-                .status();
-            match status {
-                Ok(s) if s.success() => ExitCode::SUCCESS,
-                _ => ExitCode::from(1),
+            if send(&endpoint(&conf), &build_payload(&host)) {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
             }
         }
         _ => {
@@ -159,7 +199,21 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::{enabled, endpoint, DEFAULT_ENDPOINT};
+    use super::{account_names, enabled, endpoint, send, DEFAULT_ENDPOINT};
+
+    #[test]
+    fn nothing_is_sent_without_https() {
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        server.set_nonblocking(true).unwrap();
+        assert!(!send(&format!("http://{}/exec", server.local_addr().unwrap()), "report"));
+        assert!(server.accept().is_err(), "it connected");
+    }
+
+    #[test]
+    fn names_of_people_only() {
+        let passwd = "root:x:0:0:root:/root:/bin/bash\nann:x:1000:1000:Ann Lee,,,:/home/ann:/bin/sh\nnobody:x:65534:65534:nobody:/:/bin/false\n";
+        assert_eq!(account_names(passwd), ["Ann Lee", "ann"]);
+    }
 
     #[test]
     fn reports_are_on_by_default_and_respect_opt_out() {

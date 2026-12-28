@@ -3,7 +3,8 @@ use crate::context::{
     version_cmp, which, Action, RepairContext, RunMode,
 };
 use std::fs;
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::fd::AsRawFd;
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
@@ -183,16 +184,28 @@ fn clean_temp_dirs_safe(roots: &[&Path], min_age_days: u64, max_depth: usize) {
         if *root != Path::new("/tmp") && *root != Path::new("/var/tmp") {
             continue;
         }
-        let Ok(root_meta) = fs::symlink_metadata(root) else {
+        let Some(dir) = open_dir_nofollow(root) else {
             continue;
         };
-        let root_dev = root_meta.dev();
-        clean_temp_walk(root, root_dev, cutoff, 1, max_depth);
+        let Ok(root_meta) = dir.metadata() else {
+            continue;
+        };
+        clean_temp_walk(&dir, root_meta.dev(), cutoff, 1, max_depth);
     }
 }
 
+fn open_dir_nofollow(path: &Path) -> Option<fs::File> {
+    fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .open(path)
+        .ok()
+}
+
+/// Runs as root in directories that belong to users, who can swap one for a symbolic link to /etc between
+/// a check and its use. So every step goes through the open directory (/proc/self/fd/N), never its path.
 fn clean_temp_walk(
-    dir: &Path,
+    dir: &fs::File,
     root_dev: u64,
     cutoff: SystemTime,
     depth: usize,
@@ -201,12 +214,13 @@ fn clean_temp_walk(
     if depth > max_depth {
         return;
     }
-    let Ok(entries) = fs::read_dir(dir) else {
+    let held = PathBuf::from(format!("/proc/self/fd/{}", dir.as_raw_fd()));
+    let Ok(entries) = fs::read_dir(&held) else {
         return;
     };
     for entry in entries.flatten() {
-        let path = entry.path();
         let name = entry.file_name();
+        let path = held.join(&name);
         let name_s = name.to_string_lossy();
 
         if matches!(
@@ -229,13 +243,15 @@ fn clean_temp_walk(
             continue;
         }
 
-        let is_old = meta
-            .modified()
-            .map(|m| m < cutoff)
-            .unwrap_or(false);
+        let is_old = meta.modified().map(|m| m < cutoff).unwrap_or(false);
 
         if meta.file_type().is_dir() {
-            clean_temp_walk(&path, root_dev, cutoff, depth + 1, max_depth);
+            if let Some(sub) = open_dir_nofollow(&path) {
+                // What was opened, not what was looked at: another file system may be there by now.
+                if sub.metadata().is_ok_and(|m| m.dev() == root_dev) {
+                    clean_temp_walk(&sub, root_dev, cutoff, depth + 1, max_depth);
+                }
+            }
             if is_old {
                 // Only remove directory if now empty
                 let _ = fs::remove_dir(&path);
@@ -243,6 +259,35 @@ fn clean_temp_walk(
         } else if is_old {
             let _ = fs::remove_file(&path);
         }
+    }
+}
+
+#[cfg(test)]
+mod temp_tests {
+    use super::*;
+
+    #[test]
+    fn cleans_old_files_and_never_follows_a_link() {
+        let base = std::env::temp_dir().join(format!("typhon-clean-{}", std::process::id()));
+        let (root, outside) = (base.join("root"), base.join("outside"));
+        fs::create_dir_all(root.join("sub")).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+        for f in [root.join("sub/old"), outside.join("keep")] {
+            fs::write(f, "x").unwrap();
+        }
+        std::os::unix::fs::symlink(&outside, root.join("link")).unwrap();
+        assert!(open_dir_nofollow(&root.join("link")).is_none());
+
+        let dir = open_dir_nofollow(&root).unwrap();
+        // The directory is swapped for a link after it was opened: the walk stays in the one it holds.
+        fs::rename(&root, base.join("moved")).unwrap();
+        std::os::unix::fs::symlink(&outside, &root).unwrap();
+        let later = SystemTime::now() + Duration::from_secs(60);
+        clean_temp_walk(&dir, dir.metadata().unwrap().dev(), later, 1, 16);
+
+        assert!(outside.join("keep").exists());
+        assert!(!base.join("moved/sub").exists());
+        fs::remove_dir_all(&base).unwrap();
     }
 }
 

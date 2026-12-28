@@ -49,7 +49,8 @@ for app in "${want[@]}"; do
         say "Zalo (and Zalo 2 for a second account)"
         fetch zalo-26.12.10-linux-x64.tar.zst
         rm -rf /opt/zalo; mkdir -p /opt/zalo
-        tar --zstd -xf zalo-26.12.10-linux-x64.tar.zst -C /opt/zalo --strip-components=1
+        tar --zstd -xf zalo-26.12.10-linux-x64.tar.zst -C /opt/zalo --strip-components=1 --no-same-owner
+        chmod -R a+rX /opt/zalo   # folders in the archive are closed to everybody but the owner, now root
         cat > /usr/local/bin/zalo <<'EOF'
 #!/usr/bin/env bash
 export APPDIR=/opt/zalo
@@ -75,7 +76,8 @@ EOF
         say "Antigravity"
         fetch antigravity-linux-x64.tar.zst
         rm -rf /opt/antigravity; mkdir -p /opt/antigravity
-        tar --zstd -xf antigravity-linux-x64.tar.zst -C /opt/antigravity --strip-components=1
+        tar --zstd -xf antigravity-linux-x64.tar.zst -C /opt/antigravity --strip-components=1 --no-same-owner
+        chmod -R a+rX /opt/antigravity
         t=/usr/share/gnome-shell/typhon/typhon-window-controls@typhon.os/antigravity-titlebar.py
         if [[ -f $t ]]; then python3 "$t" /opt/antigravity || true; fi   # room for the desktop's three buttons
         printf '#!/usr/bin/env bash\nexec /opt/antigravity/antigravity --no-sandbox "$@"\n' > /usr/local/bin/antigravity
