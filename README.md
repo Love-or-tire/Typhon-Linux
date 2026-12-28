@@ -26,12 +26,12 @@ Author and upstream maintainer: **Love-or-tire** · MIT licensed · [Brand polic
 
 - **Download page:** https://typhon-linux.typhon-linux-1.workers.dev/
 - **Direct ISO:** https://typhon-linux.typhon-linux-1.workers.dev/iso
-- **File:** `typhon-1.1.1-lite-amd64.iso` · `1,909,364,736 bytes` (`1.78 GiB`) · `sha256`: `4295b25159bea5e008478ece7f6303c79ff1ba75093af6a928dd62faa8f8bc30`
+- **File:** `typhon-1.1.1-lite-amd64.iso` · `1,908,750,336 bytes` (`1.78 GiB`) · `sha256`: `3045edc468b70d1d8c17e4f3154282275acf58c242da249f50bae96739a12a53`
 
 ```bash
 # Download & verify ISO
 curl -fL -C - -o typhon-1.1.1-lite-amd64.iso https://typhon-linux.typhon-linux-1.workers.dev/iso
-echo "4295b25159bea5e008478ece7f6303c79ff1ba75093af6a928dd62faa8f8bc30  typhon-1.1.1-lite-amd64.iso" | sha256sum -c
+echo "3045edc468b70d1d8c17e4f3154282275acf58c242da249f50bae96739a12a53  typhon-1.1.1-lite-amd64.iso" | sha256sum -c
 ```
 
 ### One command to install all apps & UI configs (zero personal data)
